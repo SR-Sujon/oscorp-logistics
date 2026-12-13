@@ -229,6 +229,7 @@ export interface DeliveryTruck {
   maxDwellSec: number;
   delayed: boolean;
   awaitingAction?: 'UNLOAD' | 'DISPATCH' | null;
+  dispatchReason?: 'FULL' | 'SLA_CUTOFF' | null;
   loadedOrderIds?: string[];
 }
 

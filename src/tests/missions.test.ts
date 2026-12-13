@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import {
+  isMissionUnlocked,
+  recordMissionCompletion,
+  resetCampaignProgress,
+  setUnlockAllMissions,
+  verifyUnlockCode,
+} from '../engine/campaignProgress';
 import { dropRandomAisleBlock, setDockDelayed } from '../engine/chaos';
 import {
   createMissionSimulation,
@@ -124,18 +131,27 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
       ).toBe(true);
     }
 
-    // 3. DISPATCH_TRUCK
+    // 3. DISPATCH_TRUCK (blocked below 100% capacity unless SLA cutoff <= 15s, allowed at 100%)
     const outTruck = state.trucks.find((t) => t.direction === 'OUTBOUND')!;
-    const sampleOrderId = Object.keys(state.orders)[0];
-    outTruck.loadedOrderIds = [sampleOrderId];
+    const orderIds = Object.keys(state.orders).slice(0, outTruck.cargoCapacity);
+    const partialOrder = state.orders[orderIds[0]];
+    partialOrder.slaDueSec = state.simSeconds + 60;
+    outTruck.loadedOrderIds = [orderIds[0]];
     outTruck.cargoCount = 1;
+    expect(
+      executeManualAction(state, 'DISPATCH_TRUCK', outTruck.id)
+    ).toBe(false);
+
+    outTruck.loadedOrderIds = orderIds;
+    outTruck.cargoCount = orderIds.length;
     outTruck.awaitingAction = 'DISPATCH';
+    outTruck.dispatchReason = 'FULL';
     rebuildManualPrompts(state);
     expect(
       executeManualAction(state, 'DISPATCH_TRUCK', outTruck.id)
     ).toBe(true);
     expect(state.outboundTrucksDispatched).toBeGreaterThanOrEqual(1);
-    expect(state.orders[sampleOrderId].status).toBe('SHIPPED');
+    expect(state.orders[orderIds[0]].status).toBe('SHIPPED');
 
     // 4. CLEAR_PACK_JAM
     state.packStations[1].jammed = true;
@@ -281,5 +297,49 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
     expect(runAutoReslot(sandbox)).not.toBeNull();
     toggleFlashSale(sandbox);
     expect(sandbox.chaos.flashSaleActive).toBe(true);
+  });
+
+  it('unlocks amber SLA cutoff dispatch override when a partial truck order is <= 15s from breach', () => {
+    const { state } = createMissionSimulation(1);
+    const outTruck = state.trucks.find((t) => t.direction === 'OUTBOUND')!;
+    const orderId = Object.keys(state.orders)[0];
+    const order = state.orders[orderId];
+    order.slaDueSec = state.simSeconds + 10;
+    outTruck.loadedOrderIds = [orderId];
+    outTruck.cargoCount = 1;
+
+    stepSimulation(state, 0.1);
+    expect(outTruck.awaitingAction).toBe('DISPATCH');
+    expect(outTruck.dispatchReason).toBe('SLA_CUTOFF');
+
+    const cutoffPrompt = state.manualPrompts.find(
+      (p) => p.kind === 'DISPATCH_TRUCK' && p.targetId === outTruck.id
+    );
+    expect(cutoffPrompt?.severity).toBe('amber');
+    expect(
+      executeManualAction(state, 'DISPATCH_TRUCK', outTruck.id)
+    ).toBe(true);
+    expect(state.orders[orderId].status).toBe('SHIPPED');
+  });
+
+  it('resetCampaignProgress clears all mission records and unlockAll back to Mission 1', () => {
+    let progress = { completed: {}, unlockAll: false };
+    progress = recordMissionCompletion(progress, 1, 'S', 950, 3);
+    progress = setUnlockAllMissions(progress, true);
+    expect(isMissionUnlocked(progress, 5)).toBe(true);
+
+    const reset = resetCampaignProgress();
+    expect(reset.completed).toEqual({});
+    expect(reset.unlockAll).toBe(false);
+    expect(isMissionUnlocked(reset, 1)).toBe(true);
+    expect(isMissionUnlocked(reset, 2)).toBe(false);
+  });
+
+  it('validates the master unlock passcode case-sensitively', () => {
+    expect(verifyUnlockCode('')).toBe(false);
+    expect(verifyUnlockCode('wrong')).toBe(false);
+    expect(verifyUnlockCode('srs49')).toBe(false);
+    expect(verifyUnlockCode('SRS49')).toBe(true);
+    expect(verifyUnlockCode(' SRS49 ')).toBe(true);
   });
 });

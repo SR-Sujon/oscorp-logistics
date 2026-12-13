@@ -1,6 +1,12 @@
 import type { MissionRank } from './missions';
 
 export const CAMPAIGN_STORAGE_KEY = 'oscorp_campaign_progress_v1';
+export const MISSION_DEMO_STORAGE_KEY = 'oscorp_mission_demo_seen_v1';
+const MASTER_UNLOCK_CODE = 'SRS49';
+
+export function verifyUnlockCode(input: string): boolean {
+  return input.trim() === MASTER_UNLOCK_CODE;
+}
 
 export interface MissionCompletionRecord {
   bestRank: Exclude<MissionRank, 'F'>;
@@ -86,6 +92,17 @@ export function setUnlockAllMissions(
   const updated: CampaignProgress = { ...progress, unlockAll };
   saveCampaignProgress(updated);
   return updated;
+}
+
+export function resetCampaignProgress(): CampaignProgress {
+  const fresh: CampaignProgress = { completed: {}, unlockAll: false };
+  saveCampaignProgress(fresh);
+  try {
+    window.localStorage.removeItem(MISSION_DEMO_STORAGE_KEY);
+  } catch {
+    // Ignore storage restrictions
+  }
+  return fresh;
 }
 
 export function isMissionUnlocked(

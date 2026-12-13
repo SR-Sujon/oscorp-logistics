@@ -4,6 +4,7 @@ import { PlayPage } from './components/PlayPage';
 import {
   loadCampaignProgress,
   recordMissionCompletion,
+  resetCampaignProgress,
   setUnlockAllMissions,
   type CampaignProgress,
 } from './engine/campaignProgress';
@@ -89,6 +90,10 @@ export function App() {
     setProgress((prev) => setUnlockAllMissions(prev, !prev.unlockAll));
   }, []);
 
+  const handleResetProgress = useCallback(() => {
+    setProgress(resetCampaignProgress());
+  }, []);
+
   const handleMissionComplete = useCallback((result: MissionResult) => {
     if (!result.passed) return;
     setProgress((prev) =>
@@ -107,6 +112,7 @@ export function App() {
       <HomePage
         progress={progress}
         onToggleUnlockAll={handleToggleUnlockAll}
+        onResetProgress={handleResetProgress}
         onLaunchMission={handleLaunchMission}
         onLaunchSandbox={handleLaunchSandbox}
       />

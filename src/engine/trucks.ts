@@ -37,7 +37,7 @@ function outboundSpecForDock(
   return {
     vehicleType: 'FREIGHT_SEMI',
     labelPrefix: 'LTL',
-    capacity: manualOperations ? 5 : 12,
+    capacity: manualOperations ? 3 : 12,
     maxDwellSec: manualOperations ? 20 : 45,
   };
 }
@@ -69,6 +69,7 @@ function spawnOutboundTruck(
     dwellTimerSec: 0,
     maxDwellSec: spec.maxDwellSec,
     delayed: dock.delayed,
+    dispatchReason: null,
     loadedOrderIds: [],
   };
 }
@@ -144,6 +145,26 @@ export function dispatchInboundSupplyTruck(
   return truck;
 }
 
+export function hasImminentSlaCutoff(
+  state: SimulationState,
+  truck: DeliveryTruck,
+  thresholdSec = 15
+): boolean {
+  const ids = truck.loadedOrderIds;
+  if (!ids || ids.length === 0) return false;
+  for (const oid of ids) {
+    const order = state.orders[oid];
+    if (
+      order &&
+      order.status !== 'SHIPPED' &&
+      order.slaDueSec - state.simSeconds <= thresholdSec
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function loadOrderIntoDockedTruck(
   state: SimulationState,
   dockId: string,
@@ -169,6 +190,7 @@ export function loadOrderIntoDockedTruck(
   truck.cargoCount = truck.loadedOrderIds.length;
   if (truck.cargoCount >= truck.cargoCapacity) {
     truck.awaitingAction = 'DISPATCH';
+    truck.dispatchReason = 'FULL';
   }
   return truck;
 }
@@ -336,17 +358,30 @@ export function stepTrucks(
       truck.delayed = Boolean(dock?.delayed);
 
       if (!truck.delayed) {
-        if (!state.manualOperations || truck.cargoCount > 0) {
-          truck.dwellTimerSec += dtSeconds;
-        }
-        const isFull = truck.cargoCount >= truck.cargoCapacity;
-        const cutoffReady =
-          truck.cargoCount > 0 && truck.dwellTimerSec >= truck.maxDwellSec;
-
-        if (isFull || cutoffReady) {
-          if (state.manualOperations) {
+        if (state.manualOperations) {
+          if (truck.cargoCount > 0) {
+            truck.dwellTimerSec += dtSeconds;
+          }
+          if (truck.cargoCount >= truck.cargoCapacity) {
             truck.awaitingAction = 'DISPATCH';
+            truck.dispatchReason = 'FULL';
+          } else if (
+            truck.cargoCount > 0 &&
+            hasImminentSlaCutoff(state, truck, 15)
+          ) {
+            truck.awaitingAction = 'DISPATCH';
+            truck.dispatchReason = 'SLA_CUTOFF';
           } else {
+            truck.awaitingAction = null;
+            truck.dispatchReason = null;
+          }
+        } else {
+          truck.dwellTimerSec += dtSeconds;
+          const isFull = truck.cargoCount >= truck.cargoCapacity;
+          const cutoffReady =
+            truck.cargoCount > 0 && truck.dwellTimerSec >= truck.maxDwellSec;
+
+          if (isFull || cutoffReady) {
             state.outboundTrucksDispatched += 1;
             truck.phase = 'DEPARTING';
             appendEvent(

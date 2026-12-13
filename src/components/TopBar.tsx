@@ -215,15 +215,17 @@ export function TopBar({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onReset}
-            title="Reset Simulation"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Reset</span>
-          </button>
+          {!isCampaignMode && (
+            <button
+              type="button"
+              onClick={onReset}
+              title="Reset Simulation"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Reset</span>
+            </button>
+          )}
         </div>
 
         <div data-tour="help-actions" className="flex items-center gap-1.5">

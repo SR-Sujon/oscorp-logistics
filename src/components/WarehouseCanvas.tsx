@@ -120,12 +120,16 @@ function drawTruck(
   ctx.roundRect(cabX, topY + 1.5, cabW, th - 3, 3);
   ctx.fill();
 
-  // Truck label
+  // Truck label (include cargo ratio for docked outbound trucks filling toward capacity)
+  const labelText =
+    !isInbound && truck.phase === 'DOCKED' && truck.cargoCapacity > 0
+      ? `${truck.label} ${truck.cargoCount}/${truck.cargoCapacity}`
+      : truck.label;
   ctx.fillStyle = truck.delayed ? '#BE123C' : '#0F172A';
-  ctx.font = `700 ${Math.max(7.5, Math.round(cellSize * 0.34))}px "JetBrains Mono", monospace`;
+  ctx.font = `700 ${Math.max(7, Math.round(cellSize * 0.31))}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(truck.label, trailerX + trailerW / 2, topY + th * 0.4);
+  ctx.fillText(labelText, trailerX + trailerW / 2, topY + th * 0.4);
 
   // Cargo / Unload progress bar inside trailer
   const ratio =

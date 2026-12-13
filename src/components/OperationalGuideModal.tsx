@@ -87,7 +87,7 @@ export function OperationalGuideModal({
                 Warehouse Operations Guide & Scenario Playbooks
               </h2>
               <p className="text-xs text-slate-500">
-                Plain-English walkthroughs for recruiters, logistics operators,
+                Plain-English walkthroughs for visitors, logistics operators,
                 and engineers
               </p>
             </div>

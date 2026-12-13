@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TOUR_STORAGE_KEY } from '../data/helpContent';
+import { MISSION_DEMO_STORAGE_KEY } from '../engine/campaignProgress';
 import {
   createMissionSimulation,
   evaluateMissionObjectives,
@@ -64,6 +65,7 @@ import { ControlSidebar, type SidebarTab } from './ControlSidebar';
 import { EventStreamBar } from './EventStreamBar';
 import { KpiStrip } from './KpiStrip';
 import { MissionDebriefModal } from './MissionDebriefModal';
+import { MissionDemoModal } from './MissionDemoModal';
 import { MissionHudBar } from './MissionHudBar';
 import { OnboardingTour } from './OnboardingTour';
 import { OperationalGuideModal } from './OperationalGuideModal';
@@ -202,7 +204,25 @@ export function PlayPage({
   const [latestAlert, setLatestAlert] = useState<string | null>(null);
   const [missionResult, setMissionResult] = useState<MissionResult | null>(null);
 
+  const [missionDemoOpen, setMissionDemoOpen] = useState<boolean>(() => {
+    if (missionId !== 1) return false;
+    try {
+      return window.localStorage.getItem(MISSION_DEMO_STORAGE_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    if (missionId === 1) {
+      try {
+        if (window.localStorage.getItem(MISSION_DEMO_STORAGE_KEY) !== '1') {
+          return false;
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
     try {
       return window.localStorage.getItem(TOUR_STORAGE_KEY) !== '1';
     } catch {
@@ -217,6 +237,17 @@ export function PlayPage({
     } catch {
       // Ignore storage restrictions
     }
+  }, []);
+
+  const handleCloseMissionDemo = useCallback(() => {
+    setMissionDemoOpen(false);
+    try {
+      window.localStorage.setItem(MISSION_DEMO_STORAGE_KEY, '1');
+      window.localStorage.setItem(TOUR_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+    setIsPlaying(true);
   }, []);
 
   const isPlayingRef = useRef(isPlaying);
@@ -253,7 +284,17 @@ export function PlayPage({
     resultRef.current = null;
     setLatestAlert(null);
     setActiveTab('OPERATIONS');
-    setIsPlaying(true);
+    let showDemo = false;
+    if (missionId === 1) {
+      try {
+        showDemo =
+          window.localStorage.getItem(MISSION_DEMO_STORAGE_KEY) !== '1';
+      } catch {
+        showDemo = false;
+      }
+    }
+    setMissionDemoOpen(showDemo);
+    setIsPlaying(!showDemo);
     setOverlays({
       heatmap: missionId === 4 || missionId === 7,
       abcSlotting: false,
@@ -572,6 +613,14 @@ export function PlayPage({
             manualRestocksCompleted={uiSnapshot.manualRestocksCompleted}
             onExecuteManualAction={handleExecuteManualAction}
             onFinishEarly={handleFinishMissionEarly}
+            onOpenDemo={
+              activeMission.id === 1
+                ? () => {
+                    setIsPlaying(false);
+                    setMissionDemoOpen(true);
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -666,6 +715,12 @@ export function PlayPage({
         onReplay={handleReset}
         onNextMission={onSelectMission}
         onGoHome={onGoHome}
+      />
+
+      <MissionDemoModal
+        open={missionDemoOpen}
+        onComplete={handleCloseMissionDemo}
+        onSkip={handleCloseMissionDemo}
       />
 
       <OnboardingTour open={tourOpen} onClose={handleCloseTour} />

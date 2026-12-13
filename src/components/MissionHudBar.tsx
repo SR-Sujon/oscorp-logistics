@@ -5,6 +5,7 @@ import {
   Flag,
   Lightbulb,
   PackagePlus,
+  PlayCircle,
   Timer,
   Truck,
   Wrench,
@@ -23,6 +24,7 @@ interface MissionHudBarProps {
   manualRestocksCompleted: number;
   onExecuteManualAction: (kind: ManualActionKind, targetId: string) => void;
   onFinishEarly: () => void;
+  onOpenDemo?: () => void;
 }
 
 function formatCountdown(sec: number): string {
@@ -55,6 +57,7 @@ export function MissionHudBar({
   manualRestocksCompleted,
   onExecuteManualAction,
   onFinishEarly,
+  onOpenDemo,
 }: MissionHudBarProps) {
   const allMet = objectives.every((o) => o.met);
   const urgent = remainingSec <= 15 && !allMet;
@@ -121,6 +124,17 @@ export function MissionHudBar({
             <Timer className="h-3.5 w-3.5" />
             <span>{formatCountdown(remainingSec)}</span>
           </div>
+
+          {onOpenDemo && (
+            <button
+              type="button"
+              onClick={onOpenDemo}
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
+            >
+              <PlayCircle className="h-3.5 w-3.5" />
+              Ops Demo
+            </button>
+          )}
 
           <button
             type="button"

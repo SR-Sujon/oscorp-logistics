@@ -1,23 +1,25 @@
 # Oscorp Logistics — Warehouse Operations Simulator & Chaos Fulfillment Digital Twin
 
-> An interactive **Logistics Operations Simulator & Real-Time Warehouse Digital Twin** built with a **Clean Light Enterprise SaaS** UI—featuring an executive **Homepage (`/`)**, a **10-Mission Progressive Campaign & Free Sandbox (`/play`)**, **5 Warehouse Topologies (`40 × 24`)**, and **Animated Inbound & Outbound Delivery Trucks**. Runs **100% client-side** at 60fps for instant `$0/month` deployment on Vercel.
+> An interactive **Logistics Operations Simulator & Real-Time Warehouse Digital Twin** built with a **Clean Light Enterprise SaaS** UI—featuring an executive **Homepage (`/`)**, a **10-Mission Progressive Campaign & Free Sandbox (`/play`)**, **5 Warehouse Topologies (`40 × 24`)**, and **Animated Inbound & Outbound Delivery Trucks**. Runs **100% client-side** at 60fps with zero backend setup.
 
+[![Version 1.0.0](https://img.shields.io/badge/Version-1.0.0-2563EB?style=flat-square)](package.json)
 [![React 19](https://img.shields.io/badge/React-19-2563EB?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-26_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Vercel Ready](https://img.shields.io/badge/Deploy-Vercel_Free-0F172A?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com/)
+[![Vitest](https://img.shields.io/badge/Vitest-30_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
 
-**Live Demo:** [`oscorp-logistics.vercel.app`](https://oscorp-logistics.vercel.app) *(deploy target on Vercel)* · **Author:** Saidur Rahman Sujon ([sr-sujon.com](https://sr-sujon.com)) · Author of *Architecting for Scale & Chaos*
+**Live Demo:** [`oscorp-logistics.vercel.app`](https://oscorp-logistics.vercel.app) · **Author:** Saidur Rahman Sujon ([sr-sujon.com](https://sr-sujon.com)) · Author of [*Architecting for Scale & Chaos*](https://sujoncyb.gumroad.com/l/the-solution-architects-handbook)
 
 ### At a Glance
-* **Two-Page Simulator & Control Tower (`/` + `/play`):** Executive Homepage introducing the fulfillment loop, a **10-Mission Campaign** (`90s → 300s`, `S/A/B/C` Architect ranks + Recruiter Unlock-All toggle), and an unrestricted **Free Sandbox**.
-* **Interactive On-Map Floor Actions:** In Campaign Mode, shifts cannot be won AFK—players actively click pulsing on-map popups (and HUD action pills) to **`RESTOCK`** low bins, **`UNLOAD`** inbound supply semis, **`DISPATCH`** full outbound trucks, **`FIX JAM`** stalled pack stations, and **`CLEAR`** blocked aisle hazards.
+* **Two-Page Simulator & Control Tower (`/` + `/play`):** Executive Homepage introducing the fulfillment loop, a **10-Mission Campaign** (`90s → 300s`, `S/A/B/C` Architect ranks + passcode-gated **Unlock All**), and an unrestricted **Free Sandbox**.
+* **Interactive On-Map Floor Actions:** In Campaign Mode, shifts cannot be won AFK—players actively click pulsing on-map popups (and HUD action pills) to **`RESTOCK`** low bins, **`UNLOAD`** inbound supply semis, **`DISPATCH`** `100%`-full outbound carriers (with an automatic `≤15s` amber **`CUTOFF`** override if an order nears SLA expiry), **`FIX JAM`** stalled pack stations, and **`CLEAR`** blocked aisle hazards.
+* **Animated Pre-Mission 1 Operations Demo:** Before Shift 1 begins (with the timer paused), an interactive 4-slide animated SVG demo (`MissionDemoModal`) walks players through `Auto-Reslot (ABC)`, `RESTOCK`, `UNLOAD`/`DISPATCH`, and `FIX JAM`.
+* **Homepage Reset Progress & Anti-Cheat Shift Flow:** Reset all campaign progress back to Mission 1 directly from the Homepage **Reset Progress** control (mid-shift `Reset` is hidden in Campaign Mode so shifts cannot be aborted mid-run to cheat). Displays **`v1.0.0`** in the Homepage footer.
 * **40 × 24 Multi-Layout Digital Twin:** Switch across **5 distinct warehouse floorplans** (`Classic`, `Narrow Aisle`, `Split-Wing`, `Cross-Dock`, `Mega Hub`) scaling from `120` to `192` lot-tracked bins and `10–14` Pickers/AMRs.
 * **Animated Inbound & Outbound Delivery Trucks:** West Yard Supply Semis unload replenishment lots into low-stock bins (on schedule or via manager **Dispatch Supply Truck**), while East Yard Express Vans, Ground Box Trucks, and Freight Semis load packed orders and depart.
 * **Enterprise WMS + Chaos Resilience:** Live **Single / Batch / Wave / Zone** picking, **FIFO / FEFO / Nearest** allocation, **A\* / Congestion A\* / S-Shape** routing, **ABC Auto-Reslot**, **5 live Chaos faults**, and **3 self-healing guardrails** (**Dynamic Re-routing**, **Idempotent Retry + DLQ**, **Wave Backpressure**).
-* **Recruiter-Friendly Onboarding:** Auto-launching **5-step Interactive Spotlight Tour** (`Skip Tour` & replay), hover `(i)` tooltips across every lever/KPI, and an in-app **Ops Guide** with Scenario Playbooks & searchable Glossary.
+* **Guided Onboarding:** Auto-launching **Animated Pre-Mission 1 Operations Demo**, **5-step Interactive Spotlight Tour** (`Skip Tour` & replay), hover `(i)` tooltips across every lever/KPI, and an in-app **Ops Guide** with Scenario Playbooks & searchable Glossary.
 
 <details open>
 <summary><strong>Table of Contents</strong></summary>
@@ -30,7 +32,6 @@
 6. [System Architecture & Production Enterprise Mapping](#6-system-architecture--production-enterprise-mapping)
 7. [Tech Stack & Project Structure](#7-tech-stack--project-structure)
 8. [Local Development & Automated Verification](#8-local-development--automated-verification)
-9. [Free `$0/month` Deployment on Vercel](#9-free-0month-deployment-on-vercel)
 
 </details>
 
@@ -40,9 +41,9 @@
 
 Most logistics portfolio projects stop at static CRUD dashboards. **Oscorp Logistics** turns enterprise fulfillment into an interactive operational simulator that teaches both **Warehouse Management (WMS)** and **Fault-Tolerant Distributed Systems**:
 
-* **Homepage (`/` — `HomePage.tsx`):** Presents the end-to-end fulfillment pipeline, an interactive **10-Mission Campaign Map** (with saved `S/A/B/C` ranks & stars in `localStorage`, plus a **Recruiter Preview: Unlock All Missions** toggle), and a **"Behind the Operations — My Engineering Process"** section connecting simulator mechanics to Java Spring Boot, PostgreSQL, Kafka, and *Architecting for Scale & Chaos*.
+* **Homepage (`/` — `HomePage.tsx`):** Presents the end-to-end fulfillment pipeline, an interactive **10-Mission Campaign Map** (with saved `S/A/B/C` ranks & stars in `localStorage`, **Reset Progress** back to Mission 1, a passcode-gated **Unlock All** control, and a `v1.0.0` footer), and a dual-audience **"Behind the Operations"** section (`Operations Impact` ↔ `Technical View`).
 * **Play Page (`/play` — `PlayPage.tsx`):**
-  * **Campaign Mode (`/play?mission=1..10`):** Play escalating timed shifts (`90s → 300s`) with progressive level-by-level **Ops & Chaos unlocks**, strict simulator upper limits (fixed order rate, reslot/supply/restock caps, locked manual fault injection), clickable floor action popups (`RESTOCK`, `UNLOAD`, `DISPATCH`, `FIX JAM`, `CLEAR`), and an end-of-shift `MissionDebriefModal` scorecard.
+  * **Campaign Mode (`/play?mission=1..10`):** Play escalating timed shifts (`90s → 300s`) starting with an **Animated Operations Demo** before Mission 1, progressive level-by-level **Ops & Chaos unlocks**, strict simulator upper limits (fixed order rate, reslot/supply/restock caps, full-capacity outbound dispatch with `≤15s` SLA cutoff override, locked manual fault injection, no mid-shift reset), clickable floor action popups, and an end-of-shift `MissionDebriefModal` scorecard.
   * **Free Sandbox (`/play?mode=sandbox`):** Unrestricted control tower with 3 Scenario Presets (`Baseline`, `Black Friday 3x`, `Chaos Drill`), a 5-Layout Floorplan switcher, manual Supply Truck dispatch, and full Chaos injectors.
 
 ---
@@ -146,8 +147,8 @@ flowchart TD
 ## 7. Tech Stack & Project Structure
 
 * **Frontend:** React 19, TypeScript 5.8 (Strict), Tailwind CSS v4, Lucide Icons
-* **Simulation & Testing:** Pure TypeScript (`src/engine/`) + Vitest 3 (`26` tests across `7` suites)
-* **Build & Hosting:** Vite 7 + Vercel (`vercel.json`, `$0/month`, zero cold starts)
+* **Simulation & Testing:** Pure TypeScript (`src/engine/`) + Vitest 3 (`30` tests across `7` suites)
+* **Build Tooling:** Vite 7
 
 ```text
 oscorp-logistics/
@@ -170,7 +171,7 @@ oscorp-logistics/
     │   ├── trucks.ts                   # Animated Inbound Supply & Outbound Distribution trucks
     │   ├── scenarios.ts                # Sandbox scenario presets
     │   ├── missions.ts                 # 10 progressive missions, scripted events & S/A/B/C grading
-    │   ├── campaignProgress.ts         # localStorage persistence & Recruiter Unlock-All state
+    │   ├── campaignProgress.ts         # localStorage persistence & Unlock-All passcode gate
     │   └── simulation.ts               # 30Hz fixed-step loop, FSM, trucks & KPIs
     ├── data/
     │   └── helpContent.ts              # Tour steps, (i) tooltips, glossary & playbooks
@@ -180,6 +181,7 @@ oscorp-logistics/
     │   ├── PlayPage.tsx                # Campaign & Sandbox Control Tower workspace
     │   ├── MissionHudBar.tsx           # Live countdown, objectives & scripted alerts
     │   ├── MissionDebriefModal.tsx     # End-of-shift S/A/B/C scorecard & takeaways
+    │   ├── MissionDemoModal.tsx        # Animated 4-slide pre-Mission 1 operations demo
     │   ├── TopBar.tsx                  # Home nav, mode badge, scenarios/playback, guides
     │   ├── KpiStrip.tsx                # 5 live KPI cards with sparklines & alert chips
     │   ├── Sparkline.tsx               # Lightweight SVG trend sparkline
@@ -190,7 +192,7 @@ oscorp-logistics/
     │   ├── OnboardingTour.tsx          # 5-step first-visit spotlight walkthrough
     │   ├── OperationalGuideModal.tsx   # Scenario Playbooks, Glossary & Controls Guide
     │   └── ArchitectureModal.tsx       # System Design & Tradeoffs dialog
-    └── tests/                          # Vitest suite (7 files, 26 tests)
+    └── tests/                          # Vitest suite (7 files, 30 tests)
         ├── pathfinding.test.ts
         ├── simulation.test.ts
         ├── wms.test.ts
@@ -209,7 +211,7 @@ oscorp-logistics/
 npm install
 npm run dev
 
-# Run all 7 Vitest suites (26 tests)
+# Run all 7 Vitest suites (30 tests)
 npm test
 
 # Strict TypeScript check & production Vite build
@@ -224,15 +226,5 @@ npm run preview
 * [`src/tests/wms.test.ts`](src/tests/wms.test.ts) — `FIFO` vs `FEFO` vs `NEAREST`, `Auto-Reslot (ABC)` & `Drift`, all 4 picking strategies (`SINGLE`, `BATCH`, `WAVE`, `ZONE`), and `S-Shape` / `Congestion A*`.
 * [`src/tests/chaos.test.ts`](src/tests/chaos.test.ts) — Aisle blockage + `dynamicRerouting`, Ghost Stock + `idempotentRetryDlq`, `DOCK-1` staging & flush, and scenario stability.
 * [`src/tests/trucks.test.ts`](src/tests/trucks.test.ts) — Inbound Supply Truck replenishment of low bins and Outbound Distribution Truck loading & departure.
-* [`src/tests/missions.test.ts`](src/tests/missions.test.ts) — Verifies all 10 missions have strictly increasing durations (`90s → 300s`), cannot be won AFK, enforce level-by-level `Ops`/`Chaos` locks & shift upper limits (`M1..M10` vs unrestricted Sandbox), handle manual floor actions, fire all scripted events, and grade cleanly.
+* [`src/tests/missions.test.ts`](src/tests/missions.test.ts) — Verifies all 10 missions have strictly increasing durations (`90s → 300s`), score `0` on AFK across all 10 missions, enforce full-capacity dispatch + `15s` SLA cutoff override, enforce level-by-level `Ops`/`Chaos` locks & shift upper limits (`M1..M10` vs unrestricted Sandbox), reset campaign progress cleanly, and grade Mission 1 active play as passing.
 * [`src/tests/helpContent.test.ts`](src/tests/helpContent.test.ts) — Tour steps, scenario playbooks, tooltips, and glossary categories.
-
----
-
-## 9. Free `$0/month` Deployment on Vercel
-
-Preconfigured with [`vercel.json`](vercel.json) (`"rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]`) so both `/` and `/play` routes load cleanly on Vercel Free Tier with zero cold starts:
-
-1. Push the repository to **GitHub**.
-2. Import it at [vercel.com/new](https://vercel.com/new) (`Framework: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
-3. Click **Deploy** (`$0/month`, instant global CDN).

@@ -8,6 +8,7 @@ import {
   Layers,
   Lock,
   Play,
+  RotateCcw,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -16,9 +17,11 @@ import {
   Unlock,
   Warehouse,
 } from 'lucide-react';
+import { useState } from 'react';
 import {
   getNextRecommendedMissionId,
   isMissionUnlocked,
+  verifyUnlockCode,
   type CampaignProgress,
 } from '../engine/campaignProgress';
 import { LAYOUT_META } from '../engine/layout';
@@ -28,6 +31,7 @@ import { HeroLogisticsPreview } from './HeroLogisticsPreview';
 interface HomePageProps {
   progress: CampaignProgress;
   onToggleUnlockAll: () => void;
+  onResetProgress: () => void;
   onLaunchMission: (missionId: number) => void;
   onLaunchSandbox: () => void;
 }
@@ -35,9 +39,17 @@ interface HomePageProps {
 export function HomePage({
   progress,
   onToggleUnlockAll,
+  onResetProgress,
   onLaunchMission,
   onLaunchSandbox,
 }: HomePageProps) {
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [unlockPromptOpen, setUnlockPromptOpen] = useState(false);
+  const [unlockCodeInput, setUnlockCodeInput] = useState('');
+  const [unlockError, setUnlockError] = useState(false);
+  const [processView, setProcessView] = useState<'OPERATIONS' | 'TECHNICAL'>(
+    'OPERATIONS'
+  );
   const completedCount = Object.keys(progress.completed).length;
   const nextMissionId = getNextRecommendedMissionId(progress, MISSIONS.length);
   const totalStars = Object.values(progress.completed).reduce(
@@ -280,23 +292,122 @@ export function HomePage({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={onToggleUnlockAll}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                progress.unlockAll
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {progress.unlockAll ? (
-                <Unlock className="h-3.5 w-3.5" />
+            <div className="flex flex-wrap items-center gap-2">
+              {confirmReset ? (
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs">
+                  <span className="font-medium text-rose-800">
+                    Reset all to M1?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetProgress();
+                      setConfirmReset(false);
+                    }}
+                    className="rounded bg-rose-600 px-2 py-0.5 font-semibold text-white hover:bg-rose-700"
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="rounded border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
               ) : (
-                <Lock className="h-3.5 w-3.5" />
+                <button
+                  type="button"
+                  disabled={completedCount === 0 && !progress.unlockAll}
+                  onClick={() => setConfirmReset(true)}
+                  title="Reset all campaign mission progress back to Mission 1"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset Progress
+                </button>
               )}
-              Recruiter Preview: Unlock All Missions (
-              {progress.unlockAll ? 'ON' : 'OFF'})
-            </button>
+
+              {progress.unlockAll ? (
+                <button
+                  type="button"
+                  onClick={onToggleUnlockAll}
+                  title="Lock campaign progression back to completed missions"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100"
+                >
+                  <Unlock className="h-3.5 w-3.5" />
+                  All Unlocked
+                </button>
+              ) : unlockPromptOpen ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (verifyUnlockCode(unlockCodeInput)) {
+                      onToggleUnlockAll();
+                      setUnlockPromptOpen(false);
+                      setUnlockCodeInput('');
+                      setUnlockError(false);
+                    } else {
+                      setUnlockError(true);
+                    }
+                  }}
+                  className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs shadow-2xs"
+                >
+                  <Lock className="h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="password"
+                    value={unlockCodeInput}
+                    onChange={(e) => {
+                      setUnlockCodeInput(e.target.value);
+                      if (unlockError) setUnlockError(false);
+                    }}
+                    placeholder="Passcode"
+                    autoFocus
+                    aria-label="Master unlock passcode"
+                    className={`w-24 rounded border px-2 py-0.5 font-mono text-xs focus:outline-none ${
+                      unlockError
+                        ? 'border-rose-400 bg-rose-50 text-rose-800'
+                        : 'border-slate-200 bg-slate-50 text-slate-800 focus:border-blue-500'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    className="rounded bg-blue-600 px-2 py-0.5 font-semibold text-white hover:bg-blue-700"
+                  >
+                    Unlock
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnlockPromptOpen(false);
+                      setUnlockCodeInput('');
+                      setUnlockError(false);
+                    }}
+                    className="rounded border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  {unlockError && (
+                    <span className="font-medium text-rose-600">
+                      Invalid code
+                    </span>
+                  )}
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnlockPromptOpen(true);
+                    setUnlockError(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Unlock All
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="relative">
@@ -424,73 +535,151 @@ export function HomePage({
           </div>
         </section>
 
-        {/* Behind the Code — Engineering Process */}
+        {/* Behind the Operations — Dual-Audience Process View */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-600">
                 <Cpu className="h-3.5 w-3.5" />
-                Behind the Operations — My Engineering Process
+                Behind the Operations
               </div>
               <h2 className="mt-1 text-lg font-bold text-slate-900">
-                From Simulation Mechanics to Production Enterprise WMS
+                {processView === 'OPERATIONS'
+                  ? 'How Real Warehouses Stay Fast & Reliable'
+                  : 'From Simulation Mechanics to Production Enterprise WMS'}
               </h2>
             </div>
 
-            <a
-              href="https://sr-sujon.com"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-blue-600" />
-              Portfolio & Publications (sr-sujon.com)
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Database className="h-4 w-4 text-blue-600" />
-                Transactional Lot Integrity
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium"
+                role="tablist"
+                aria-label="Process detail level"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={processView === 'OPERATIONS'}
+                  onClick={() => setProcessView('OPERATIONS')}
+                  className={`rounded-md px-2.5 py-1 transition-colors ${
+                    processView === 'OPERATIONS'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Operations Impact
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={processView === 'TECHNICAL'}
+                  onClick={() => setProcessView('TECHNICAL')}
+                  className={`rounded-md px-2.5 py-1 transition-colors ${
+                    processView === 'TECHNICAL'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Technical View
+                </button>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                Simulated <code>FIFO</code> & <code>FEFO</code> bin selection
-                mirrors production <strong>Java Spring Boot</strong> +{' '}
-                <strong>PostgreSQL</strong> row-level reservation (
-                <code>SELECT FOR UPDATE SKIP LOCKED</code>) to prevent double
-                allocation under concurrent pickers.
-              </p>
-            </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                Scale & Chaos Patterns
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                <strong>Wave Backpressure</strong>,{' '}
-                <strong>Idempotent Retry + DLQ</strong>, and{' '}
-                <strong>Dynamic Rerouting</strong> come directly from my book{' '}
-                <em>Architecting for Scale & Chaos</em>—turning Kafka dead-letter
-                events into self-healing workflows.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Layers className="h-4 w-4 text-teal-600" />
-                Zero-Latency 60fps Engine
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                A framework-agnostic 30Hz TypeScript discrete-event engine
-                drives a 60fps HiDPI HTML5 Canvas while React HUD snapshots
-                throttle cleanly—delivering smooth real-time floor telemetry and
-                instant browser responsiveness.
-              </p>
+              <a
+                href="https://sujoncyb.gumroad.com/l/the-solution-architects-handbook"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-blue-600" />
+                Learn More About My Book
+                <ExternalLink className="h-3 w-3" />
+              </a>
             </div>
           </div>
+
+          {processView === 'OPERATIONS' ? (
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Database className="h-4 w-4 text-blue-600" />
+                  Accurate Stock &amp; Zero Spoilage
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Every unit is reserved cleanly as pickers move through the
+                  floor, so two workers never chase the same last box and older
+                  or soon-to-expire goods ship first.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  Resilient Under Surges &amp; Disruptions
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Built on real-world principles from my book{' '}
+                  <em>Architecting for Scale &amp; Chaos</em>—when aisles block,
+                  scanners slow down, or flash sales triple order volume,
+                  operations adapt instead of stalling.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Layers className="h-4 w-4 text-teal-600" />
+                  Live Control-Tower Visibility
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Track every worker, autonomous robot, rack shelf, and delivery
+                  truck updating smoothly in real time right inside your
+                  browser—with zero setup required.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Database className="h-4 w-4 text-blue-600" />
+                  Transactional Lot Integrity
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Simulated <code>FIFO</code> &amp; <code>FEFO</code> bin
+                  selection mirrors production <strong>Java Spring Boot</strong>{' '}
+                  + <strong>PostgreSQL</strong> row-level reservation (
+                  <code>SELECT FOR UPDATE SKIP LOCKED</code>) to prevent double
+                  allocation under concurrent pickers.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  Scale &amp; Chaos Patterns
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  <strong>Wave Backpressure</strong>,{' '}
+                  <strong>Idempotent Retry + DLQ</strong>, and{' '}
+                  <strong>Dynamic Rerouting</strong> come directly from my book{' '}
+                  <em>Architecting for Scale &amp; Chaos</em>—turning Kafka
+                  dead-letter events into self-healing workflows.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <Layers className="h-4 w-4 text-teal-600" />
+                  Zero-Latency 60fps Engine
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  A framework-agnostic 30Hz TypeScript discrete-event engine
+                  drives a 60fps HiDPI HTML5 Canvas while React HUD snapshots
+                  throttle cleanly—delivering smooth real-time floor telemetry
+                  and instant browser responsiveness.
+                </p>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Bottom Call-to-Action Banner */}
@@ -526,6 +715,26 @@ export function HomePage({
             </button>
           </div>
         </section>
+        {/* Version & Copyright Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-5 pb-4 text-xs text-slate-500">
+          <span>
+            Oscorp Logistics · Warehouse Operations Simulator &amp; Digital Twin
+          </span>
+          <span className="text-slate-400">
+            © {new Date().getFullYear()} Created by{' '}
+            <a
+              href="https://sr-sujon.com"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-blue-600 hover:decoration-blue-400"
+            >
+              Saidur Rahman Sujon
+            </a>
+          </span>
+          <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+            v1.0.0
+          </span>
+        </footer>
       </main>
     </div>
   );

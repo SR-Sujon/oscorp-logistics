@@ -13,6 +13,7 @@ import { findRoute, orderStopsForRouting } from './pathfinding';
 import {
   createInitialTrucks,
   dispatchInboundSupplyTruck,
+  hasImminentSlaCutoff,
   loadOrderIntoDockedTruck,
   stepTrucks,
 } from './trucks';
@@ -1515,7 +1516,7 @@ export function rebuildManualPrompts(
     }
   }
 
-  // 3. Docked Outbound Trucks awaiting DISPATCH
+  // 3. Docked Outbound Trucks awaiting DISPATCH (100% full or ≤15s SLA cutoff override)
   for (const trk of state.trucks) {
     if (
       trk.direction === 'OUTBOUND' &&
@@ -1523,15 +1524,22 @@ export function rebuildManualPrompts(
       trk.awaitingAction === 'DISPATCH' &&
       !trk.delayed
     ) {
+      const isCutoff =
+        trk.dispatchReason === 'SLA_CUTOFF' &&
+        trk.cargoCount < trk.cargoCapacity;
       prompts.push({
         id: `PROMPT-DISPATCH-${trk.id}`,
         kind: 'DISPATCH_TRUCK',
         targetId: trk.id,
-        label: `Dispatch ${trk.label} (${trk.cargoCount})`,
-        badgeText: `DISPATCH (${trk.cargoCount})`,
+        label: isCutoff
+          ? `Cutoff Dispatch ${trk.label} (${trk.cargoCount}/${trk.cargoCapacity})`
+          : `Dispatch ${trk.label} (${trk.cargoCount}/${trk.cargoCapacity})`,
+        badgeText: isCutoff
+          ? `CUTOFF (${trk.cargoCount}/${trk.cargoCapacity})`
+          : `DISPATCH (${trk.cargoCount}/${trk.cargoCapacity})`,
         x: trk.x + 1.4,
         y: trk.y - 0.9,
-        severity: 'emerald',
+        severity: isCutoff ? 'amber' : 'emerald',
       });
     }
   }
@@ -1660,7 +1668,17 @@ export function executeManualAction(
       const dock = state.outboundDocks.find((d) => d.id === truck.dockId);
       if (dock?.delayed) return false;
 
+      if (state.manualOperations) {
+        const isFull = truck.cargoCount >= truck.cargoCapacity;
+        const isCutoff =
+          truck.cargoCount > 0 && hasImminentSlaCutoff(state, truck, 15);
+        if (!isFull && !isCutoff) {
+          return false;
+        }
+      }
+
       truck.awaitingAction = null;
+      truck.dispatchReason = null;
       truck.phase = 'DEPARTING';
       state.outboundTrucksDispatched += 1;
 
