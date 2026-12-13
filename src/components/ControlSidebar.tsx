@@ -1,0 +1,1108 @@
+import {
+  AlertOctagon,
+  ArrowLeft,
+  Ban,
+  Bot,
+  Box,
+  Flame,
+  Layers,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Truck,
+  User,
+  Waves,
+  Wifi,
+} from 'lucide-react';
+import type {
+  AllocationStrategy,
+  ChaosConfig,
+  DlqEntry,
+  MetricsSnapshot,
+  PickingStrategy,
+  RackBin,
+  ResilienceConfig,
+  ReslotReport,
+  RoutingAlgorithm,
+  ScenarioId,
+  SelectedEntity,
+  SkuDefinition,
+  WmsConfig,
+  Worker,
+} from '../engine/types';
+
+export type SidebarTab = 'OPERATIONS' | 'CHAOS' | 'INSPECTOR';
+
+interface ControlSidebarProps {
+  activeTab: SidebarTab;
+  onChangeTab: (tab: SidebarTab) => void;
+  activeScenario: ScenarioId;
+  metrics: MetricsSnapshot;
+  orderRatePerMin: number;
+  onChangeOrderRate: (rate: number) => void;
+  wms: WmsConfig;
+  waveBufferCount: number;
+  onChangePickingStrategy: (strategy: PickingStrategy) => void;
+  onChangeAllocationStrategy: (strategy: AllocationStrategy) => void;
+  onChangeRoutingAlgorithm: (algorithm: RoutingAlgorithm) => void;
+  onReleaseWave: () => void;
+  isReslotted: boolean;
+  reslotReport: ReslotReport | null;
+  onAutoReslot: () => void;
+  onSimulateDrift: () => void;
+  chaos: ChaosConfig;
+  resilience: ResilienceConfig;
+  dlq: DlqEntry[];
+  blockAisleMode: boolean;
+  onToggleBlockAisleMode: () => void;
+  onDropRandomHazard: () => void;
+  onClearAllHazards: () => void;
+  onToggleScannerLatency: () => void;
+  onToggleGhostStock: () => void;
+  onTriggerGhostStockNow: () => void;
+  onToggleFlashSale: () => void;
+  onToggleDockDelay: (dockId: string) => void;
+  onToggleResilience: (key: keyof ResilienceConfig) => void;
+  onSetAllResilience: (enabled: boolean) => void;
+  onRetryDlq: () => void;
+  workers: Worker[];
+  selectedEntity: SelectedEntity;
+  selectedBin: { bin: RackBin; sku: SkuDefinition } | null;
+  selectedWorker: Worker | null;
+  onSelectEntity: (entity: SelectedEntity) => void;
+}
+
+function stateBadgeStyle(state: Worker['state']): string {
+  switch (state) {
+    case 'IDLE':
+      return 'bg-slate-100 text-slate-600';
+    case 'PICKING':
+      return 'bg-amber-50 text-amber-700';
+    case 'TRAVELING_TO_PICK':
+    case 'TRAVELING_TO_PACK':
+      return 'bg-blue-50 text-blue-700';
+    case 'BLOCKED':
+      return 'bg-rose-50 text-rose-700';
+    default:
+      return 'bg-emerald-50 text-emerald-700';
+  }
+}
+
+function shortStateLabel(state: Worker['state']): string {
+  switch (state) {
+    case 'TRAVELING_TO_PICK':
+      return 'TO PICK';
+    case 'TRAVELING_TO_PACK':
+      return 'TO PACK';
+    default:
+      return state;
+  }
+}
+
+const PICKING_DESCRIPTIONS: Record<PickingStrategy, string> = {
+  SINGLE: '1 worker fulfills 1 order per trip.',
+  BATCH: 'Groups up to 3 orders into one multi-stop trip.',
+  WAVE: 'Buffers orders and releases synchronized waves.',
+  ZONE: 'Workers pick exclusively inside assigned zones (A/B/C).',
+};
+
+const ALLOCATION_DESCRIPTIONS: Record<AllocationStrategy, string> = {
+  FIFO: 'First-In-First-Out by oldest lot receipt tick.',
+  FEFO: 'First-Expired-First-Out by soonest lot expiry.',
+  NEAREST: 'Selects closest bin with available stock.',
+};
+
+const ROUTING_DESCRIPTIONS: Record<RoutingAlgorithm, string> = {
+  ASTAR: 'Optimal 4-way Manhattan shortest path.',
+  CONGESTION_ASTAR: 'Penalizes crowded aisles using live heatmap.',
+  SSHAPE: 'Traditional aisle-end S-shape snake traversal.',
+};
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+        checked ? 'bg-emerald-600' : 'bg-slate-300'
+      }`}
+    >
+      <span
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-4.5' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
+export function ControlSidebar({
+  activeTab,
+  onChangeTab,
+  activeScenario,
+  metrics,
+  orderRatePerMin,
+  onChangeOrderRate,
+  wms,
+  waveBufferCount,
+  onChangePickingStrategy,
+  onChangeAllocationStrategy,
+  onChangeRoutingAlgorithm,
+  onReleaseWave,
+  isReslotted,
+  reslotReport,
+  onAutoReslot,
+  onSimulateDrift,
+  chaos,
+  resilience,
+  dlq,
+  blockAisleMode,
+  onToggleBlockAisleMode,
+  onDropRandomHazard,
+  onClearAllHazards,
+  onToggleScannerLatency,
+  onToggleGhostStock,
+  onTriggerGhostStockNow,
+  onToggleFlashSale,
+  onToggleDockDelay,
+  onToggleResilience,
+  onSetAllResilience,
+  onRetryDlq,
+  workers,
+  selectedEntity,
+  selectedBin,
+  selectedWorker,
+  onSelectEntity,
+}: ControlSidebarProps) {
+  const pickingOptions: Array<{ id: PickingStrategy; label: string }> = [
+    { id: 'SINGLE', label: 'Single' },
+    { id: 'BATCH', label: 'Batch' },
+    { id: 'WAVE', label: 'Wave' },
+    { id: 'ZONE', label: 'Zone' },
+  ];
+
+  const allocationOptions: Array<{ id: AllocationStrategy; label: string }> = [
+    { id: 'FIFO', label: 'FIFO' },
+    { id: 'FEFO', label: 'FEFO' },
+    { id: 'NEAREST', label: 'Nearest' },
+  ];
+
+  const routingOptions: Array<{ id: RoutingAlgorithm; label: string }> = [
+    { id: 'ASTAR', label: 'A*' },
+    { id: 'CONGESTION_ASTAR', label: 'Congestion A*' },
+    { id: 'SSHAPE', label: 'S-Shape' },
+  ];
+
+  const anyChaosActive =
+    chaos.blockedCells.length > 0 ||
+    chaos.scannerLatencyMs > 0 ||
+    chaos.ghostStockRate > 0 ||
+    chaos.delayedDockIds.length > 0 ||
+    chaos.flashSaleActive;
+
+  const allResilienceOff =
+    !resilience.waveBackpressure &&
+    !resilience.dynamicRerouting &&
+    !resilience.idempotentRetryDlq;
+
+  const dock1Delayed = chaos.delayedDockIds.includes('DOCK-1');
+
+  return (
+    <aside className="flex w-full shrink-0 flex-col gap-3 xl:w-88">
+      {/* 3-Tab Segmented Switcher */}
+      <div className="grid grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => onChangeTab('OPERATIONS')}
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'OPERATIONS'
+              ? 'bg-slate-900 text-white shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Sliders className="h-3.5 w-3.5" />
+          Ops
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeTab('CHAOS')}
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'CHAOS'
+              ? 'bg-rose-600 text-white shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <ShieldAlert className="h-3.5 w-3.5" />
+          Chaos
+          {anyChaosActive && activeTab !== 'CHAOS' && (
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChangeTab('INSPECTOR')}
+          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'INSPECTOR'
+              ? 'bg-slate-900 text-white shadow-2xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Box className="h-3.5 w-3.5" />
+          Inspect
+          {selectedEntity && (
+            <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+          )}
+        </button>
+      </div>
+
+      {activeTab === 'OPERATIONS' && (
+        <>
+          {/* Order Pipeline & Intake */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                <Layers className="h-3.5 w-3.5 text-blue-600" />
+                Order Pipeline
+              </div>
+              <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
+                {chaos.flashSaleActive
+                  ? `${orderRatePerMin * 3} ord/min (3x)`
+                  : `${orderRatePerMin} ord/min`}
+              </span>
+            </div>
+
+            <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
+              <div className="rounded-lg border border-slate-100 bg-slate-50 px-1.5 py-2">
+                <div className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                  {metrics.ordersQueued}
+                </div>
+                <div className="text-[10px] font-medium text-slate-500">
+                  Queued
+                </div>
+              </div>
+              <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-1.5 py-2">
+                <div className="font-mono text-sm font-semibold text-blue-700 tabular-nums">
+                  {metrics.ordersPicking}
+                </div>
+                <div className="text-[10px] font-medium text-blue-600">
+                  Picking
+                </div>
+              </div>
+              <div className="rounded-lg border border-amber-100 bg-amber-50/60 px-1.5 py-2">
+                <div className="font-mono text-sm font-semibold text-amber-700 tabular-nums">
+                  {metrics.ordersPacking}
+                </div>
+                <div className="text-[10px] font-medium text-amber-600">
+                  Packing
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-1.5 py-2">
+                <div className="font-mono text-sm font-semibold text-emerald-700 tabular-nums">
+                  {metrics.ordersShipped}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-600">
+                  Shipped
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3">
+              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                <span>Base Arrival Rate</span>
+                <span className="font-mono text-slate-700">6–40 / min</span>
+              </div>
+              <input
+                type="range"
+                min={6}
+                max={40}
+                step={1}
+                value={orderRatePerMin}
+                onChange={(e) => onChangeOrderRate(Number(e.target.value))}
+                className="mt-1.5 h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-blue-600"
+              />
+            </div>
+          </div>
+
+          {/* WMS Operational Levers */}
+          <div className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              WMS Operational Levers
+            </div>
+
+            {/* Picking Strategy */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                <span>Picking Strategy</span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  {wms.pickingStrategy}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {pickingOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangePickingStrategy(opt.id)}
+                    className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
+                      wms.pickingStrategy === opt.id
+                        ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {PICKING_DESCRIPTIONS[wms.pickingStrategy]}
+              </p>
+
+              {wms.pickingStrategy === 'WAVE' && (
+                <div className="mt-2 rounded-lg border border-blue-100 bg-blue-50/70 p-2.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="inline-flex items-center gap-1 font-medium text-blue-800">
+                      <Waves className="h-3.5 w-3.5" />
+                      Wave Buffer: {waveBufferCount} orders
+                    </span>
+                    <span className="font-mono font-semibold text-blue-700 tabular-nums">
+                      {Math.max(0, wms.waveCountdownSec).toFixed(0)}s
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                    <div
+                      className="h-full bg-blue-600 transition-all duration-150"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(
+                            0,
+                            ((wms.waveIntervalSec - wms.waveCountdownSec) /
+                              wms.waveIntervalSec) *
+                              100
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onReleaseWave}
+                    className="mt-2 w-full rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                  >
+                    Release Wave Now
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Allocation Rule */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                <span>Inventory Allocation</span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  {wms.allocationStrategy}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {allocationOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeAllocationStrategy(opt.id)}
+                    className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
+                      wms.allocationStrategy === opt.id
+                        ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {ALLOCATION_DESCRIPTIONS[wms.allocationStrategy]}
+              </p>
+            </div>
+
+            {/* Routing Algorithm */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                <span>Routing Engine</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {routingOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeRoutingAlgorithm(opt.id)}
+                    className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
+                      wms.routingAlgorithm === opt.id
+                        ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {ROUTING_DESCRIPTIONS[wms.routingAlgorithm]}
+              </p>
+            </div>
+          </div>
+
+          {/* ABC Slotting Optimizer */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                ABC Slotting Optimizer
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  isReslotted
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-amber-50 text-amber-700'
+                }`}
+              >
+                {isReslotted ? 'Optimized' : 'Drifted'}
+              </span>
+            </div>
+
+            <p className="mt-1 text-[11px] text-slate-500">
+              Relocates high-velocity Class A SKUs closest to Pack Stations.
+            </p>
+
+            {reslotReport && (
+              <div className="mt-2.5 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-900">
+                <div className="flex items-center justify-between font-semibold">
+                  <span>Moved {reslotReport.movedBins} bins</span>
+                  <span className="font-mono text-emerald-700">
+                    -{reslotReport.estimatedSavingsPct}% est. travel
+                  </span>
+                </div>
+                <div className="mt-1 font-mono text-[10px] text-emerald-700">
+                  Weighted dist: {reslotReport.beforeAvgDistM}m →{' '}
+                  {reslotReport.afterAvgDistM}m
+                </div>
+              </div>
+            )}
+
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="button"
+                onClick={onAutoReslot}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-blue-700"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Auto-Reslot (ABC)
+              </button>
+
+              {isReslotted && (
+                <button
+                  type="button"
+                  onClick={onSimulateDrift}
+                  title="Restore mixed slotting drift"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Drift
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'CHAOS' && (
+        <>
+          {activeScenario === 'CHAOS_DRILL' && allResilienceOff && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+              <div className="font-semibold">
+                Chaos Drill Active — Guardrails Disabled
+              </div>
+              <p className="mt-0.5 text-[11px] text-amber-800">
+                Chaos faults active with resilience disabled — enable guardrails
+                below to observe self-healing.
+              </p>
+            </div>
+          )}
+
+          {/* Resilience Guardrails */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                Resilience Guardrails
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onSetAllResilience(true)}
+                  className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                >
+                  All On
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetAllResilience(false)}
+                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  All Off
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-slate-800">
+                    Dynamic Congestion Re-routing
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Auto-reroutes workers around blocked aisles
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={resilience.dynamicRerouting}
+                  onChange={() => onToggleResilience('dynamicRerouting')}
+                  label="Dynamic Congestion Re-routing"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-slate-800">
+                    Idempotent Retry + DLQ
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Reallocates Ghost Stock & dampens API lag
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={resilience.idempotentRetryDlq}
+                  onChange={() => onToggleResilience('idempotentRetryDlq')}
+                  label="Idempotent Retry and DLQ"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-slate-800">
+                    Wave Backpressure
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Throttles surges when floor WIP ≥ 14
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={resilience.waveBackpressure}
+                  onChange={() => onToggleResilience('waveBackpressure')}
+                  label="Wave Backpressure"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 5 Fault Injectors */}
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              Fault Injectors (Chaos Mode)
+            </div>
+
+            {/* 1. Aisle Blockage */}
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                  <Ban className="h-3.5 w-3.5 text-rose-600" />
+                  Aisle Blockage
+                </span>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {chaos.blockedCells.length} active
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onToggleBlockAisleMode}
+                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    blockAisleMode
+                      ? 'bg-rose-600 text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {blockAisleMode ? 'Click Map ON' : 'Block Mode'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onDropRandomHazard}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  + Hazard
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearAllHazards}
+                  disabled={chaos.blockedCells.length === 0}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Clear ({chaos.blockedCells.length})
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Ghost Stock / Short-Pick */}
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                  <AlertOctagon className="h-3.5 w-3.5 text-rose-600" />
+                  Ghost Stock / Short-Pick
+                </span>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {Math.round(chaos.ghostStockRate * 100)}%
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onToggleGhostStock}
+                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    chaos.ghostStockRate > 0
+                      ? 'bg-rose-600 text-white'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {chaos.ghostStockRate > 0 ? '25% Rate ON' : 'Enable 25%'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onTriggerGhostStockNow}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Trigger Now
+                </button>
+              </div>
+            </div>
+
+            {/* 3, 4, 5 compact toggles */}
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={onToggleScannerLatency}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                  chaos.scannerLatencyMs > 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Wifi className="h-3.5 w-3.5" />
+                  Scanner / WMS API Latency
+                </span>
+                <span className="font-mono text-[11px]">
+                  {chaos.scannerLatencyMs > 0
+                    ? `+${chaos.scannerLatencyMs}ms`
+                    : '0ms'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleDockDelay('DOCK-1')}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                  dock1Delayed
+                    ? 'border-rose-200 bg-rose-50 text-rose-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Truck className="h-3.5 w-3.5" />
+                  DOCK-1 Express Carrier Delay
+                </span>
+                <span className="font-mono text-[11px]">
+                  {dock1Delayed ? 'DELAYED' : 'Normal'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleFlashSale}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                  chaos.flashSaleActive
+                    ? 'border-amber-300 bg-amber-50 text-amber-900'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Flame className="h-3.5 w-3.5" />
+                  Flash Sale 3x Order Surge
+                </span>
+                <span className="font-mono text-[11px]">
+                  {chaos.flashSaleActive ? '3x ON' : '1x'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Dead-Letter Queue (DLQ) Card */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                Dead-Letter Queue (DLQ)
+              </span>
+              <button
+                type="button"
+                onClick={onRetryDlq}
+                disabled={metrics.dlqPending === 0}
+                className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400"
+              >
+                Retry Pending
+              </button>
+            </div>
+
+            <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-lg border border-rose-100 bg-rose-50/70 py-1.5">
+                <div className="font-mono text-sm font-semibold text-rose-700 tabular-nums">
+                  {metrics.dlqPending}
+                </div>
+                <div className="text-[10px] font-medium text-rose-600">
+                  Pending
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-100 bg-emerald-50/70 py-1.5">
+                <div className="font-mono text-sm font-semibold text-emerald-700 tabular-nums">
+                  {metrics.dlqRecovered}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-600">
+                  Recovered
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2.5 space-y-1">
+              {dlq.length === 0 ? (
+                <div className="py-2 text-center text-[11px] text-slate-400">
+                  No DLQ exceptions recorded yet.
+                </div>
+              ) : (
+                dlq.slice(0, 5).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between rounded-md border border-slate-100 bg-slate-50 px-2 py-1 font-mono text-[10px]"
+                  >
+                    <span className="truncate text-slate-700">
+                      {entry.orderId} · {entry.binCode}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.2 font-semibold ${
+                        entry.status === 'PENDING'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-emerald-100 text-emerald-700'
+                      }`}
+                    >
+                      {entry.status}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'INSPECTOR' && (
+        <div className="flex flex-1 flex-col gap-3">
+          {selectedBin ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => onSelectEntity(null)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Fleet Roster
+                </button>
+                <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-700">
+                  RACK BIN
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-baseline justify-between">
+                <h2 className="font-mono text-base font-semibold text-slate-900">
+                  {selectedBin.bin.code}
+                </h2>
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                  {selectedBin.bin.zone.replace('ZONE_', 'Zone ')} · Class{' '}
+                  {selectedBin.sku.abcClass}
+                </span>
+              </div>
+
+              <div className="mt-2 rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                <div className="text-xs font-semibold text-slate-800">
+                  {selectedBin.sku.name}
+                </div>
+                <div className="mt-0.5 flex items-center justify-between font-mono text-[11px] text-slate-500">
+                  <span>{selectedBin.sku.sku}</span>
+                  <span>{selectedBin.sku.category}</span>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-slate-600">
+                    Bin Occupancy
+                  </span>
+                  <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                    {selectedBin.bin.totalQty} / {selectedBin.bin.capacity} units
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (selectedBin.bin.totalQty /
+                            selectedBin.bin.capacity) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  <span>Inventory Lots</span>
+                  <span className="font-mono text-[10px] text-blue-600">
+                    Rule: {wms.allocationStrategy}
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-slate-200">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-slate-50 text-[10px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-2 py-1.5">Lot</th>
+                        <th className="px-2 py-1.5">Qty</th>
+                        <th className="px-2 py-1.5">Expiry</th>
+                        <th className="px-2 py-1.5">Rcvd</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-mono">
+                      {[...selectedBin.bin.lots]
+                        .sort((a, b) =>
+                          wms.allocationStrategy === 'FEFO'
+                            ? a.expiryDay - b.expiryDay
+                            : a.receivedTick - b.receivedTick
+                        )
+                        .map((lot, idx) => (
+                          <tr
+                            key={lot.lotId}
+                            className={idx === 0 ? 'bg-blue-50/50' : 'bg-white'}
+                          >
+                            <td className="px-2 py-1.5 font-medium text-slate-800">
+                              {lot.lotId}
+                              {idx === 0 && (
+                                <span className="ml-1 rounded bg-blue-100 px-1 text-[9px] text-blue-700">
+                                  NEXT
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2 py-1.5 tabular-nums text-slate-700">
+                              {lot.quantity}
+                            </td>
+                            <td className="px-2 py-1.5 tabular-nums text-slate-600">
+                              D+{lot.expiryDay}
+                            </td>
+                            <td className="px-2 py-1.5 tabular-nums text-slate-500">
+                              t{lot.receivedTick}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : selectedWorker ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => onSelectEntity(null)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Fleet Roster
+                </button>
+                <span
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${stateBadgeStyle(selectedWorker.state)}`}
+                >
+                  {shortStateLabel(selectedWorker.state)}
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2.5">
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg text-white ${
+                    selectedWorker.kind === 'AMR'
+                      ? 'bg-teal-600'
+                      : 'bg-blue-600'
+                  }`}
+                >
+                  {selectedWorker.kind === 'AMR' ? (
+                    <Bot className="h-5 w-5" />
+                  ) : (
+                    <User className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    {selectedWorker.label}
+                  </h2>
+                  <div className="font-mono text-[11px] text-slate-500">
+                    {selectedWorker.kind} ·{' '}
+                    {selectedWorker.assignedZone.replace('ZONE_', 'Zone ')} ·{' '}
+                    {(selectedWorker.speedCellsPerSec * 2).toFixed(1)} m/s
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                  <div className="text-[10px] font-medium uppercase text-slate-500">
+                    Units Picked
+                  </div>
+                  <div className="mt-0.5 font-mono text-base font-semibold text-slate-900 tabular-nums">
+                    {selectedWorker.unitsPicked}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                  <div className="text-[10px] font-medium uppercase text-slate-500">
+                    Total Travel
+                  </div>
+                  <div className="mt-0.5 font-mono text-base font-semibold text-slate-900 tabular-nums">
+                    {(selectedWorker.totalDistanceCells * 2).toFixed(0)}m
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  Active Orders
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {selectedWorker.activeOrderIds.length > 0 ? (
+                    selectedWorker.activeOrderIds.map((oid) => (
+                      <span
+                        key={oid}
+                        className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-medium text-blue-700"
+                      >
+                        {oid}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-slate-400">
+                      No active orders
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  Upcoming Pick Stops ({selectedWorker.pickQueue.length})
+                </div>
+                <div className="mt-1.5 max-h-48 space-y-1 overflow-y-auto">
+                  {selectedWorker.pickQueue.length > 0 ? (
+                    selectedWorker.pickQueue.map((stop, idx) => (
+                      <div
+                        key={`${stop.orderId}-${stop.binId}-${idx}`}
+                        className="flex items-center justify-between rounded-md border border-slate-100 bg-slate-50 px-2.5 py-1.5 font-mono text-[11px]"
+                      >
+                        <span className="font-medium text-slate-800">
+                          {stop.sku}
+                        </span>
+                        <span className="text-slate-500">
+                          ×{stop.qty} · {stop.orderId}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-xs text-slate-400">
+                      Pick queue empty
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                  Active Fleet Roster
+                </span>
+                <span className="font-mono text-[11px] text-slate-500">
+                  Click to inspect
+                </span>
+              </div>
+
+              <div className="mt-2.5 space-y-1.5">
+                {workers.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => onSelectEntity({ kind: 'WORKER', id: w.id })}
+                    className="flex w-full items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-xs transition-colors hover:border-blue-200 hover:bg-blue-50/40"
+                  >
+                    <div className="flex items-center gap-2">
+                      {w.kind === 'AMR' ? (
+                        <Bot className="h-3.5 w-3.5 text-teal-600" />
+                      ) : (
+                        <User className="h-3.5 w-3.5 text-blue-600" />
+                      )}
+                      <span className="font-mono font-medium text-slate-800">
+                        {w.id}
+                      </span>
+                      <span className="rounded bg-slate-200/70 px-1 py-0.5 font-mono text-[9px] text-slate-600">
+                        {w.assignedZone.replace('ZONE_', 'Z')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                        {w.unitsPicked}u
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${stateBadgeStyle(w.state)}`}
+                      >
+                        {shortStateLabel(w.state)}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}
