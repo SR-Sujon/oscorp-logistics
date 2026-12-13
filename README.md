@@ -6,7 +6,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-13_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-17_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Vercel Ready](https://img.shields.io/badge/Deploy-Vercel_Free-0F172A?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com/)
 
 **Live Demo:** [`oscorp-logistics.vercel.app`](https://oscorp-logistics.vercel.app) *(deploy target on Vercel)* · **Author:** Saidur Rahman Sujon ([sr-sujon.com](https://sr-sujon.com)) · Author of *Architecting for Scale & Chaos*
@@ -15,6 +15,7 @@
 * **60fps Interactive Warehouse Digital Twin:** `32 × 20` e-commerce fulfillment grid with `120` lot-tracked bins, `4` pack stations, `3` outbound carrier docks, and a `10`-unit mixed fleet (Human Pickers + AMRs) with click-to-inspect telemetry.
 * **Enterprise WMS Operations:** Live switching across **Single / Batch / Wave / Zone** picking, **FIFO / FEFO / Nearest-Bin** allocation, **A\* / Congestion A\* / S-Shape** routing, and one-click **ABC Auto-Reslot** optimization.
 * **Chaos Mode & Self-Healing Guardrails:** Inject **5 live faults** (Aisle Blockages, Ghost Stock short-picks, `+2200ms` Scanner Lag, Carrier Dock Delays, Flash Sale 3x Surge) and toggle **Dynamic Re-routing**, **Idempotent Retry + DLQ**, and **Wave Backpressure**.
+* **First-Time Friendly Onboarding & Docs:** Auto-launching **5-step Interactive Spotlight Tour** (with `Skip Tour` & replay), hover `(i)` contextual tooltips on every control/KPI, and an in-app **Ops Guide** with 1-click Scenario Playbooks & searchable Glossary.
 * **Free `$0/month` Vercel Hosting:** 100% client-side 30Hz TypeScript simulation engine (`src/engine/`) with `<1s` instant load and zero backend cold starts.
 
 <details open>
@@ -40,6 +41,7 @@ Most logistics portfolio projects stop at static CRUD tables. **Oscorp Logistics
 
 * **Domain Mastery (Enterprise WMS):** Live switching between Single, Batch, Wave, and Zone picking; lot-level FIFO, FEFO, and Nearest-Bin inventory allocation; A*, Congestion-Aware A*, and S-Shape routing; and one-click ABC Slotting optimization.
 * **Systems Engineering Depth (Chaos & Resilience):** Interactive fault injection—blocked aisles, Ghost Stock short-picks, scanner/API latency spikes, outbound dock delays, and 3x flash-sale surges—paired with live toggleable resilience guardrails (**Dynamic Congestion Re-routing**, **Idempotent Retry + Dead-Letter Queue**, and **Wave Backpressure**).
+* **Guided Onboarding & Built-In Operations Manual:** First-visit spotlight tour (skippable and replayable via `Tour`), non-clipping hover `(i)` explanations across every lever and KPI, and an in-app **`Ops Guide`** modal featuring step-by-step Scenario Playbooks and a searchable WMS/Chaos glossary.
 * **Zero-Latency Recruiter UX:** The discrete-event simulation engine runs deterministically in pure TypeScript (`src/engine/`) at 30Hz while rendering on a 60fps HiDPI HTML5 Canvas—eliminating free-tier backend cold starts (`<1s` load on Vercel).
 
 ---
@@ -228,19 +230,25 @@ oscorp-logistics/
     │   ├── chaos.ts                    # Aisle blocks, rerouting, DLQ retry, dock delay
     │   ├── scenarios.ts                # Baseline, Black Friday 3x, Chaos Drill presets
     │   └── simulation.ts               # Fixed-step tick engine, worker FSM, KPI metrics
+    ├── data/
+    │   └── helpContent.ts              # Tour steps, hover (i) tooltips, glossary & playbooks
     ├── components/                     # Clean Light Enterprise SaaS UI
-    │   ├── TopBar.tsx                  # Brand, Scenario bar, Shift timer, Speed, System Design
+    │   ├── TopBar.tsx                  # Brand, Scenario bar, Shift timer, Guides & System Design
     │   ├── KpiStrip.tsx                # 5 live KPI cards with sparklines & alert chips
     │   ├── Sparkline.tsx               # Lightweight SVG area/line trend sparkline
     │   ├── WarehouseCanvas.tsx         # 60fps HiDPI floorplan, overlays, zoom/pan, tooltips
     │   ├── ControlSidebar.tsx          # Ops, Chaos, and Inspector tabs
     │   ├── EventStreamBar.tsx          # Collapsible filterable Domain Event Bus
+    │   ├── InfoTooltip.tsx             # Viewport-safe portal hover (i) popover
+    │   ├── OnboardingTour.tsx          # 5-step first-visit spotlight walkthrough
+    │   ├── OperationalGuideModal.tsx   # Scenario Playbooks, Glossary & Controls Guide
     │   └── ArchitectureModal.tsx       # System Design & Tradeoffs dialog
-    └── tests/                          # Vitest suite (13 tests)
+    └── tests/                          # Vitest suite (17 tests)
         ├── pathfinding.test.ts
         ├── simulation.test.ts
         ├── wms.test.ts
-        └── chaos.test.ts
+        ├── chaos.test.ts
+        └── helpContent.test.ts
 ```
 
 ---
@@ -261,7 +269,7 @@ npm run dev
 
 ### Run Tests, Typecheck & Production Build
 ```bash
-# Run all 4 Vitest suites (13 tests)
+# Run all 5 Vitest suites (17 tests)
 npm test
 
 # Strict TypeScript check
@@ -279,6 +287,7 @@ npm run preview
 * [`src/tests/simulation.test.ts`](src/tests/simulation.test.ts) — Verifies all 120 rack bins and 4 pack stations are reachable and stepping 120 simulated seconds ships orders with valid worker bounds.
 * [`src/tests/wms.test.ts`](src/tests/wms.test.ts) — Verifies `FIFO` vs `FEFO` vs `NEAREST` selection, `Auto-Reslot (ABC)` travel reduction & `Simulate Drift`, all 4 picking strategies (`SINGLE`, `BATCH`, `WAVE`, `ZONE`), and `S-Shape` / `Congestion A*` routing.
 * [`src/tests/chaos.test.ts`](src/tests/chaos.test.ts) — Verifies aisle blockage + `dynamicRerouting` recovery, Ghost Stock + `idempotentRetryDlq` ON/OFF DLQ behavior, `DOCK-1` delay staging & flush, and 60s stability across all 3 scenarios.
+* [`src/tests/helpContent.test.ts`](src/tests/helpContent.test.ts) — Verifies all 5 onboarding tour steps, scenario playbooks, tooltip copy, and WMS/Chaos glossary categories.
 
 ---
 

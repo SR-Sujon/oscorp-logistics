@@ -1,4 +1,6 @@
 import {
+  BookOpen,
+  Compass,
   Cpu,
   Flame,
   Pause,
@@ -7,8 +9,10 @@ import {
   ShieldAlert,
   Warehouse,
 } from 'lucide-react';
+import { TOOLTIPS } from '../data/helpContent';
 import { SCENARIOS } from '../engine/scenarios';
 import type { ScenarioId } from '../engine/types';
+import { InfoTooltip } from './InfoTooltip';
 
 export type SimSpeed = 1 | 2 | 5;
 
@@ -21,6 +25,8 @@ interface TopBarProps {
   onTogglePlay: () => void;
   onReset: () => void;
   onChangeSpeed: (speed: SimSpeed) => void;
+  onOpenGuide: () => void;
+  onStartTour: () => void;
   onOpenArchitecture: () => void;
 }
 
@@ -39,12 +45,14 @@ export function TopBar({
   onTogglePlay,
   onReset,
   onChangeSpeed,
+  onOpenGuide,
+  onStartTour,
   onOpenArchitecture,
 }: TopBarProps) {
   const speeds: SimSpeed[] = [1, 2, 5];
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 shadow-2xs sm:px-6">
+    <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white px-4 py-2.5 shadow-2xs sm:px-6">
       {/* Brand */}
       <div className="flex items-center gap-3">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
@@ -72,8 +80,11 @@ export function TopBar({
         </div>
       </div>
 
-      {/* 3-Button Scenario Preset Bar */}
-      <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+      {/* 3-Button Scenario Preset Bar with hover (i) tooltips */}
+      <div
+        data-tour="scenarios"
+        className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+      >
         {SCENARIOS.map((sc) => {
           const isActive = activeScenario === sc.id;
           const activeClass =
@@ -82,11 +93,12 @@ export function TopBar({
               : sc.id === 'BLACK_FRIDAY'
                 ? 'bg-amber-600 text-white shadow-2xs'
                 : 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200';
+          const tip = TOOLTIPS.scenarios[sc.id];
+
           return (
             <button
               key={sc.id}
               type="button"
-              title={sc.description}
               onClick={() => onSelectScenario(sc.id)}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 isActive ? activeClass : 'text-slate-600 hover:text-slate-900'
@@ -97,13 +109,22 @@ export function TopBar({
                 <ShieldAlert className="h-3.5 w-3.5" />
               )}
               <span>{sc.shortLabel}</span>
+              <InfoTooltip
+                title={tip.title}
+                description={tip.description}
+                className={
+                  isActive && sc.id !== 'BASELINE'
+                    ? 'text-white/80 hover:text-white'
+                    : undefined
+                }
+              />
             </button>
           );
         })}
       </div>
 
-      {/* Playback & System Design Controls */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+      {/* Playback & Guide / Architecture Controls */}
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
           <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Shift
@@ -134,7 +155,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onTogglePlay}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium shadow-2xs transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium shadow-2xs transition-colors ${
               isPlaying
                 ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 : 'bg-blue-600 text-white hover:bg-blue-700'
@@ -143,12 +164,12 @@ export function TopBar({
             {isPlaying ? (
               <>
                 <Pause className="h-3.5 w-3.5" />
-                Pause
+                <span className="hidden sm:inline">Pause</span>
               </>
             ) : (
               <>
                 <Play className="h-3.5 w-3.5" />
-                Resume
+                <span className="hidden sm:inline">Resume</span>
               </>
             )}
           </button>
@@ -157,10 +178,31 @@ export function TopBar({
             type="button"
             onClick={onReset}
             title="Reset Simulation"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Reset</span>
+            <span className="hidden lg:inline">Reset</span>
+          </button>
+        </div>
+
+        <div data-tour="help-actions" className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 shadow-2xs transition-colors hover:bg-blue-100"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>Ops Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onStartTour}
+            title="Replay Interactive Tour"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+          >
+            <Compass className="h-3.5 w-3.5 text-blue-600" />
+            <span className="hidden md:inline">Tour</span>
           </button>
 
           <button
@@ -169,7 +211,7 @@ export function TopBar({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-slate-800"
           >
             <Cpu className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">System Design</span>
+            <span className="hidden md:inline">System Design</span>
           </button>
         </div>
       </div>

@@ -6,11 +6,13 @@ import {
   Footprints,
   PackageCheck,
 } from 'lucide-react';
+import { TOOLTIPS } from '../data/helpContent';
 import type {
   MetricsSnapshot,
   RoutingAlgorithm,
   TelemetryPoint,
 } from '../engine/types';
+import { InfoTooltip } from './InfoTooltip';
 import { Sparkline } from './Sparkline';
 
 interface KpiStripProps {
@@ -55,13 +57,20 @@ export function KpiStrip({
 
   return (
     <section
+      data-tour="kpis"
       aria-label="Key Operational Metrics"
       className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
     >
       {/* Throughput (UPH) */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-          <span>Throughput</span>
+          <span className="inline-flex items-center gap-1">
+            Throughput
+            <InfoTooltip
+              title={TOOLTIPS.kpis.uph.title}
+              description={TOOLTIPS.kpis.uph.description}
+            />
+          </span>
           <PackageCheck className="h-4 w-4 text-blue-600" />
         </div>
         <div className="mt-1 flex items-baseline gap-1.5">
@@ -86,7 +95,13 @@ export function KpiStrip({
       {/* Order Cycle Time */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-          <span>Order Cycle Time</span>
+          <span className="inline-flex items-center gap-1">
+            Order Cycle Time
+            <InfoTooltip
+              title={TOOLTIPS.kpis.cycleTime.title}
+              description={TOOLTIPS.kpis.cycleTime.description}
+            />
+          </span>
           <Clock className="h-4 w-4 text-slate-400" />
         </div>
         <div className="mt-1 flex items-baseline gap-1.5">
@@ -111,7 +126,13 @@ export function KpiStrip({
       {/* On-Time SLA */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-          <span>On-Time SLA</span>
+          <span className="inline-flex items-center gap-1">
+            On-Time SLA
+            <InfoTooltip
+              title={TOOLTIPS.kpis.sla.title}
+              description={TOOLTIPS.kpis.sla.description}
+            />
+          </span>
           <CheckCircle2 className={`h-4 w-4 ${slaColor}`} />
         </div>
         <div className="mt-1 flex items-baseline gap-2">
@@ -146,7 +167,13 @@ export function KpiStrip({
       {/* Avg Pick Travel */}
       <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-          <span>Avg Pick Travel</span>
+          <span className="inline-flex items-center gap-1">
+            Avg Pick Travel
+            <InfoTooltip
+              title={TOOLTIPS.kpis.travel.title}
+              description={TOOLTIPS.kpis.travel.description}
+            />
+          </span>
           <Footprints className="h-4 w-4 text-slate-400" />
         </div>
         <div className="mt-1 flex items-baseline gap-1.5">
@@ -165,7 +192,13 @@ export function KpiStrip({
       {/* Fleet Utilization & Exceptions */}
       <div className="col-span-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs sm:col-span-1">
         <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-          <span>Fleet Utilization</span>
+          <span className="inline-flex items-center gap-1">
+            Fleet Utilization
+            <InfoTooltip
+              title={TOOLTIPS.kpis.utilization.title}
+              description={TOOLTIPS.kpis.utilization.description}
+            />
+          </span>
           {metrics.activeExceptions > 0 ? (
             <AlertTriangle className="h-4 w-4 text-rose-600" />
           ) : (

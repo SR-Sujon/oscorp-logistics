@@ -6,8 +6,11 @@ import {
 } from './components/ControlSidebar';
 import { EventStreamBar } from './components/EventStreamBar';
 import { KpiStrip } from './components/KpiStrip';
+import { OnboardingTour } from './components/OnboardingTour';
+import { OperationalGuideModal } from './components/OperationalGuideModal';
 import { TopBar, type SimSpeed } from './components/TopBar';
 import { WarehouseCanvas } from './components/WarehouseCanvas';
+import { TOUR_STORAGE_KEY } from './data/helpContent';
 import { applyScenario, SCENARIOS } from './engine/scenarios';
 import {
   createInitialSimulation,
@@ -133,6 +136,23 @@ export function App() {
   const [activeTab, setActiveTab] = useState<SidebarTab>('OPERATIONS');
   const [blockAisleMode, setBlockAisleMode] = useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(TOUR_STORAGE_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleCloseTour = useCallback(() => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
 
   const isPlayingRef = useRef(isPlaying);
   const speedRef = useRef(speed);
@@ -348,6 +368,12 @@ export function App() {
         onTogglePlay={() => setIsPlaying((p) => !p)}
         onReset={handleReset}
         onChangeSpeed={setSpeed}
+        onOpenGuide={() => setGuideOpen(true)}
+        onStartTour={() => {
+          setGuideOpen(false);
+          setArchitectureOpen(false);
+          setTourOpen(true);
+        }}
         onOpenArchitecture={() => setArchitectureOpen(true)}
       />
 
@@ -418,10 +444,18 @@ export function App() {
         />
       </main>
 
+      <OperationalGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onLaunchScenario={handleSelectScenario}
+      />
+
       <ArchitectureModal
         open={architectureOpen}
         onClose={() => setArchitectureOpen(false)}
       />
+
+      <OnboardingTour open={tourOpen} onClose={handleCloseTour} />
     </div>
   );
 }

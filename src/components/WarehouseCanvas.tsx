@@ -16,6 +16,8 @@ import type {
   VisualOverlays,
   Worker,
 } from '../engine/types';
+import { TOOLTIPS } from '../data/helpContent';
+import { InfoTooltip } from './InfoTooltip';
 
 interface WarehouseCanvasProps {
   simRef: MutableRefObject<SimulationState>;
@@ -692,6 +694,7 @@ export function WarehouseCanvas({
   return (
     <div
       ref={containerRef}
+      data-tour="canvas"
       className="relative min-h-[460px] flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
     >
       <canvas
@@ -716,7 +719,7 @@ export function WarehouseCanvas({
         <button
           type="button"
           onClick={() => onToggleOverlay('heatmap')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
             overlays.heatmap
               ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-300'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -724,12 +727,16 @@ export function WarehouseCanvas({
         >
           <Flame className="h-3.5 w-3.5" />
           Heatmap
+          <InfoTooltip
+            title={TOOLTIPS.overlays.heatmap.title}
+            description={TOOLTIPS.overlays.heatmap.description}
+          />
         </button>
 
         <button
           type="button"
           onClick={() => onToggleOverlay('abcSlotting')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
             overlays.abcSlotting
               ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-300'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -737,12 +744,16 @@ export function WarehouseCanvas({
         >
           <Grid3X3 className="h-3.5 w-3.5" />
           ABC Slotting
+          <InfoTooltip
+            title={TOOLTIPS.overlays.abcSlotting.title}
+            description={TOOLTIPS.overlays.abcSlotting.description}
+          />
         </button>
 
         <button
           type="button"
           onClick={() => onToggleOverlay('pathTrails')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
             overlays.pathTrails
               ? 'bg-slate-900 text-white'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -750,6 +761,13 @@ export function WarehouseCanvas({
         >
           <Route className="h-3.5 w-3.5" />
           Path Trails
+          <InfoTooltip
+            title={TOOLTIPS.overlays.pathTrails.title}
+            description={TOOLTIPS.overlays.pathTrails.description}
+            className={
+              overlays.pathTrails ? 'text-slate-300 hover:text-white' : undefined
+            }
+          />
         </button>
 
         <div className="mx-0.5 h-4 w-px bg-slate-200" />
@@ -757,7 +775,7 @@ export function WarehouseCanvas({
         <button
           type="button"
           onClick={onToggleBlockAisleMode}
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
             blockAisleMode
               ? 'bg-rose-600 text-white shadow-2xs'
               : 'text-rose-700 hover:bg-rose-50'
@@ -765,6 +783,13 @@ export function WarehouseCanvas({
         >
           <Ban className="h-3.5 w-3.5" />
           Block Aisle
+          <InfoTooltip
+            title={TOOLTIPS.overlays.blockAisle.title}
+            description={TOOLTIPS.overlays.blockAisle.description}
+            className={
+              blockAisleMode ? 'text-rose-100 hover:text-white' : undefined
+            }
+          />
         </button>
       </div>
 

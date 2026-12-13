@@ -32,6 +32,8 @@ import type {
   WmsConfig,
   Worker,
 } from '../engine/types';
+import { TOOLTIPS } from '../data/helpContent';
+import { InfoTooltip } from './InfoTooltip';
 
 export type SidebarTab = 'OPERATIONS' | 'CHAOS' | 'INSPECTOR';
 
@@ -221,7 +223,10 @@ export function ControlSidebar({
   const dock1Delayed = chaos.delayedDockIds.includes('DOCK-1');
 
   return (
-    <aside className="flex w-full shrink-0 flex-col gap-3 xl:w-88">
+    <aside
+      data-tour="sidebar"
+      className="flex w-full shrink-0 flex-col gap-3 xl:w-88"
+    >
       {/* 3-Tab Segmented Switcher */}
       <div className="grid grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
         <button
@@ -275,9 +280,13 @@ export function ControlSidebar({
           {/* Order Pipeline & Intake */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-700">
+              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <Layers className="h-3.5 w-3.5 text-blue-600" />
                 Order Pipeline
+                <InfoTooltip
+                  title={TOOLTIPS.ops.orderPipeline.title}
+                  description={TOOLTIPS.ops.orderPipeline.description}
+                />
               </div>
               <span className="font-mono text-xs font-semibold text-blue-600 tabular-nums">
                 {chaos.flashSaleActive
@@ -347,7 +356,13 @@ export function ControlSidebar({
             {/* Picking Strategy */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
-                <span>Picking Strategy</span>
+                <span className="inline-flex items-center gap-1">
+                  Picking Strategy
+                  <InfoTooltip
+                    title={TOOLTIPS.ops.pickingStrategy.title}
+                    description={TOOLTIPS.ops.pickingStrategy.description}
+                  />
+                </span>
                 <span className="font-mono text-[10px] text-slate-400">
                   {wms.pickingStrategy}
                 </span>
@@ -413,7 +428,13 @@ export function ControlSidebar({
             {/* Allocation Rule */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
-                <span>Inventory Allocation</span>
+                <span className="inline-flex items-center gap-1">
+                  Inventory Allocation
+                  <InfoTooltip
+                    title={TOOLTIPS.ops.allocationStrategy.title}
+                    description={TOOLTIPS.ops.allocationStrategy.description}
+                  />
+                </span>
                 <span className="font-mono text-[10px] text-slate-400">
                   {wms.allocationStrategy}
                 </span>
@@ -442,7 +463,13 @@ export function ControlSidebar({
             {/* Routing Algorithm */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
-                <span>Routing Engine</span>
+                <span className="inline-flex items-center gap-1">
+                  Routing Engine
+                  <InfoTooltip
+                    title={TOOLTIPS.ops.routingAlgorithm.title}
+                    description={TOOLTIPS.ops.routingAlgorithm.description}
+                  />
+                </span>
               </div>
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                 {routingOptions.map((opt) => (
@@ -469,8 +496,12 @@ export function ControlSidebar({
           {/* ABC Slotting Optimizer */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 ABC Slotting Optimizer
+                <InfoTooltip
+                  title={TOOLTIPS.ops.abcOptimizer.title}
+                  description={TOOLTIPS.ops.abcOptimizer.description}
+                />
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -570,8 +601,12 @@ export function ControlSidebar({
             <div className="mt-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-medium text-slate-800">
+                  <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-800">
                     Dynamic Congestion Re-routing
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.dynamicRerouting.title}
+                      description={TOOLTIPS.chaos.dynamicRerouting.description}
+                    />
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Auto-reroutes workers around blocked aisles
@@ -586,8 +621,12 @@ export function ControlSidebar({
 
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-medium text-slate-800">
+                  <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-800">
                     Idempotent Retry + DLQ
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.idempotentRetryDlq.title}
+                      description={TOOLTIPS.chaos.idempotentRetryDlq.description}
+                    />
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Reallocates Ghost Stock & dampens API lag
@@ -602,8 +641,12 @@ export function ControlSidebar({
 
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-medium text-slate-800">
+                  <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-800">
                     Wave Backpressure
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.waveBackpressure.title}
+                      description={TOOLTIPS.chaos.waveBackpressure.description}
+                    />
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Throttles surges when floor WIP ≥ 14
@@ -627,9 +670,13 @@ export function ControlSidebar({
             {/* 1. Aisle Blockage */}
             <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                <span className="inline-flex items-center gap-1 font-medium text-slate-800">
                   <Ban className="h-3.5 w-3.5 text-rose-600" />
                   Aisle Blockage
+                  <InfoTooltip
+                    title={TOOLTIPS.chaos.aisleBlockage.title}
+                    description={TOOLTIPS.chaos.aisleBlockage.description}
+                  />
                 </span>
                 <span className="font-mono text-[11px] text-slate-500">
                   {chaos.blockedCells.length} active
@@ -668,9 +715,13 @@ export function ControlSidebar({
             {/* 2. Ghost Stock / Short-Pick */}
             <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                <span className="inline-flex items-center gap-1 font-medium text-slate-800">
                   <AlertOctagon className="h-3.5 w-3.5 text-rose-600" />
                   Ghost Stock / Short-Pick
+                  <InfoTooltip
+                    title={TOOLTIPS.chaos.ghostStock.title}
+                    description={TOOLTIPS.chaos.ghostStock.description}
+                  />
                 </span>
                 <span className="font-mono text-[11px] text-slate-500">
                   {Math.round(chaos.ghostStockRate * 100)}%
@@ -709,9 +760,13 @@ export function ControlSidebar({
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5">
                   <Wifi className="h-3.5 w-3.5" />
                   Scanner / WMS API Latency
+                  <InfoTooltip
+                    title={TOOLTIPS.chaos.scannerLatency.title}
+                    description={TOOLTIPS.chaos.scannerLatency.description}
+                  />
                 </span>
                 <span className="font-mono text-[11px]">
                   {chaos.scannerLatencyMs > 0
@@ -729,9 +784,13 @@ export function ControlSidebar({
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5">
                   <Truck className="h-3.5 w-3.5" />
                   DOCK-1 Express Carrier Delay
+                  <InfoTooltip
+                    title={TOOLTIPS.chaos.dockDelay.title}
+                    description={TOOLTIPS.chaos.dockDelay.description}
+                  />
                 </span>
                 <span className="font-mono text-[11px]">
                   {dock1Delayed ? 'DELAYED' : 'Normal'}
@@ -747,9 +806,13 @@ export function ControlSidebar({
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5">
                   <Flame className="h-3.5 w-3.5" />
                   Flash Sale 3x Order Surge
+                  <InfoTooltip
+                    title={TOOLTIPS.chaos.flashSale.title}
+                    description={TOOLTIPS.chaos.flashSale.description}
+                  />
                 </span>
                 <span className="font-mono text-[11px]">
                   {chaos.flashSaleActive ? '3x ON' : '1x'}
@@ -761,8 +824,12 @@ export function ControlSidebar({
           {/* Dead-Letter Queue (DLQ) Card */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 Dead-Letter Queue (DLQ)
+                <InfoTooltip
+                  title={TOOLTIPS.chaos.dlq.title}
+                  description={TOOLTIPS.chaos.dlq.description}
+                />
               </span>
               <button
                 type="button"
