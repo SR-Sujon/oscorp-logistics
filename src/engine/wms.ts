@@ -9,7 +9,22 @@ import type {
 } from './types';
 
 const METERS_PER_CELL = 2.0;
-const PACK_CENTER: Point = { x: 25, y: 10 };
+
+function getPackCorridorCenter(state: SimulationState): Point {
+  if (state.packStations.length === 0) {
+    return { x: 29, y: 11 };
+  }
+  let sumX = 0;
+  let sumY = 0;
+  for (const ps of state.packStations) {
+    sumX += ps.accessPoint.x;
+    sumY += ps.accessPoint.y;
+  }
+  return {
+    x: Math.round(sumX / state.packStations.length),
+    y: Math.round(sumY / state.packStations.length),
+  };
+}
 
 export function findBestBinForSku(
   state: SimulationState,
@@ -48,7 +63,6 @@ export function findBestBinForSku(
       );
       score = soonestExpiry * 1000 + dist;
     } else {
-      // NEAREST
       score = dist;
     }
 
@@ -71,7 +85,6 @@ export function deductFromBin(
     return { picked: 0 };
   }
 
-  // Order lots according to allocation strategy before deducting
   if (strategy === 'FEFO') {
     bin.lots.sort((a, b) => a.expiryDay - b.expiryDay);
   } else {
@@ -100,8 +113,14 @@ export function deductFromBin(
 
   bin.totalQty = bin.lots.reduce((sum, l) => sum + l.quantity, 0);
 
-  // Quietly replenish below 20% capacity so long simulation runs stay healthy
-  if (bin.totalQty < Math.ceil(bin.capacity * 0.2)) {
+  if (state.manualOperations) {
+    if (bin.totalQty <= Math.max(4, Math.ceil(bin.capacity * 0.18))) {
+      bin.needsRestock = true;
+    }
+  } else if (
+    !state.disableAutoReplenish &&
+    bin.totalQty < Math.ceil(bin.capacity * 0.2)
+  ) {
     const refillQty = bin.capacity - bin.totalQty;
     bin.lots.push({
       lotId: `LOT-R${state.tick}-${bin.code}`,
@@ -116,6 +135,7 @@ export function deductFromBin(
 }
 
 export function computeVelocityWeightedAvgDistM(state: SimulationState): number {
+  const packCenter = getPackCorridorCenter(state);
   let weightedSum = 0;
   let totalWeight = 0;
 
@@ -123,8 +143,8 @@ export function computeVelocityWeightedAvgDistM(state: SimulationState): number 
     const skuDef = state.skus[bin.sku];
     const weight = skuDef ? skuDef.velocityWeight : 1;
     const distCells =
-      Math.abs(bin.accessPoint.x - PACK_CENTER.x) +
-      Math.abs(bin.accessPoint.y - PACK_CENTER.y);
+      Math.abs(bin.accessPoint.x - packCenter.x) +
+      Math.abs(bin.accessPoint.y - packCenter.y);
     weightedSum += distCells * METERS_PER_CELL * weight;
     totalWeight += weight;
   }
@@ -134,15 +154,15 @@ export function computeVelocityWeightedAvgDistM(state: SimulationState): number 
 
 export function optimizeAbcSlotting(state: SimulationState): ReslotReport {
   const beforeAvgDistM = computeVelocityWeightedAvgDistM(state);
+  const packCenter = getPackCorridorCenter(state);
 
-  // Sort all 120 bins by proximity to the pack corridor
   const sortedBins = [...state.binList].sort((a, b) => {
     const da =
-      Math.abs(a.accessPoint.x - PACK_CENTER.x) +
-      Math.abs(a.accessPoint.y - PACK_CENTER.y);
+      Math.abs(a.accessPoint.x - packCenter.x) +
+      Math.abs(a.accessPoint.y - packCenter.y);
     const db =
-      Math.abs(b.accessPoint.x - PACK_CENTER.x) +
-      Math.abs(b.accessPoint.y - PACK_CENTER.y);
+      Math.abs(b.accessPoint.x - packCenter.x) +
+      Math.abs(b.accessPoint.y - packCenter.y);
     if (da !== db) return da - db;
     return a.code.localeCompare(b.code);
   });
@@ -159,9 +179,14 @@ export function optimizeAbcSlotting(state: SimulationState): ReslotReport {
       .sort((a, b) => b.velocityWeight - a.velocityWeight),
   };
 
+  const totalBins = sortedBins.length;
+  const tier1End = Math.floor(totalBins / 3);
+  const tier2End = Math.floor((totalBins * 2) / 3);
+
   let movedBins = 0;
   sortedBins.forEach((bin, idx) => {
-    const tier: 'A' | 'B' | 'C' = idx < 40 ? 'A' : idx < 80 ? 'B' : 'C';
+    const tier: 'A' | 'B' | 'C' =
+      idx < tier1End ? 'A' : idx < tier2End ? 'B' : 'C';
     const tierPool = classPools[tier];
     const targetSku = tierPool[idx % tierPool.length];
     if (bin.sku !== targetSku.sku) {

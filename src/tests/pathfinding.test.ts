@@ -4,12 +4,12 @@ import { findPath, isWalkable } from '../engine/pathfinding';
 
 describe('pathfinding', () => {
   it('routes around racks without traversing non-walkable cells', () => {
-    const bp = buildWarehouseBlueprint();
-    const start = { x: 25, y: 5 };
-    const goal = { x: 5, y: 5 };
+    const bp = buildWarehouseBlueprint('CLASSIC');
+    const start = { x: 28, y: 5 };
+    const goal = { x: 9, y: 5 };
 
     const path = findPath(bp.grid, start, goal);
-    expect(path.length).toBeGreaterThan(10);
+    expect(path.length).toBeGreaterThan(15);
     expect(path[0]).toEqual(start);
     expect(path[path.length - 1]).toEqual(goal);
 
@@ -28,27 +28,27 @@ describe('pathfinding', () => {
   });
 
   it('returns empty path when goal is blocked or unwalkable', () => {
-    const bp = buildWarehouseBlueprint();
-    // Cell (6, 5) is a RACK
-    expect(findPath(bp.grid, { x: 25, y: 5 }, { x: 6, y: 5 })).toEqual([]);
+    const bp = buildWarehouseBlueprint('CLASSIC');
+    // Cell (10, 5) is a RACK on CLASSIC 40x24
+    expect(findPath(bp.grid, { x: 28, y: 5 }, { x: 10, y: 5 })).toEqual([]);
 
-    // Surround (5, 5) with BLOCKED cells
-    bp.grid[4][5].type = 'BLOCKED';
-    bp.grid[6][5].type = 'BLOCKED';
-    bp.grid[5][4].type = 'BLOCKED';
-    expect(findPath(bp.grid, { x: 25, y: 5 }, { x: 5, y: 5 })).toEqual([]);
+    // Surround (9, 5) with BLOCKED cells (since (10, 5) is already RACK)
+    bp.grid[4][9].type = 'BLOCKED';
+    bp.grid[6][9].type = 'BLOCKED';
+    bp.grid[5][8].type = 'BLOCKED';
+    expect(findPath(bp.grid, { x: 28, y: 5 }, { x: 9, y: 5 })).toEqual([]);
   });
 
   it('prefers lower-congestion path when congestion weights penalize a corridor', () => {
-    const bp = buildWarehouseBlueprint();
-    const start = { x: 25, y: 3 };
-    const goal = { x: 21, y: 3 };
+    const bp = buildWarehouseBlueprint('CLASSIC');
+    const start = { x: 28, y: 3 };
+    const goal = { x: 24, y: 3 };
 
     const weights = Array.from({ length: bp.grid.length }, () =>
       Array<number>(bp.grid[0].length).fill(0)
     );
     // Heavily penalize the upper cross-aisle y=1..2
-    for (let x = 20; x <= 25; x++) {
+    for (let x = 23; x <= 29; x++) {
       weights[1][x] = 50;
       weights[2][x] = 50;
     }

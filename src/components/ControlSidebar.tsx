@@ -6,6 +6,7 @@ import {
   Box,
   Flame,
   Layers,
+  Lock,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -16,11 +17,14 @@ import {
   Waves,
   Wifi,
 } from 'lucide-react';
+import { LAYOUT_META } from '../engine/layout';
 import type {
   AllocationStrategy,
   ChaosConfig,
   DlqEntry,
+  LayoutId,
   MetricsSnapshot,
+  MissionControlRules,
   PickingStrategy,
   RackBin,
   ResilienceConfig,
@@ -41,6 +45,13 @@ interface ControlSidebarProps {
   activeTab: SidebarTab;
   onChangeTab: (tab: SidebarTab) => void;
   activeScenario: ScenarioId;
+  layoutId: LayoutId;
+  isCampaignMode: boolean;
+  missionRules: MissionControlRules | null;
+  reslotsUsed: number;
+  supplyDispatchesUsed: number;
+  onChangeLayout?: (layoutId: LayoutId) => void;
+  onDispatchSupplyTruck: () => void;
   metrics: MetricsSnapshot;
   orderRatePerMin: number;
   onChangeOrderRate: (rate: number) => void;
@@ -122,14 +133,32 @@ const ROUTING_DESCRIPTIONS: Record<RoutingAlgorithm, string> = {
   SSHAPE: 'Traditional aisle-end S-shape snake traversal.',
 };
 
+const PICKING_UNLOCK: Partial<Record<PickingStrategy, string>> = {
+  BATCH: 'M3',
+  ZONE: 'M5',
+  WAVE: 'M6',
+};
+
+const ALLOCATION_UNLOCK: Partial<Record<AllocationStrategy, string>> = {
+  FEFO: 'M3',
+  NEAREST: 'M3',
+};
+
+const ROUTING_UNLOCK: Partial<Record<RoutingAlgorithm, string>> = {
+  CONGESTION_ASTAR: 'M4',
+  SSHAPE: 'M4',
+};
+
 function ToggleSwitch({
   checked,
   onChange,
   label,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: () => void;
   label: string;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -137,10 +166,11 @@ function ToggleSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={onChange}
-      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-        checked ? 'bg-emerald-600' : 'bg-slate-300'
-      }`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+        disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
+      } ${checked ? 'bg-emerald-600' : 'bg-slate-300'}`}
     >
       <span
         className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
@@ -155,6 +185,13 @@ export function ControlSidebar({
   activeTab,
   onChangeTab,
   activeScenario,
+  layoutId,
+  isCampaignMode,
+  missionRules,
+  reslotsUsed,
+  supplyDispatchesUsed,
+  onChangeLayout,
+  onDispatchSupplyTruck,
   metrics,
   orderRatePerMin,
   onChangeOrderRate,
@@ -221,6 +258,32 @@ export function ControlSidebar({
     !resilience.idempotentRetryDlq;
 
   const dock1Delayed = chaos.delayedDockIds.includes('DOCK-1');
+  const chaosLocked = Boolean(missionRules && !missionRules.allowChaosTab);
+  const reslotCap = missionRules ? missionRules.maxReslotsPerShift : null;
+  const reslotRemaining =
+    reslotCap !== null ? Math.max(0, reslotCap - reslotsUsed) : null;
+  const reslotDisabled = Boolean(
+    missionRules &&
+      (!missionRules.allowAutoReslot ||
+        reslotsUsed >= missionRules.maxReslotsPerShift)
+  );
+  const supplyLocked = Boolean(
+    missionRules && !missionRules.allowSupplyDispatch
+  );
+  const supplyCap = missionRules
+    ? missionRules.maxSupplyDispatchesPerShift
+    : null;
+  const supplyRemaining =
+    supplyCap !== null ? Math.max(0, supplyCap - supplyDispatchesUsed) : null;
+  const supplyDisabled = Boolean(
+    missionRules &&
+      (!missionRules.allowSupplyDispatch ||
+        supplyDispatchesUsed >= missionRules.maxSupplyDispatchesPerShift)
+  );
+  const retryDlqLocked = Boolean(missionRules && !missionRules.allowRetryDlq);
+
+  const isGuardrailAllowed = (key: keyof ResilienceConfig) =>
+    !missionRules || missionRules.allowedGuardrails.includes(key);
 
   return (
     <aside
@@ -244,17 +307,36 @@ export function ControlSidebar({
 
         <button
           type="button"
+          disabled={chaosLocked}
+          title={
+            chaosLocked
+              ? 'Chaos controls unlock progressively starting in Mission 7'
+              : 'Chaos Engineering & Resilience Guardrails'
+          }
           onClick={() => onChangeTab('CHAOS')}
           className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
-            activeTab === 'CHAOS'
-              ? 'bg-rose-600 text-white shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900'
+            chaosLocked
+              ? 'cursor-not-allowed text-slate-400 opacity-65'
+              : activeTab === 'CHAOS'
+                ? 'bg-rose-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <ShieldAlert className="h-3.5 w-3.5" />
+          {chaosLocked ? (
+            <Lock className="h-3 w-3" />
+          ) : (
+            <ShieldAlert className="h-3.5 w-3.5" />
+          )}
           Chaos
-          {anyChaosActive && activeTab !== 'CHAOS' && (
-            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+          {chaosLocked ? (
+            <span className="rounded bg-slate-100 px-1 font-mono text-[9px] text-slate-500">
+              M7+
+            </span>
+          ) : (
+            anyChaosActive &&
+            activeTab !== 'CHAOS' && (
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+            )
           )}
         </button>
 
@@ -333,16 +415,30 @@ export function ControlSidebar({
             <div className="mt-3">
               <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
                 <span>Base Arrival Rate</span>
-                <span className="font-mono text-slate-700">6–40 / min</span>
+                <span className="inline-flex items-center gap-1 font-mono text-slate-700">
+                  {missionRules?.orderRateLocked ? (
+                    <>
+                      <Lock className="h-3 w-3 text-slate-400" />
+                      Fixed by Rules
+                    </>
+                  ) : (
+                    '6–40 / min'
+                  )}
+                </span>
               </div>
               <input
                 type="range"
-                min={6}
-                max={40}
+                min={missionRules ? missionRules.minOrderRate : 6}
+                max={missionRules ? missionRules.maxOrderRate : 40}
                 step={1}
+                disabled={Boolean(missionRules?.orderRateLocked)}
                 value={orderRatePerMin}
                 onChange={(e) => onChangeOrderRate(Number(e.target.value))}
-                className="mt-1.5 h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-blue-600"
+                className={`mt-1.5 h-1.5 w-full appearance-none rounded-lg bg-slate-200 accent-blue-600 ${
+                  missionRules?.orderRateLocked
+                    ? 'cursor-not-allowed opacity-50'
+                    : 'cursor-pointer'
+                }`}
               />
             </div>
           </div>
@@ -368,20 +464,35 @@ export function ControlSidebar({
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                {pickingOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangePickingStrategy(opt.id)}
-                    className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
-                      wms.pickingStrategy === opt.id
-                        ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {pickingOptions.map((opt) => {
+                  const unlocked =
+                    !missionRules ||
+                    missionRules.allowedPicking.includes(opt.id);
+                  const unlockTag = PICKING_UNLOCK[opt.id];
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? opt.label
+                          : `Unlocks in Mission ${unlockTag ?? ''}`
+                      }
+                      onClick={() => onChangePickingStrategy(opt.id)}
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium transition-colors ${
+                        !unlocked
+                          ? 'cursor-not-allowed text-slate-400 opacity-55'
+                          : wms.pickingStrategy === opt.id
+                            ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                            : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {!unlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
                 {PICKING_DESCRIPTIONS[wms.pickingStrategy]}
@@ -440,20 +551,35 @@ export function ControlSidebar({
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                {allocationOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeAllocationStrategy(opt.id)}
-                    className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
-                      wms.allocationStrategy === opt.id
-                        ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {allocationOptions.map((opt) => {
+                  const unlocked =
+                    !missionRules ||
+                    missionRules.allowedAllocation.includes(opt.id);
+                  const unlockTag = ALLOCATION_UNLOCK[opt.id];
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? opt.label
+                          : `Unlocks in Mission ${unlockTag ?? ''}`
+                      }
+                      onClick={() => onChangeAllocationStrategy(opt.id)}
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium transition-colors ${
+                        !unlocked
+                          ? 'cursor-not-allowed text-slate-400 opacity-55'
+                          : wms.allocationStrategy === opt.id
+                            ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                            : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {!unlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
                 {ALLOCATION_DESCRIPTIONS[wms.allocationStrategy]}
@@ -472,20 +598,35 @@ export function ControlSidebar({
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                {routingOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeRoutingAlgorithm(opt.id)}
-                    className={`rounded-md py-1 text-[11px] font-medium transition-colors ${
-                      wms.routingAlgorithm === opt.id
-                        ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                {routingOptions.map((opt) => {
+                  const unlocked =
+                    !missionRules ||
+                    missionRules.allowedRouting.includes(opt.id);
+                  const unlockTag = ROUTING_UNLOCK[opt.id];
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? opt.label
+                          : `Unlocks in Mission ${unlockTag ?? ''}`
+                      }
+                      onClick={() => onChangeRoutingAlgorithm(opt.id)}
+                      className={`inline-flex items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium transition-colors ${
+                        !unlocked
+                          ? 'cursor-not-allowed text-slate-400 opacity-55'
+                          : wms.routingAlgorithm === opt.id
+                            ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                            : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {!unlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
                 {ROUTING_DESCRIPTIONS[wms.routingAlgorithm]}
@@ -536,14 +677,23 @@ export function ControlSidebar({
             <div className="mt-2.5 flex gap-2">
               <button
                 type="button"
+                disabled={reslotDisabled}
                 onClick={onAutoReslot}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition-colors hover:bg-blue-700"
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium shadow-2xs transition-colors ${
+                  reslotDisabled
+                    ? 'cursor-not-allowed bg-slate-200 text-slate-500'
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                Auto-Reslot (ABC)
+                {reslotCap !== null
+                  ? reslotRemaining! > 0
+                    ? `Auto-Reslot (ABC) · ${reslotRemaining}/${reslotCap}`
+                    : `Reslot Limit (${reslotsUsed}/${reslotCap})`
+                  : 'Auto-Reslot (ABC)'}
               </button>
 
-              {isReslotted && (
+              {isReslotted && !isCampaignMode && (
                 <button
                   type="button"
                   onClick={onSimulateDrift}
@@ -555,6 +705,96 @@ export function ControlSidebar({
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Inbound Supply & Outbound Fleet + Optional Sandbox Layout Selector */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                <Truck className="h-3.5 w-3.5 text-indigo-600" />
+                Truck Yard & Receiving
+                <InfoTooltip
+                  title={TOOLTIPS.ops.dispatchTruck.title}
+                  description={TOOLTIPS.ops.dispatchTruck.description}
+                />
+              </span>
+              {metrics.lowStockBins > 0 && (
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-700">
+                  {metrics.lowStockBins} low bins
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 py-1.5">
+                <div className="font-mono text-sm font-semibold text-indigo-700 tabular-nums">
+                  {metrics.inboundTrucksReceived}
+                </div>
+                <div className="text-[10px] font-medium text-indigo-600">
+                  Supply Recv
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 py-1.5">
+                <div className="font-mono text-sm font-semibold text-emerald-700 tabular-nums">
+                  {metrics.outboundTrucksDispatched}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-600">
+                  Outbound Sent
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={supplyDisabled}
+              onClick={onDispatchSupplyTruck}
+              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                supplyDisabled
+                  ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                  : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+              }`}
+            >
+              {supplyLocked ? (
+                <Lock className="h-3.5 w-3.5" />
+              ) : (
+                <Truck className="h-3.5 w-3.5" />
+              )}
+              {supplyLocked
+                ? 'Inbound Dispatch (Unlocks M2)'
+                : supplyCap !== null
+                  ? supplyRemaining! > 0
+                    ? `Dispatch Supply Truck (${supplyRemaining}/${supplyCap} left)`
+                    : `Dispatch Limit Reached (${supplyDispatchesUsed}/${supplyCap})`
+                  : 'Dispatch Inbound Supply Truck'}
+            </button>
+
+            {!isCampaignMode && onChangeLayout && (
+              <div className="border-t border-slate-100 pt-2.5">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1">
+                    Floorplan Layout
+                    <InfoTooltip
+                      title={TOOLTIPS.ops.layoutSelector.title}
+                      description={TOOLTIPS.ops.layoutSelector.description}
+                    />
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {LAYOUT_META[layoutId].binsHint}
+                  </span>
+                </div>
+                <select
+                  value={layoutId}
+                  onChange={(e) => onChangeLayout(e.target.value as LayoutId)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
+                >
+                  {Object.values(LAYOUT_META).map((meta) => (
+                    <option key={meta.id} value={meta.id}>
+                      {meta.name} ({meta.binsHint})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -580,22 +820,24 @@ export function ControlSidebar({
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
                 Resilience Guardrails
               </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => onSetAllResilience(true)}
-                  className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                >
-                  All On
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetAllResilience(false)}
-                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
-                >
-                  All Off
-                </button>
-              </div>
+              {(!missionRules || missionRules.allowedGuardrails.length >= 2) && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSetAllResilience(true)}
+                    className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    All On
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetAllResilience(false)}
+                    className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                  >
+                    All Off
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="mt-3 space-y-2.5">
@@ -603,6 +845,12 @@ export function ControlSidebar({
                 <div>
                   <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-800">
                     Dynamic Congestion Re-routing
+                    {!isGuardrailAllowed('dynamicRerouting') && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.2 font-mono text-[9px] text-slate-500">
+                        <Lock className="h-2.5 w-2.5" />
+                        M8+
+                      </span>
+                    )}
                     <InfoTooltip
                       title={TOOLTIPS.chaos.dynamicRerouting.title}
                       description={TOOLTIPS.chaos.dynamicRerouting.description}
@@ -614,6 +862,7 @@ export function ControlSidebar({
                 </div>
                 <ToggleSwitch
                   checked={resilience.dynamicRerouting}
+                  disabled={!isGuardrailAllowed('dynamicRerouting')}
                   onChange={() => onToggleResilience('dynamicRerouting')}
                   label="Dynamic Congestion Re-routing"
                 />
@@ -623,6 +872,12 @@ export function ControlSidebar({
                 <div>
                   <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-800">
                     Idempotent Retry + DLQ
+                    {!isGuardrailAllowed('idempotentRetryDlq') && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.2 font-mono text-[9px] text-slate-500">
+                        <Lock className="h-2.5 w-2.5" />
+                        M8+
+                      </span>
+                    )}
                     <InfoTooltip
                       title={TOOLTIPS.chaos.idempotentRetryDlq.title}
                       description={TOOLTIPS.chaos.idempotentRetryDlq.description}
@@ -634,6 +889,7 @@ export function ControlSidebar({
                 </div>
                 <ToggleSwitch
                   checked={resilience.idempotentRetryDlq}
+                  disabled={!isGuardrailAllowed('idempotentRetryDlq')}
                   onChange={() => onToggleResilience('idempotentRetryDlq')}
                   label="Idempotent Retry and DLQ"
                 />
@@ -643,6 +899,12 @@ export function ControlSidebar({
                 <div>
                   <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-800">
                     Wave Backpressure
+                    {!isGuardrailAllowed('waveBackpressure') && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.2 font-mono text-[9px] text-slate-500">
+                        <Lock className="h-2.5 w-2.5" />
+                        M7+
+                      </span>
+                    )}
                     <InfoTooltip
                       title={TOOLTIPS.chaos.waveBackpressure.title}
                       description={TOOLTIPS.chaos.waveBackpressure.description}
@@ -654,6 +916,7 @@ export function ControlSidebar({
                 </div>
                 <ToggleSwitch
                   checked={resilience.waveBackpressure}
+                  disabled={!isGuardrailAllowed('waveBackpressure')}
                   onChange={() => onToggleResilience('waveBackpressure')}
                   label="Wave Backpressure"
                 />
@@ -661,165 +924,250 @@ export function ControlSidebar({
             </div>
           </div>
 
-          {/* 5 Fault Injectors */}
-          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-              Fault Injectors (Chaos Mode)
-            </div>
-
-            {/* 1. Aisle Blockage */}
-            <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1 font-medium text-slate-800">
-                  <Ban className="h-3.5 w-3.5 text-rose-600" />
-                  Aisle Blockage
-                  <InfoTooltip
-                    title={TOOLTIPS.chaos.aisleBlockage.title}
-                    description={TOOLTIPS.chaos.aisleBlockage.description}
-                  />
+          {/* 5 Fault Injectors (Sandbox) OR Mission Incident Monitor (Campaign) */}
+          {missionRules && !missionRules.allowManualFaultInjection ? (
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                  <Lock className="h-3.5 w-3.5 text-slate-400" />
+                  Fault Injection Locked
                 </span>
-                <span className="font-mono text-[11px] text-slate-500">
-                  {chaos.blockedCells.length} active
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                  Mission Rules
                 </span>
               </div>
-              <div className="mt-2 grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={onToggleBlockAisleMode}
-                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                    blockAisleMode
-                      ? 'bg-rose-600 text-white'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+
+              <p className="text-[11px] text-slate-500">
+                Incidents trigger automatically per mission script. Switch to
+                Free Sandbox to inject manual Chaos faults.
+              </p>
+
+              <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                <div
+                  className={`rounded-md border px-2 py-1.5 ${
+                    chaos.flashSaleActive
+                      ? 'border-amber-200 bg-amber-50 text-amber-800'
+                      : 'border-slate-100 bg-slate-50 text-slate-500'
                   }`}
                 >
-                  {blockAisleMode ? 'Click Map ON' : 'Block Mode'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onDropRandomHazard}
-                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                >
-                  + Hazard
-                </button>
-                <button
-                  type="button"
-                  onClick={onClearAllHazards}
-                  disabled={chaos.blockedCells.length === 0}
-                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-                >
-                  Clear ({chaos.blockedCells.length})
-                </button>
-              </div>
-            </div>
-
-            {/* 2. Ghost Stock / Short-Pick */}
-            <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1 font-medium text-slate-800">
-                  <AlertOctagon className="h-3.5 w-3.5 text-rose-600" />
-                  Ghost Stock / Short-Pick
-                  <InfoTooltip
-                    title={TOOLTIPS.chaos.ghostStock.title}
-                    description={TOOLTIPS.chaos.ghostStock.description}
-                  />
-                </span>
-                <span className="font-mono text-[11px] text-slate-500">
-                  {Math.round(chaos.ghostStockRate * 100)}%
-                </span>
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={onToggleGhostStock}
-                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                    chaos.ghostStockRate > 0
-                      ? 'bg-rose-600 text-white'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  Surge: {chaos.flashSaleActive ? '3x ACTIVE' : '1x Normal'}
+                </div>
+                <div
+                  className={`rounded-md border px-2 py-1.5 ${
+                    chaos.blockedCells.length > 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-slate-100 bg-slate-50 text-slate-500'
                   }`}
                 >
-                  {chaos.ghostStockRate > 0 ? '25% Rate ON' : 'Enable 25%'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onTriggerGhostStockNow}
-                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  Hazards: {chaos.blockedCells.length} active
+                </div>
+                <div
+                  className={`rounded-md border px-2 py-1.5 ${
+                    chaos.scannerLatencyMs > 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-slate-100 bg-slate-50 text-slate-500'
+                  }`}
                 >
-                  Trigger Now
-                </button>
-              </div>
-            </div>
-
-            {/* 3, 4, 5 compact toggles */}
-            <div className="grid grid-cols-1 gap-1.5">
-              <button
-                type="button"
-                onClick={onToggleScannerLatency}
-                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                  chaos.scannerLatencyMs > 0
-                    ? 'border-rose-200 bg-rose-50 text-rose-800'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Wifi className="h-3.5 w-3.5" />
-                  Scanner / WMS API Latency
-                  <InfoTooltip
-                    title={TOOLTIPS.chaos.scannerLatency.title}
-                    description={TOOLTIPS.chaos.scannerLatency.description}
-                  />
-                </span>
-                <span className="font-mono text-[11px]">
+                  API Lag:{' '}
                   {chaos.scannerLatencyMs > 0
                     ? `+${chaos.scannerLatencyMs}ms`
                     : '0ms'}
-                </span>
-              </button>
+                </div>
+                <div
+                  className={`rounded-md border px-2 py-1.5 ${
+                    chaos.ghostStockRate > 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-slate-100 bg-slate-50 text-slate-500'
+                  }`}
+                >
+                  Ghost Stock: {Math.round(chaos.ghostStockRate * 100)}%
+                </div>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => onToggleDockDelay('DOCK-1')}
-                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                  dock1Delayed
-                    ? 'border-rose-200 bg-rose-50 text-rose-800'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Truck className="h-3.5 w-3.5" />
-                  DOCK-1 Express Carrier Delay
-                  <InfoTooltip
-                    title={TOOLTIPS.chaos.dockDelay.title}
-                    description={TOOLTIPS.chaos.dockDelay.description}
-                  />
-                </span>
-                <span className="font-mono text-[11px]">
-                  {dock1Delayed ? 'DELAYED' : 'Normal'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleFlashSale}
-                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                  chaos.flashSaleActive
-                    ? 'border-amber-300 bg-amber-50 text-amber-900'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Flame className="h-3.5 w-3.5" />
-                  Flash Sale 3x Order Surge
-                  <InfoTooltip
-                    title={TOOLTIPS.chaos.flashSale.title}
-                    description={TOOLTIPS.chaos.flashSale.description}
-                  />
-                </span>
-                <span className="font-mono text-[11px]">
-                  {chaos.flashSaleActive ? '3x ON' : '1x'}
-                </span>
-              </button>
+              {missionRules.allowClearDockDelay && dock1Delayed ? (
+                <button
+                  type="button"
+                  onClick={() => onToggleDockDelay('DOCK-1')}
+                  className="flex w-full items-center justify-between rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-100"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Truck className="h-3.5 w-3.5" />
+                    Clear DOCK-1 Express Carrier Hold
+                  </span>
+                  <span className="font-mono text-[11px]">CLEAR</span>
+                </button>
+              ) : (
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Truck className="h-3.5 w-3.5" />
+                    DOCK-1 Express Carrier
+                  </span>
+                  <span className="font-mono">
+                    {dock1Delayed ? 'DELAYED' : 'Normal'}
+                  </span>
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                Fault Injectors (Chaos Mode)
+              </div>
+
+              {/* 1. Aisle Blockage */}
+              <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-800">
+                    <Ban className="h-3.5 w-3.5 text-rose-600" />
+                    Aisle Blockage
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.aisleBlockage.title}
+                      description={TOOLTIPS.chaos.aisleBlockage.description}
+                    />
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500">
+                    {chaos.blockedCells.length} active
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleBlockAisleMode}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                      blockAisleMode
+                        ? 'bg-rose-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {blockAisleMode ? 'Click Map ON' : 'Block Mode'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDropRandomHazard}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    + Hazard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClearAllHazards}
+                    disabled={chaos.blockedCells.length === 0}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    Clear ({chaos.blockedCells.length})
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Ghost Stock / Short-Pick */}
+              <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-800">
+                    <AlertOctagon className="h-3.5 w-3.5 text-rose-600" />
+                    Ghost Stock / Short-Pick
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.ghostStock.title}
+                      description={TOOLTIPS.chaos.ghostStock.description}
+                    />
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500">
+                    {Math.round(chaos.ghostStockRate * 100)}%
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleGhostStock}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                      chaos.ghostStockRate > 0
+                        ? 'bg-rose-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {chaos.ghostStockRate > 0 ? '25% Rate ON' : 'Enable 25%'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onTriggerGhostStockNow}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    Trigger Now
+                  </button>
+                </div>
+              </div>
+
+              {/* 3, 4, 5 compact toggles */}
+              <div className="grid grid-cols-1 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onToggleScannerLatency}
+                  className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    chaos.scannerLatencyMs > 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Wifi className="h-3.5 w-3.5" />
+                    Scanner / WMS API Latency
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.scannerLatency.title}
+                      description={TOOLTIPS.chaos.scannerLatency.description}
+                    />
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    {chaos.scannerLatencyMs > 0
+                      ? `+${chaos.scannerLatencyMs}ms`
+                      : '0ms'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleDockDelay('DOCK-1')}
+                  className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    dock1Delayed
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Truck className="h-3.5 w-3.5" />
+                    DOCK-1 Express Carrier Delay
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.dockDelay.title}
+                      description={TOOLTIPS.chaos.dockDelay.description}
+                    />
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    {dock1Delayed ? 'DELAYED' : 'Normal'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleFlashSale}
+                  className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    chaos.flashSaleActive
+                      ? 'border-amber-300 bg-amber-50 text-amber-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Flame className="h-3.5 w-3.5" />
+                    Flash Sale 3x Order Surge
+                    <InfoTooltip
+                      title={TOOLTIPS.chaos.flashSale.title}
+                      description={TOOLTIPS.chaos.flashSale.description}
+                    />
+                  </span>
+                  <span className="font-mono text-[11px]">
+                    {chaos.flashSaleActive ? '3x ON' : '1x'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Dead-Letter Queue (DLQ) Card */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
@@ -834,10 +1182,17 @@ export function ControlSidebar({
               <button
                 type="button"
                 onClick={onRetryDlq}
-                disabled={metrics.dlqPending === 0}
-                className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400"
+                disabled={metrics.dlqPending === 0 || retryDlqLocked}
+                className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400"
               >
-                Retry Pending
+                {retryDlqLocked ? (
+                  <>
+                    <Lock className="h-2.5 w-2.5" />
+                    Unlocks M8
+                  </>
+                ) : (
+                  'Retry Pending'
+                )}
               </button>
             </div>
 

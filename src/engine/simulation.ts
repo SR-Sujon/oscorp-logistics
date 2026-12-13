@@ -8,11 +8,20 @@ import {
   setDockDelayed,
   toggleAisleBlock,
 } from './chaos';
-import { buildWarehouseBlueprint, GRID_HEIGHT, GRID_WIDTH } from './layout';
+import { buildWarehouseBlueprint, GRID_HEIGHT, GRID_WIDTH, LAYOUT_META } from './layout';
 import { findRoute, orderStopsForRouting } from './pathfinding';
+import {
+  createInitialTrucks,
+  dispatchInboundSupplyTruck,
+  loadOrderIntoDockedTruck,
+  stepTrucks,
+} from './trucks';
 import type {
   AllocationStrategy,
   DlqEntry,
+  LayoutId,
+  ManualActionKind,
+  ManualActionPrompt,
   MetricsSnapshot,
   Order,
   OrderLine,
@@ -55,7 +64,7 @@ function createZeroHeatmap(width: number, height: number): number[][] {
   return Array.from({ length: height }, () => Array<number>(width).fill(0));
 }
 
-function appendEvent(
+export function appendSimEvent(
   state: SimulationState,
   type: SimEventType,
   message: string,
@@ -74,6 +83,8 @@ function appendEvent(
     state.events.length = MAX_EVENTS;
   }
 }
+
+const appendEvent = appendSimEvent;
 
 function pickWeightedSku(skuList: SkuDefinition[]): SkuDefinition {
   let totalWeight = 0;
@@ -109,7 +120,13 @@ function createOrder(state: SimulationState): Order {
     });
   }
 
-  const slaWindowSec = priority === 'EXPRESS' ? 60 : 110;
+  const slaWindowSec = state.manualOperations
+    ? priority === 'EXPRESS'
+      ? 45
+      : 68
+    : priority === 'EXPRESS'
+      ? 60
+      : 110;
 
   return {
     id,
@@ -280,7 +297,7 @@ function dispatchZoneTasksFromQueue(state: SimulationState): void {
       const bin = findBestBinForSku(
         state,
         line.sku,
-        { x: 25, y: 10 },
+        { x: 29, y: 11 },
         line.qty,
         state.wms.allocationStrategy
       );
@@ -832,15 +849,33 @@ function getTargetDockForOrder(
   order: Order
 ) {
   if (order.priority === 'EXPRESS') {
-    return state.outboundDocks[0];
+    const expressDocks = state.outboundDocks.filter(
+      (d) => d.priority === 'EXPRESS'
+    );
+    if (expressDocks.length > 0) {
+      return expressDocks[Math.floor(Math.random() * expressDocks.length)];
+    }
   }
-  return Math.random() < 0.8 ? state.outboundDocks[1] : state.outboundDocks[2];
+  const standardDocks = state.outboundDocks.filter(
+    (d) => d.priority === 'STANDARD'
+  );
+  const freightDocks = state.outboundDocks.filter(
+    (d) => d.priority === 'FREIGHT'
+  );
+  if (Math.random() < 0.8 && standardDocks.length > 0) {
+    return standardDocks[0];
+  }
+  return freightDocks[0] ?? state.outboundDocks[state.outboundDocks.length - 1];
 }
 
 function stepPackStations(state: SimulationState, dtSeconds: number): void {
   const scannerLag = getScannerLagSec(state);
 
   for (const ps of state.packStations) {
+    if (ps.jammed) {
+      continue;
+    }
+
     if (!ps.activeOrderId && ps.queueOrderIds.length > 0) {
       ps.activeOrderId = ps.queueOrderIds.shift();
       ps.packTimerSec = ps.packDurationSec + scannerLag;
@@ -865,7 +900,51 @@ function stepPackStations(state: SimulationState, dtSeconds: number): void {
         : getTargetDockForOrder(state, order);
     order.dockId = dock.id;
 
-    if (dock.delayed) {
+    if (state.manualOperations) {
+      if (!dock.delayed) {
+        const loadedTruck = loadOrderIntoDockedTruck(state, dock.id, order.id);
+        if (loadedTruck) {
+          order.status = 'STAGED';
+          ps.activeOrderId = undefined;
+          ps.packTimerSec = 0;
+          ps.ordersPacked += 1;
+          appendEvent(
+            state,
+            'PACK_COMPLETED',
+            `${order.id} loaded onto ${loadedTruck.label} at ${dock.label}`,
+            order.id
+          );
+          continue;
+        }
+      }
+
+      if (dock.stagedOrderIds.length < dock.stagingCapacity) {
+        order.status = 'STAGED';
+        dock.stagedOrderIds.push(order.id);
+        ps.activeOrderId = undefined;
+        ps.packTimerSec = 0;
+        ps.ordersPacked += 1;
+      } else {
+        // Outbound staging full: apply backpressure stall at Pack Station
+        ps.packTimerSec = 0;
+      }
+      continue;
+    }
+
+    // Free Sandbox auto-dispatch flow
+    // Check if outbound truck at this dock is full & awaiting manual dispatch
+    const fullWaitingTruck =
+      state.manualOperations &&
+      state.trucks.some(
+        (t) =>
+          t.direction === 'OUTBOUND' &&
+          t.dockId === dock.id &&
+          t.phase === 'DOCKED' &&
+          t.awaitingAction === 'DISPATCH' &&
+          t.cargoCount >= t.cargoCapacity
+      );
+
+    if (dock.delayed || fullWaitingTruck) {
       if (dock.stagedOrderIds.length < dock.stagingCapacity) {
         dock.stagedOrderIds.push(order.id);
         ps.activeOrderId = undefined;
@@ -924,14 +1003,19 @@ function computeMetrics(state: SimulationState): MetricsSnapshot {
   let ordersPicking = 0;
   let ordersPacking = 0;
   let ordersShipped = 0;
+  let overdueUnshipped = 0;
 
   for (const o of allOrders) {
     if (o.status === 'ASSIGNED' || o.status === 'PICKING') {
       if (!zoneQueuedOrders.has(o.id)) ordersPicking += 1;
-    } else if (o.status === 'PACKING') {
+    } else if (o.status === 'PACKING' || o.status === 'STAGED') {
       ordersPacking += 1;
     } else if (o.status === 'SHIPPED') {
       ordersShipped += 1;
+    }
+
+    if (o.status !== 'SHIPPED' && state.simSeconds > o.slaDueSec) {
+      overdueUnshipped += 1;
     }
   }
 
@@ -953,10 +1037,10 @@ function computeMetrics(state: SimulationState): MetricsSnapshot {
     p95CycleTimeSec = sorted[p95Idx];
   }
 
+  const effectiveSlaTotal =
+    state.slaTotalCount + (state.manualOperations ? overdueUnshipped : 0);
   const slaCompliancePct =
-    state.slaTotalCount > 0
-      ? (state.slaMetCount / state.slaTotalCount) * 100
-      : 100;
+    effectiveSlaTotal > 0 ? (state.slaMetCount / effectiveSlaTotal) * 100 : 100;
 
   const avgTravelDistanceM =
     state.completedTravelCells.length > 0
@@ -984,6 +1068,9 @@ function computeMetrics(state: SimulationState): MetricsSnapshot {
 
   const blockedAisles = state.chaos.blockedCells.length;
   const activeExceptions = blockedWorkers + dlqPending;
+  const lowStockBins = state.binList.filter(
+    (b) => b.totalQty < Math.ceil(b.capacity * 0.25)
+  ).length;
 
   return {
     uph,
@@ -1004,6 +1091,12 @@ function computeMetrics(state: SimulationState): MetricsSnapshot {
     dlqRecovered,
     blockedAisles,
     backpressureActive: state.backpressureBufferOrderIds.length > 0,
+    inboundTrucksReceived: state.inboundTrucksReceived,
+    outboundTrucksDispatched: state.outboundTrucksDispatched,
+    lowStockBins,
+    manualRestocksCompleted: state.manualRestocksCompleted,
+    pendingManualActions: state.manualPrompts.length,
+    putawayBufferUnits: state.putawayBufferUnits,
   };
 }
 
@@ -1028,10 +1121,23 @@ export function releaseWaveNow(state: SimulationState): number {
   return count;
 }
 
+export function setOrderRate(state: SimulationState, rate: number): void {
+  if (state.missionRules?.orderRateLocked) return;
+  const minRate = state.missionRules?.minOrderRate ?? 6;
+  const maxRate = state.missionRules?.maxOrderRate ?? 40;
+  state.orderRatePerMin = Math.max(minRate, Math.min(maxRate, rate));
+}
+
 export function setPickingStrategy(
   state: SimulationState,
   strategy: PickingStrategy
 ): void {
+  if (
+    state.missionRules &&
+    !state.missionRules.allowedPicking.includes(strategy)
+  ) {
+    return;
+  }
   if (state.wms.pickingStrategy === strategy) return;
   const previous = state.wms.pickingStrategy;
   state.wms.pickingStrategy = strategy;
@@ -1055,6 +1161,12 @@ export function setAllocationStrategy(
   state: SimulationState,
   strategy: AllocationStrategy
 ): void {
+  if (
+    state.missionRules &&
+    !state.missionRules.allowedAllocation.includes(strategy)
+  ) {
+    return;
+  }
   if (state.wms.allocationStrategy === strategy) return;
   state.wms.allocationStrategy = strategy;
   appendEvent(
@@ -1068,6 +1180,12 @@ export function setRoutingAlgorithm(
   state: SimulationState,
   algorithm: RoutingAlgorithm
 ): void {
+  if (
+    state.missionRules &&
+    !state.missionRules.allowedRouting.includes(algorithm)
+  ) {
+    return;
+  }
   if (state.wms.routingAlgorithm === algorithm) return;
   state.wms.routingAlgorithm = algorithm;
   appendEvent(
@@ -1077,8 +1195,16 @@ export function setRoutingAlgorithm(
   );
 }
 
-export function runAutoReslot(state: SimulationState): ReslotReport {
+export function runAutoReslot(state: SimulationState): ReslotReport | null {
+  if (
+    state.missionRules &&
+    (!state.missionRules.allowAutoReslot ||
+      state.reslotsUsed >= state.missionRules.maxReslotsPerShift)
+  ) {
+    return null;
+  }
   const report = optimizeAbcSlotting(state);
+  state.reslotsUsed += 1;
   appendEvent(
     state,
     'SLOTTING_OPTIMIZED',
@@ -1088,6 +1214,7 @@ export function runAutoReslot(state: SimulationState): ReslotReport {
 }
 
 export function runSimulateDrift(state: SimulationState): void {
+  if (state.missionRules !== null) return;
   simulateSlottingDrift(state);
   appendEvent(
     state,
@@ -1097,6 +1224,9 @@ export function runSimulateDrift(state: SimulationState): void {
 }
 
 export function toggleScannerLatency(state: SimulationState): void {
+  if (state.missionRules && !state.missionRules.allowManualFaultInjection) {
+    return;
+  }
   const next = state.chaos.scannerLatencyMs > 0 ? 0 : 2200;
   state.chaos.scannerLatencyMs = next;
   appendEvent(
@@ -1109,6 +1239,9 @@ export function toggleScannerLatency(state: SimulationState): void {
 }
 
 export function toggleGhostStock(state: SimulationState): void {
+  if (state.missionRules && !state.missionRules.allowManualFaultInjection) {
+    return;
+  }
   const next = state.chaos.ghostStockRate > 0 ? 0 : 0.25;
   state.chaos.ghostStockRate = next;
   appendEvent(
@@ -1121,6 +1254,9 @@ export function toggleGhostStock(state: SimulationState): void {
 }
 
 export function triggerGhostStockNow(state: SimulationState): void {
+  if (state.missionRules && !state.missionRules.allowManualFaultInjection) {
+    return;
+  }
   state.pendingManualGhostStock = true;
   appendEvent(
     state,
@@ -1130,6 +1266,9 @@ export function triggerGhostStockNow(state: SimulationState): void {
 }
 
 export function toggleFlashSale(state: SimulationState): void {
+  if (state.missionRules && !state.missionRules.allowManualFaultInjection) {
+    return;
+  }
   state.chaos.flashSaleActive = !state.chaos.flashSaleActive;
   appendEvent(
     state,
@@ -1143,6 +1282,10 @@ export function toggleFlashSale(state: SimulationState): void {
 export function toggleDockDelay(state: SimulationState, dockId: string): void {
   const dock = state.outboundDocks.find((d) => d.id === dockId);
   if (!dock) return;
+  if (state.missionRules) {
+    if (!dock.delayed && !state.missionRules.allowManualFaultInjection) return;
+    if (dock.delayed && !state.missionRules.allowClearDockDelay) return;
+  }
   const nextDelayed = !dock.delayed;
   const flushed = setDockDelayed(state, dockId, nextDelayed);
   appendEvent(
@@ -1158,6 +1301,12 @@ export function toggleResilience(
   state: SimulationState,
   key: keyof ResilienceConfig
 ): void {
+  if (
+    state.missionRules &&
+    !state.missionRules.allowedGuardrails.includes(key)
+  ) {
+    return;
+  }
   state.resilience[key] = !state.resilience[key];
   const enabled = state.resilience[key];
 
@@ -1196,24 +1345,36 @@ export function setAllResilience(
   state: SimulationState,
   enabled: boolean
 ): void {
-  state.resilience.waveBackpressure = enabled;
-  state.resilience.dynamicRerouting = enabled;
-  state.resilience.idempotentRetryDlq = enabled;
+  const allowed: Array<keyof ResilienceConfig> = state.missionRules
+    ? state.missionRules.allowedGuardrails
+    : ['waveBackpressure', 'dynamicRerouting', 'idempotentRetryDlq'];
+
+  if (allowed.length === 0) return;
+
+  for (const key of allowed) {
+    state.resilience[key] = enabled;
+  }
 
   if (enabled) {
-    const rerouted = rerouteAllBlockedWorkers(state);
-    const retried = retryPendingDlqEntries(state);
+    const rerouted = allowed.includes('dynamicRerouting')
+      ? rerouteAllBlockedWorkers(state)
+      : 0;
+    const retried = allowed.includes('idempotentRetryDlq')
+      ? retryPendingDlqEntries(state)
+      : 0;
     appendEvent(
       state,
       'DLQ_RECOVERED',
-      `All resilience guardrails ENABLED (rerouted ${rerouted}, DLQ recovered ${retried})`
+      `Unlocked resilience guardrails ENABLED (rerouted ${rerouted}, DLQ recovered ${retried})`
     );
   } else {
-    drainBackpressureBuffer(state);
+    if (allowed.includes('waveBackpressure')) {
+      drainBackpressureBuffer(state);
+    }
     appendEvent(
       state,
       'CHAOS_INJECTED',
-      'All resilience guardrails DISABLED'
+      'Unlocked resilience guardrails DISABLED'
     );
   }
 }
@@ -1223,6 +1384,11 @@ export function runToggleAisleBlock(
   x: number,
   y: number
 ): 'BLOCKED' | 'CLEARED' | 'IGNORED' {
+  if (state.missionRules && !state.missionRules.allowManualFaultInjection) {
+    if (state.grid[y]?.[x]?.type !== 'BLOCKED') {
+      return 'IGNORED';
+    }
+  }
   const res = toggleAisleBlock(state, x, y);
   if (res === 'BLOCKED') {
     appendEvent(state, 'AISLE_BLOCKED', `Aisle blocked at (${x}, ${y})`);
@@ -1233,6 +1399,9 @@ export function runToggleAisleBlock(
 }
 
 export function runDropRandomHazard(state: SimulationState): Point | null {
+  if (state.missionRules && !state.missionRules.allowManualFaultInjection) {
+    return null;
+  }
   const pt = dropRandomAisleBlock(state);
   if (pt) {
     appendEvent(
@@ -1257,6 +1426,9 @@ export function runClearAllHazards(state: SimulationState): number {
 }
 
 export function runRetryDlq(state: SimulationState): number {
+  if (state.missionRules && !state.missionRules.allowRetryDlq) {
+    return 0;
+  }
   const count = retryPendingDlqEntries(state);
   if (count > 0) {
     appendEvent(
@@ -1268,12 +1440,316 @@ export function runRetryDlq(state: SimulationState): number {
   return count;
 }
 
-export function createInitialSimulation(): SimulationState {
-  const blueprint = buildWarehouseBlueprint();
+export function runDispatchSupplyTruck(
+  state: SimulationState,
+  bypassRules = false
+): boolean {
+  if (
+    !bypassRules &&
+    state.missionRules &&
+    (!state.missionRules.allowSupplyDispatch ||
+      state.supplyDispatchesUsed >=
+        state.missionRules.maxSupplyDispatchesPerShift)
+  ) {
+    return false;
+  }
+  const truck = dispatchInboundSupplyTruck(state);
+  if (truck) {
+    if (!bypassRules) {
+      state.supplyDispatchesUsed += 1;
+    }
+    appendEvent(
+      state,
+      'INBOUND_TRUCK_ARRIVED',
+      `Manager dispatched supply truck ${truck.label} to ${truck.dockId}`,
+      truck.id
+    );
+    return true;
+  }
+  return false;
+}
+
+export function rebuildManualPrompts(
+  state: SimulationState
+): ManualActionPrompt[] {
+  if (!state.manualOperations) {
+    state.manualPrompts = [];
+    return [];
+  }
+
+  const prompts: ManualActionPrompt[] = [];
+
+  // 1. Pack Station Jams (highest priority)
+  for (const ps of state.packStations) {
+    if (ps.jammed) {
+      prompts.push({
+        id: `PROMPT-JAM-${ps.id}`,
+        kind: 'CLEAR_PACK_JAM',
+        targetId: ps.id,
+        label: `Fix ${ps.label} Jam`,
+        badgeText: 'FIX JAM',
+        x: ps.x + 1,
+        y: ps.y - 0.5,
+        severity: 'rose',
+      });
+    }
+  }
+
+  // 2. Docked Inbound Trucks awaiting UNLOAD
+  for (const trk of state.trucks) {
+    if (
+      trk.direction === 'INBOUND' &&
+      trk.phase === 'DOCKED' &&
+      trk.awaitingAction === 'UNLOAD'
+    ) {
+      prompts.push({
+        id: `PROMPT-UNLOAD-${trk.id}`,
+        kind: 'UNLOAD_TRUCK',
+        targetId: trk.id,
+        label: `Unload ${trk.label}`,
+        badgeText: 'UNLOAD',
+        x: trk.x + 1.4,
+        y: trk.y - 0.9,
+        severity: 'indigo',
+      });
+    }
+  }
+
+  // 3. Docked Outbound Trucks awaiting DISPATCH
+  for (const trk of state.trucks) {
+    if (
+      trk.direction === 'OUTBOUND' &&
+      trk.phase === 'DOCKED' &&
+      trk.awaitingAction === 'DISPATCH' &&
+      !trk.delayed
+    ) {
+      prompts.push({
+        id: `PROMPT-DISPATCH-${trk.id}`,
+        kind: 'DISPATCH_TRUCK',
+        targetId: trk.id,
+        label: `Dispatch ${trk.label} (${trk.cargoCount})`,
+        badgeText: `DISPATCH (${trk.cargoCount})`,
+        x: trk.x + 1.4,
+        y: trk.y - 0.9,
+        severity: 'emerald',
+      });
+    }
+  }
+
+  // 4. Low-stock Rack Bins requiring manual RESTOCK (cap at 6 most urgent, unless shift cap reached)
+  const restockCapReached = Boolean(
+    state.missionRules &&
+      state.manualRestocksCompleted >=
+        state.missionRules.maxManualRestocksPerShift
+  );
+  const restockBins = restockCapReached
+    ? []
+    : state.binList
+        .filter((b) => b.needsRestock || b.totalQty <= 4)
+        .sort((a, b) => a.totalQty - b.totalQty)
+        .slice(0, 6);
+
+  for (const bin of restockBins) {
+    prompts.push({
+      id: `PROMPT-RESTOCK-${bin.id}`,
+      kind: 'RESTOCK_BIN',
+      targetId: bin.id,
+      label: `Restock ${bin.code}`,
+      badgeText: 'RESTOCK',
+      x: bin.x + 0.5,
+      y: bin.y - 0.4,
+      severity: 'amber',
+    });
+  }
+
+  // 5. Blocked Aisle Hazards
+  for (const pt of state.chaos.blockedCells) {
+    prompts.push({
+      id: `PROMPT-CLEAR-${pt.x}-${pt.y}`,
+      kind: 'CLEAR_HAZARD',
+      targetId: `${pt.x},${pt.y}`,
+      label: `Clear (${pt.x},${pt.y})`,
+      badgeText: 'CLEAR',
+      x: pt.x + 0.5,
+      y: pt.y - 0.4,
+      severity: 'rose',
+    });
+  }
+
+  state.manualPrompts = prompts;
+  return prompts;
+}
+
+export function executeManualAction(
+  state: SimulationState,
+  kind: ManualActionKind,
+  targetId: string
+): boolean {
+  switch (kind) {
+    case 'RESTOCK_BIN': {
+      if (
+        state.missionRules &&
+        state.manualRestocksCompleted >=
+          state.missionRules.maxManualRestocksPerShift
+      ) {
+        return false;
+      }
+      const bin = state.bins[targetId];
+      if (!bin) return false;
+
+      const space = Math.max(0, bin.capacity - bin.totalQty);
+      const desired = Math.min(space, 24);
+      let added = desired;
+      if (state.putawayBufferUnits > 0) {
+        added = Math.min(desired, state.putawayBufferUnits);
+        state.putawayBufferUnits -= added;
+      } else {
+        // Emergency floor reserve when buffer is empty
+        added = Math.min(space, 14);
+      }
+
+      if (added > 0) {
+        bin.lots.push({
+          lotId: `LOT-M${state.tick}-${bin.code}`,
+          expiryDay: 42 + (state.tick % 28),
+          receivedTick: state.tick + 500,
+          quantity: added,
+        });
+        bin.totalQty += added;
+      }
+      bin.needsRestock = false;
+      state.manualRestocksCompleted += 1;
+
+      appendEvent(
+        state,
+        'MANUAL_RESTOCK',
+        `Manager restocked ${bin.code} (+${added}u${state.putawayBufferUnits === 0 ? ' · buffer low, unload supply truck!' : ''})`,
+        bin.id
+      );
+      rebuildManualPrompts(state);
+      state.metrics = computeMetrics(state);
+      return true;
+    }
+
+    case 'UNLOAD_TRUCK': {
+      const truck = state.trucks.find((t) => t.id === targetId);
+      if (!truck || truck.direction !== 'INBOUND' || truck.phase !== 'DOCKED') {
+        return false;
+      }
+      truck.awaitingAction = null;
+      appendEvent(
+        state,
+        'INBOUND_TRUCK_ARRIVED',
+        `Unloading authorized for ${truck.label} at ${truck.dockId}`,
+        truck.id
+      );
+      rebuildManualPrompts(state);
+      state.metrics = computeMetrics(state);
+      return true;
+    }
+
+    case 'DISPATCH_TRUCK': {
+      const truck = state.trucks.find((t) => t.id === targetId);
+      if (
+        !truck ||
+        truck.direction !== 'OUTBOUND' ||
+        truck.phase !== 'DOCKED'
+      ) {
+        return false;
+      }
+      const dock = state.outboundDocks.find((d) => d.id === truck.dockId);
+      if (dock?.delayed) return false;
+
+      truck.awaitingAction = null;
+      truck.phase = 'DEPARTING';
+      state.outboundTrucksDispatched += 1;
+
+      const loadedIds = truck.loadedOrderIds ? [...truck.loadedOrderIds] : [];
+      if (dock) {
+        for (const oid of loadedIds) {
+          const order = state.orders[oid];
+          if (order && order.status !== 'SHIPPED') {
+            finalizeOrderShipment(state, order, dock, true);
+          }
+        }
+      }
+      truck.loadedOrderIds = [];
+
+      const shippedCount = Math.max(loadedIds.length, truck.cargoCount);
+      appendEvent(
+        state,
+        'OUTBOUND_TRUCK_DEPARTED',
+        `Dispatched ${truck.label} from ${truck.dockId} with ${shippedCount} order${shippedCount === 1 ? '' : 's'}`,
+        truck.id
+      );
+      rebuildManualPrompts(state);
+      state.metrics = computeMetrics(state);
+      return true;
+    }
+
+    case 'CLEAR_PACK_JAM': {
+      const ps = state.packStations.find((p) => p.id === targetId);
+      if (!ps || !ps.jammed) return false;
+      ps.jammed = false;
+      state.manualJamsCleared += 1;
+      appendEvent(
+        state,
+        'PACK_JAM_CLEARED',
+        `Cleared conveyor jam at ${ps.label}`,
+        ps.id
+      );
+      rebuildManualPrompts(state);
+      state.metrics = computeMetrics(state);
+      return true;
+    }
+
+    case 'CLEAR_HAZARD': {
+      const [xs, ys] = targetId.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+      const res = runToggleAisleBlock(state, x, y);
+      rebuildManualPrompts(state);
+      state.metrics = computeMetrics(state);
+      return res === 'CLEARED';
+    }
+  }
+}
+
+export function switchLayout(layoutId: LayoutId): SimulationState {
+  const next = createInitialSimulation(layoutId);
+  appendEvent(
+    next,
+    'SCENARIO_LOADED',
+    `Warehouse layout switched to ${LAYOUT_META[layoutId].name}`
+  );
+  return next;
+}
+
+export function createInitialSimulation(
+  layoutId: LayoutId = 'CLASSIC',
+  options?: {
+    lowInitialStock?: boolean;
+    disableAutoReplenish?: boolean;
+    inboundTruckIntervalSec?: number;
+    missionId?: number | null;
+    manualOperations?: boolean;
+    seedRestockOpportunities?: boolean;
+  }
+): SimulationState {
+  const blueprint = buildWarehouseBlueprint(layoutId, {
+    lowInitialStock: options?.lowInitialStock,
+    seedRestockOpportunities: options?.seedRestockOpportunities,
+  });
 
   const state: SimulationState = {
     tick: 0,
     simSeconds: 0,
+    layoutId,
+    missionId: options?.missionId ?? null,
+    missionRules: null,
+    reslotsUsed: 0,
+    supplyDispatchesUsed: 0,
     activeScenario: 'BASELINE',
     orderRatePerMin: 18,
     orderIntakeAccumulator: 0,
@@ -1281,6 +1757,7 @@ export function createInitialSimulation(): SimulationState {
     nextEventSeq: 0,
     nextZoneTaskSeq: 0,
     nextDlqSeq: 0,
+    nextTruckSeq: 0,
     grid: blueprint.grid,
     width: GRID_WIDTH,
     height: GRID_HEIGHT,
@@ -1289,7 +1766,19 @@ export function createInitialSimulation(): SimulationState {
     bins: blueprint.bins,
     binList: blueprint.binList,
     packStations: blueprint.packStations,
+    inboundDocks: blueprint.inboundDocks,
     outboundDocks: blueprint.outboundDocks,
+    trucks: [],
+    inboundTruckTimerSec: options?.inboundTruckIntervalSec ?? 35,
+    inboundTruckIntervalSec: options?.inboundTruckIntervalSec ?? 35,
+    inboundTrucksReceived: 0,
+    outboundTrucksDispatched: 0,
+    disableAutoReplenish: options?.disableAutoReplenish ?? false,
+    manualOperations: options?.manualOperations ?? false,
+    putawayBufferUnits: 120,
+    manualRestocksCompleted: 0,
+    manualJamsCleared: 0,
+    manualPrompts: [],
     workers: blueprint.workers,
     orders: {},
     queuedOrderIds: [],
@@ -1352,8 +1841,16 @@ export function createInitialSimulation(): SimulationState {
       dlqRecovered: 0,
       blockedAisles: 0,
       backpressureActive: false,
+      inboundTrucksReceived: 0,
+      outboundTrucksDispatched: 0,
+      lowStockBins: 0,
+      manualRestocksCompleted: 0,
+      pendingManualActions: 0,
+      putawayBufferUnits: 120,
     },
   };
+
+  state.trucks = createInitialTrucks(state);
 
   for (let i = 0; i < 6; i++) {
     enqueueOrder(state, true);
@@ -1362,8 +1859,9 @@ export function createInitialSimulation(): SimulationState {
   appendEvent(
     state,
     'ORDER_CREATED',
-    'Shift initialized · 6 seeded orders released to floor'
+    `Shift initialized (${LAYOUT_META[layoutId].name}) · 6 seeded orders released`
   );
+  rebuildManualPrompts(state);
   state.metrics = computeMetrics(state);
 
   return state;
@@ -1398,7 +1896,9 @@ export function stepSimulation(
   assignOrdersToIdleWorkers(state);
   stepWorkers(state, dtSeconds);
   stepPackStations(state, dtSeconds);
+  stepTrucks(state, dtSeconds, appendEvent);
   updateHeatmap(state, dtSeconds);
+  rebuildManualPrompts(state);
   state.metrics = computeMetrics(state);
 
   state.telemetryAccumulatorSec += dtSeconds;

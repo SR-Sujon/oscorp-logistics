@@ -1,0 +1,285 @@
+import { describe, expect, it } from 'vitest';
+import { dropRandomAisleBlock, setDockDelayed } from '../engine/chaos';
+import {
+  createMissionSimulation,
+  gradeMissionResult,
+  MISSIONS,
+  processMissionTick,
+} from '../engine/missions';
+import {
+  createInitialSimulation,
+  executeManualAction,
+  rebuildManualPrompts,
+  runAutoReslot,
+  runDispatchSupplyTruck,
+  runDropRandomHazard,
+  setAllocationStrategy,
+  setOrderRate,
+  setPickingStrategy,
+  setRoutingAlgorithm,
+  stepSimulation,
+  toggleDockDelay,
+  toggleFlashSale,
+  toggleGhostStock,
+  toggleResilience,
+  toggleScannerLatency,
+} from '../engine/simulation';
+
+describe('10-Mission Progressive Campaign & Manual Operations', () => {
+  it('defines 10 missions with strictly increasing durations (90s -> 300s)', () => {
+    expect(MISSIONS.length).toBe(10);
+    expect(MISSIONS[0].durationSec).toBe(90);
+    expect(MISSIONS[MISSIONS.length - 1].durationSec).toBe(300);
+
+    for (let i = 0; i < MISSIONS.length; i++) {
+      const m = MISSIONS[i];
+      expect(m.id).toBe(i + 1);
+      expect(m.objectives.length).toBeGreaterThanOrEqual(3);
+      expect(m.realWorldLesson.trim().length).toBeGreaterThan(20);
+      if (i > 0) {
+        expect(m.durationSec).toBeGreaterThan(MISSIONS[i - 1].durationSec);
+      }
+    }
+  });
+
+  it('achieves ZERO objectives, 0 shipped, and 0 pts when doing nothing (AFK) across all 10 missions', () => {
+    for (const m of MISSIONS) {
+      const { state, mission } = createMissionSimulation(m.id);
+      const fired = new Set<string>();
+      const dt = 0.25;
+      const steps = Math.ceil(mission.durationSec / dt);
+
+      for (let i = 0; i < steps; i++) {
+        stepSimulation(state, dt);
+        processMissionTick(state, mission, fired);
+      }
+
+      const result = gradeMissionResult(state, mission);
+      const metCount = result.objectives.filter((o) => o.met).length;
+      expect(result.passed).toBe(false);
+      expect(metCount).toBe(0);
+      expect(result.summary.ordersShipped).toBe(0);
+      expect(result.score).toBe(0);
+      expect(result.rank).toBe('F');
+    }
+  });
+
+  it('passes Mission 1 cleanly when the manager actively reslots, restocks bins, and dispatches trucks', () => {
+    const { state, mission } = createMissionSimulation(1);
+    const fired = new Set<string>();
+    expect(runAutoReslot(state)).not.toBeNull();
+
+    const dt = 0.25;
+    const steps = Math.ceil(mission.durationSec / dt);
+    for (let i = 0; i < steps; i++) {
+      stepSimulation(state, dt);
+      processMissionTick(state, mission, fired);
+
+      for (const prompt of [...state.manualPrompts]) {
+        if (prompt.kind === 'RESTOCK_BIN' && state.manualRestocksCompleted >= 4) {
+          continue;
+        }
+        executeManualAction(state, prompt.kind, prompt.targetId);
+      }
+    }
+
+    const result = gradeMissionResult(state, mission);
+    expect(result.passed).toBe(true);
+    expect(result.summary.ordersShipped).toBeGreaterThanOrEqual(10);
+    expect(result.summary.slaPct).toBeGreaterThanOrEqual(92);
+    expect(result.rank).not.toBe('F');
+  });
+
+  it('supports manual on-map actions (RESTOCK, UNLOAD, DISPATCH, FIX JAM, CLEAR)', () => {
+    const { state } = createMissionSimulation(1);
+    expect(state.manualOperations).toBe(true);
+    expect(state.manualPrompts.some((p) => p.kind === 'RESTOCK_BIN')).toBe(
+      true
+    );
+
+    // 1. RESTOCK_BIN
+    const restockPrompt = state.manualPrompts.find(
+      (p) => p.kind === 'RESTOCK_BIN'
+    )!;
+    const beforeQty = state.bins[restockPrompt.targetId].totalQty;
+    expect(
+      executeManualAction(state, 'RESTOCK_BIN', restockPrompt.targetId)
+    ).toBe(true);
+    expect(state.bins[restockPrompt.targetId].totalQty).toBeGreaterThan(
+      beforeQty
+    );
+    expect(state.manualRestocksCompleted).toBe(1);
+
+    // 2. UNLOAD_TRUCK
+    for (let i = 0; i < 60; i++) {
+      stepSimulation(state, 0.1);
+    }
+    const unloadPrompt = state.manualPrompts.find(
+      (p) => p.kind === 'UNLOAD_TRUCK'
+    );
+    expect(unloadPrompt).toBeDefined();
+    if (unloadPrompt) {
+      expect(
+        executeManualAction(state, 'UNLOAD_TRUCK', unloadPrompt.targetId)
+      ).toBe(true);
+    }
+
+    // 3. DISPATCH_TRUCK
+    const outTruck = state.trucks.find((t) => t.direction === 'OUTBOUND')!;
+    const sampleOrderId = Object.keys(state.orders)[0];
+    outTruck.loadedOrderIds = [sampleOrderId];
+    outTruck.cargoCount = 1;
+    outTruck.awaitingAction = 'DISPATCH';
+    rebuildManualPrompts(state);
+    expect(
+      executeManualAction(state, 'DISPATCH_TRUCK', outTruck.id)
+    ).toBe(true);
+    expect(state.outboundTrucksDispatched).toBeGreaterThanOrEqual(1);
+    expect(state.orders[sampleOrderId].status).toBe('SHIPPED');
+
+    // 4. CLEAR_PACK_JAM
+    state.packStations[1].jammed = true;
+    rebuildManualPrompts(state);
+    expect(
+      executeManualAction(state, 'CLEAR_PACK_JAM', state.packStations[1].id)
+    ).toBe(true);
+    expect(state.packStations[1].jammed).toBe(false);
+    expect(state.manualJamsCleared).toBe(1);
+
+    // 5. CLEAR_HAZARD
+    const blockedPt = dropRandomAisleBlock(state);
+    expect(blockedPt).not.toBeNull();
+    rebuildManualPrompts(state);
+    expect(
+      executeManualAction(
+        state,
+        'CLEAR_HAZARD',
+        `${blockedPt!.x},${blockedPt!.y}`
+      )
+    ).toBe(true);
+    expect(state.chaos.blockedCells.length).toBe(0);
+  });
+
+  it('initializes, triggers scripted events, steps, and grades all 10 missions cleanly', () => {
+    for (const missionMeta of MISSIONS) {
+      const { state, mission } = createMissionSimulation(missionMeta.id);
+      const fired = new Set<string>();
+      const dt = 0.25;
+      const steps = Math.ceil(mission.durationSec / dt);
+
+      for (let i = 0; i < steps; i++) {
+        stepSimulation(state, dt);
+        processMissionTick(state, mission, fired);
+      }
+
+      expect(fired.size).toBe(mission.scriptedEvents.length);
+
+      const result = gradeMissionResult(state, mission);
+      expect(result.missionId).toBe(mission.id);
+      expect(result.objectives.length).toBe(mission.objectives.length);
+      expect(['S', 'A', 'B', 'C', 'F']).toContain(result.rank);
+
+      for (const w of state.workers) {
+        expect(w.x).toBeGreaterThanOrEqual(0);
+        expect(w.x).toBeLessThan(state.width);
+        expect(w.y).toBeGreaterThanOrEqual(0);
+        expect(w.y).toBeLessThan(state.height);
+      }
+    }
+  });
+
+  it('enforces M1 level locks and upper operational limits (reslots, supply dispatch, restocks)', () => {
+    const { state, mission } = createMissionSimulation(1);
+    expect(state.missionRules).not.toBeNull();
+    expect(state.missionRules!.allowChaosTab).toBe(false);
+
+    // Ops & order rate locks in M1
+    setPickingStrategy(state, 'BATCH');
+    expect(state.wms.pickingStrategy).toBe('SINGLE');
+    setAllocationStrategy(state, 'FEFO');
+    expect(state.wms.allocationStrategy).toBe('FIFO');
+    setRoutingAlgorithm(state, 'CONGESTION_ASTAR');
+    expect(state.wms.routingAlgorithm).toBe('ASTAR');
+    setOrderRate(state, 40);
+    expect(state.orderRatePerMin).toBe(mission.orderRatePerMin);
+
+    // Supply dispatch locked in M1
+    expect(runDispatchSupplyTruck(state)).toBe(false);
+    expect(state.supplyDispatchesUsed).toBe(0);
+
+    // Auto-Reslot upper limit (max 1 in M1)
+    expect(runAutoReslot(state)).not.toBeNull();
+    expect(state.reslotsUsed).toBe(1);
+    expect(runAutoReslot(state)).toBeNull();
+    expect(state.reslotsUsed).toBe(1);
+
+    // Manual Restock upper limit (max 6 in M1)
+    for (let i = 0; i < mission.rules.maxManualRestocksPerShift; i++) {
+      const target = state.binList[i];
+      expect(executeManualAction(state, 'RESTOCK_BIN', target.id)).toBe(true);
+    }
+    expect(state.manualRestocksCompleted).toBe(
+      mission.rules.maxManualRestocksPerShift
+    );
+    expect(
+      executeManualAction(state, 'RESTOCK_BIN', state.binList[10].id)
+    ).toBe(false);
+    rebuildManualPrompts(state);
+    expect(state.manualPrompts.some((p) => p.kind === 'RESTOCK_BIN')).toBe(
+      false
+    );
+  });
+
+  it('unlocks Chaos controls progressively (M7 Wave Backpressure, M9 Dock Clear) while blocking manual faults', () => {
+    // M7 unlocks Chaos tab and Wave Backpressure only, blocks manual faults & other guardrails
+    const { state: m7 } = createMissionSimulation(7);
+    expect(m7.missionRules!.allowChaosTab).toBe(true);
+    expect(m7.resilience.waveBackpressure).toBe(false);
+    toggleResilience(m7, 'waveBackpressure');
+    expect(m7.resilience.waveBackpressure).toBe(true);
+
+    // dynamicRerouting is locked in M7 (starts true -> stays true even when toggled)
+    expect(m7.resilience.dynamicRerouting).toBe(true);
+    toggleResilience(m7, 'dynamicRerouting');
+    expect(m7.resilience.dynamicRerouting).toBe(true);
+
+    // Manual fault injectors blocked in Campaign
+    toggleFlashSale(m7);
+    toggleGhostStock(m7);
+    toggleScannerLatency(m7);
+    expect(m7.chaos.flashSaleActive).toBe(false);
+    expect(m7.chaos.ghostStockRate).toBe(0);
+    expect(m7.chaos.scannerLatencyMs).toBe(0);
+    expect(runDropRandomHazard(m7)).toBeNull();
+
+    // M9 allows clearing a scripted DOCK-1 delay, but NOT creating one manually
+    const { state: m9 } = createMissionSimulation(9);
+    toggleDockDelay(m9, 'DOCK-1');
+    expect(m9.outboundDocks[0].delayed).toBe(false);
+    setDockDelayed(m9, 'DOCK-1', true);
+    expect(m9.outboundDocks[0].delayed).toBe(true);
+    toggleDockDelay(m9, 'DOCK-1');
+    expect(m9.outboundDocks[0].delayed).toBe(false);
+
+    // Scripted supply dispatch bypasses manual dispatch counter
+    expect(runDispatchSupplyTruck(m9, true)).toBe(true);
+    expect(m9.supplyDispatchesUsed).toBe(0);
+  });
+
+  it('keeps Free Sandbox completely unrestricted (missionRules === null)', () => {
+    const sandbox = createInitialSimulation('CLASSIC');
+    expect(sandbox.missionRules).toBeNull();
+    setPickingStrategy(sandbox, 'ZONE');
+    setAllocationStrategy(sandbox, 'FEFO');
+    setRoutingAlgorithm(sandbox, 'CONGESTION_ASTAR');
+    setOrderRate(sandbox, 36);
+    expect(sandbox.wms.pickingStrategy).toBe('ZONE');
+    expect(sandbox.wms.allocationStrategy).toBe('FEFO');
+    expect(sandbox.wms.routingAlgorithm).toBe('CONGESTION_ASTAR');
+    expect(sandbox.orderRatePerMin).toBe(36);
+    expect(runAutoReslot(sandbox)).not.toBeNull();
+    expect(runAutoReslot(sandbox)).not.toBeNull();
+    toggleFlashSale(sandbox);
+    expect(sandbox.chaos.flashSaleActive).toBe(true);
+  });
+});

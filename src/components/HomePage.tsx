@@ -1,0 +1,532 @@
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Cpu,
+  Database,
+  ExternalLink,
+  Layers,
+  Lock,
+  Play,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Star,
+  Truck,
+  Unlock,
+  Warehouse,
+} from 'lucide-react';
+import {
+  getNextRecommendedMissionId,
+  isMissionUnlocked,
+  type CampaignProgress,
+} from '../engine/campaignProgress';
+import { LAYOUT_META } from '../engine/layout';
+import { MISSIONS } from '../engine/missions';
+import { HeroLogisticsPreview } from './HeroLogisticsPreview';
+
+interface HomePageProps {
+  progress: CampaignProgress;
+  onToggleUnlockAll: () => void;
+  onLaunchMission: (missionId: number) => void;
+  onLaunchSandbox: () => void;
+}
+
+export function HomePage({
+  progress,
+  onToggleUnlockAll,
+  onLaunchMission,
+  onLaunchSandbox,
+}: HomePageProps) {
+  const completedCount = Object.keys(progress.completed).length;
+  const nextMissionId = getNextRecommendedMissionId(progress, MISSIONS.length);
+  const totalStars = Object.values(progress.completed).reduce(
+    (sum, rec) => sum + rec.stars,
+    0
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
+              <Warehouse className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold tracking-tight text-slate-900">
+                Oscorp Logistics
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Warehouse Operations Simulator & Digital Twin
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onLaunchSandbox}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Free Sandbox
+            </button>
+            <button
+              type="button"
+              onClick={() => onLaunchMission(nextMissionId)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-blue-700"
+            >
+              <Play className="h-3.5 w-3.5" />
+              {completedCount > 0
+                ? `Continue M${nextMissionId}`
+                : 'Play Mission 1'}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-12 px-4 py-10 sm:px-6">
+        {/* Hero Section */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8 lg:p-10">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                <Sparkles className="h-3.5 w-3.5" />
+                Interactive Logistics Operations Simulator · 10 Progressive Shifts
+              </div>
+
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                Master Warehouse Operations & Chaos Resilience—One Shift at a
+                Time.
+              </h1>
+
+              <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+                Step into the role of a Fulfillment Systems Architect. Dispatch
+                inbound supply trucks, optimize ABC rack slotting, tune Batch /
+                Wave / Zone picking strategies, and survive live aisle blockages,
+                Ghost Stock, and carrier delays across{' '}
+                <strong>5 distinct warehouse layouts</strong>.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onLaunchMission(nextMissionId)}
+                  className="group inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md"
+                >
+                  <Play className="h-4 w-4" />
+                  {completedCount > 0
+                    ? `Continue Campaign (Mission ${nextMissionId})`
+                    : 'Play Mission 1 · Morning Opening'}
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchSandbox}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+                >
+                  <Sliders className="h-4 w-4 text-slate-500" />
+                  Open Free Sandbox
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] text-slate-500">
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  40×24 Digital Twin
+                </span>
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  5 Layouts · 120–192 Bins
+                </span>
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  2-Way Delivery Trucks
+                </span>
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
+                  5 Chaos Faults
+                </span>
+              </div>
+            </div>
+
+            {/* Right Animated Live Warehouse Preview */}
+            <div className="lg:col-span-6">
+              <HeroLogisticsPreview
+                nextMissionId={nextMissionId}
+                onPlay={() => onLaunchMission(nextMissionId)}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* End-to-End Logistics Process Visual */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                How Fulfillment Operations Flow End-to-End
+              </h2>
+              <p className="text-xs text-slate-500">
+                Every shift simulates the complete physical and distributed
+                software lifecycle inside a fulfillment center.
+              </p>
+            </div>
+          </div>
+
+          <div className="relative">
+            {/* Animated Conveyor Flow Line behind cards on desktop */}
+            <svg
+              className="pointer-events-none absolute top-1/2 left-0 hidden h-6 w-full -translate-y-1/2 lg:block"
+              viewBox="0 0 1000 24"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <line
+                x1="40"
+                y1="12"
+                x2="960"
+                y2="12"
+                stroke="#93C5FD"
+                strokeWidth="2.5"
+                strokeDasharray="8 8"
+                className="anim-dash"
+              />
+            </svg>
+
+            <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {[
+              {
+                step: '01 · RECEIVING',
+                title: 'Inbound Supply Trucks',
+                desc: 'Supply semis dock on the West Yard, unload pallets, and replenish depleted rack bins.',
+                icon: Truck,
+                accent: 'text-indigo-600 bg-indigo-50 border-indigo-200',
+              },
+              {
+                step: '02 · SLOTTING',
+                title: 'ABC Velocity & Lots',
+                desc: 'Relocate fast Class A SKUs near Pack Stations and rotate lots via FIFO or FEFO.',
+                icon: Layers,
+                accent: 'text-blue-600 bg-blue-50 border-blue-200',
+              },
+              {
+                step: '03 · PICK & ROUTE',
+                title: 'Pickers & AMRs',
+                desc: 'Run Single, Batch, Wave, or Zone picking steered by A*, Congestion A*, or S-Shape.',
+                icon: Sliders,
+                accent: 'text-teal-600 bg-teal-50 border-teal-200',
+              },
+              {
+                step: '04 · DISPATCH',
+                title: 'Pack & Outbound Fleet',
+                desc: 'Pack stations load Express vans, Ground trucks, and Freight semis on the East Yard.',
+                icon: CheckCircle2,
+                accent: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+              },
+              {
+                step: '05 · RESILIENCE',
+                title: 'Chaos & Recovery',
+                desc: 'Survive spills, Ghost Stock, and 3x surges with Backpressure, Rerouting & DLQs.',
+                icon: ShieldCheck,
+                accent: 'text-rose-600 bg-rose-50 border-rose-200',
+              },
+            ].map((card) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={card.step}
+                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-semibold text-slate-400">
+                      {card.step}
+                    </span>
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-lg border ${card.accent}`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                  <h3 className="mt-2.5 text-xs font-semibold text-slate-900">
+                    {card.title}
+                  </h3>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    {card.desc}
+                  </p>
+                </div>
+              );
+            })}
+            </div>
+          </div>
+        </section>
+
+        {/* 10-Mission Progressive Campaign Map */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                10-Mission Fulfillment Campaign
+              </h2>
+              <p className="text-xs text-slate-500">
+                Progress from a {MISSIONS[0].durationSec}s opening shift to a{' '}
+                {MISSIONS[MISSIONS.length - 1].durationSec}s Mega Hub chaos
+                incident · Completed:{' '}
+                <strong className="font-mono text-slate-800">
+                  {completedCount}/10
+                </strong>{' '}
+                · Stars:{' '}
+                <strong className="font-mono text-amber-600">
+                  {totalStars}/30
+                </strong>
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onToggleUnlockAll}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                progress.unlockAll
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {progress.unlockAll ? (
+                <Unlock className="h-3.5 w-3.5" />
+              ) : (
+                <Lock className="h-3.5 w-3.5" />
+              )}
+              Recruiter Preview: Unlock All Missions (
+              {progress.unlockAll ? 'ON' : 'OFF'})
+            </button>
+          </div>
+
+          <div className="relative">
+            {/* Animated Conveyor Flow Line behind cards on desktop */}
+            <svg
+              className="pointer-events-none absolute top-1/2 left-0 hidden h-6 w-full -translate-y-1/2 lg:block"
+              viewBox="0 0 1000 24"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <line
+                x1="40"
+                y1="12"
+                x2="960"
+                y2="12"
+                stroke="#93C5FD"
+                strokeWidth="2.5"
+                strokeDasharray="8 8"
+                className="anim-dash"
+              />
+            </svg>
+
+            <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {MISSIONS.map((m) => {
+              const unlocked = isMissionUnlocked(progress, m.id);
+              const record = progress.completed[m.id];
+
+              const diffPill =
+                m.difficulty === 'Boss' || m.difficulty === 'Very Hard'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : m.difficulty === 'Hard'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-blue-50 text-blue-700 border-blue-200';
+
+              return (
+                <div
+                  key={m.id}
+                  className={`flex flex-col justify-between rounded-xl border p-4 shadow-2xs transition-all ${
+                    unlocked
+                      ? 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm'
+                      : 'border-slate-200 bg-slate-100/70 opacity-75'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-mono text-xs font-bold text-slate-400">
+                        M{String(m.id).padStart(2, '0')}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${diffPill}`}
+                      >
+                        {m.difficulty}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2 text-sm font-semibold text-slate-900">
+                      {m.title}
+                    </h3>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-600">
+                      {m.subtitle}
+                    </p>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5">
+                        {m.durationSec}s
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5">
+                        {LAYOUT_META[m.layoutId].name}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                    {record ? (
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                          {record.bestRank}
+                        </span>
+                        <div className="flex items-center">
+                          {[1, 2, 3].map((n) => (
+                            <Star
+                              key={n}
+                              className={`h-3 w-3 ${
+                                n <= record.stars
+                                  ? 'fill-amber-400 text-amber-500'
+                                  : 'text-slate-300'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">
+                        {unlocked ? 'Not played' : 'Locked'}
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => onLaunchMission(m.id)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        unlocked
+                          ? 'bg-blue-600 text-white hover:bg-blue-700'
+                          : 'cursor-not-allowed bg-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {unlocked ? (
+                        <>
+                          <Play className="h-3 w-3" />
+                          Play
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3 w-3" />
+                          M{m.id - 1}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            </div>
+          </div>
+        </section>
+
+        {/* Behind the Code — Engineering Process */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-600">
+                <Cpu className="h-3.5 w-3.5" />
+                Behind the Operations — My Engineering Process
+              </div>
+              <h2 className="mt-1 text-lg font-bold text-slate-900">
+                From Simulation Mechanics to Production Enterprise WMS
+              </h2>
+            </div>
+
+            <a
+              href="https://sr-sujon.com"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-blue-600" />
+              Portfolio & Publications (sr-sujon.com)
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <Database className="h-4 w-4 text-blue-600" />
+                Transactional Lot Integrity
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                Simulated <code>FIFO</code> & <code>FEFO</code> bin selection
+                mirrors production <strong>Java Spring Boot</strong> +{' '}
+                <strong>PostgreSQL</strong> row-level reservation (
+                <code>SELECT FOR UPDATE SKIP LOCKED</code>) to prevent double
+                allocation under concurrent pickers.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                Scale & Chaos Patterns
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                <strong>Wave Backpressure</strong>,{' '}
+                <strong>Idempotent Retry + DLQ</strong>, and{' '}
+                <strong>Dynamic Rerouting</strong> come directly from my book{' '}
+                <em>Architecting for Scale & Chaos</em>—turning Kafka dead-letter
+                events into self-healing workflows.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <Layers className="h-4 w-4 text-teal-600" />
+                Zero-Latency 60fps Engine
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                A framework-agnostic 30Hz TypeScript discrete-event engine
+                drives a 60fps HiDPI HTML5 Canvas while React HUD snapshots
+                throttle cleanly—delivering smooth real-time floor telemetry and
+                instant browser responsiveness.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Bottom Call-to-Action Banner */}
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-linear-to-r from-blue-50 via-white to-teal-50 p-6 shadow-2xs sm:p-8">
+          <div className="max-w-xl">
+            <h2 className="text-lg font-bold text-slate-900 sm:text-xl">
+              Think You Can Keep On-Time SLA Above 90% Under Peak Chaos?
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Launch Mission 1 for a guided {MISSIONS[0].durationSec}-second
+              opening shift—or jump straight into any layout and stress-test the
+              warehouse yourself.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onLaunchMission(nextMissionId)}
+              className="group inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 sm:text-sm"
+            >
+              <Play className="h-4 w-4" />
+              {completedCount > 0
+                ? `Continue Mission ${nextMissionId}`
+                : 'Start Mission 1 Now'}
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onLaunchSandbox}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm"
+            >
+              Explore Free Sandbox
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

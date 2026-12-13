@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { setDockDelayed, toggleAisleBlock } from '../engine/chaos';
+import {
+  canBlockCell,
+  setDockDelayed,
+  toggleAisleBlock,
+} from '../engine/chaos';
 import { applyScenario } from '../engine/scenarios';
 import {
   createInitialSimulation,
@@ -14,14 +18,23 @@ describe('Chaos Mode and Resilience Guardrails', () => {
     const state = createInitialSimulation();
     setAllResilience(state, false);
 
-    // Pick an active traveling worker and block the next cell in their remaining path
-    const worker = state.workers.find(
-      (w) => w.path.length > w.pathIndex + 2
-    );
+    // Pick an active traveling worker and a blockable aisle cell along their remaining path
+    let worker = undefined;
+    let targetCell = undefined;
+    for (const w of state.workers) {
+      const candidate = w.path
+        .slice(w.pathIndex + 1)
+        .find((pt) => canBlockCell(state, pt.x, pt.y));
+      if (candidate) {
+        worker = w;
+        targetCell = candidate;
+        break;
+      }
+    }
     expect(worker).toBeDefined();
-    if (!worker) return;
+    expect(targetCell).toBeDefined();
+    if (!worker || !targetCell) return;
 
-    const targetCell = worker.path[worker.pathIndex + 2];
     expect(state.grid[targetCell.y][targetCell.x].type).toBe('AISLE');
 
     const res = toggleAisleBlock(state, targetCell.x, targetCell.y);

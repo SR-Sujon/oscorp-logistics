@@ -3,6 +3,7 @@ import {
   Compass,
   Cpu,
   Flame,
+  Home,
   Pause,
   Play,
   RotateCcw,
@@ -20,8 +21,11 @@ interface TopBarProps {
   isPlaying: boolean;
   speed: SimSpeed;
   simSeconds: number;
+  isCampaignMode: boolean;
   activeScenario: ScenarioId;
+  onGoHome: () => void;
   onSelectScenario: (id: ScenarioId) => void;
+  onSwitchToSandbox?: () => void;
   onTogglePlay: () => void;
   onReset: () => void;
   onChangeSpeed: (speed: SimSpeed) => void;
@@ -40,8 +44,11 @@ export function TopBar({
   isPlaying,
   speed,
   simSeconds,
+  isCampaignMode,
   activeScenario,
+  onGoHome,
   onSelectScenario,
+  onSwitchToSandbox,
   onTogglePlay,
   onReset,
   onChangeSpeed,
@@ -53,8 +60,18 @@ export function TopBar({
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-white px-4 py-2.5 shadow-2xs sm:px-6">
-      {/* Brand */}
-      <div className="flex items-center gap-3">
+      {/* Brand + Home Nav */}
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onGoHome}
+          title="Back to Homepage"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+        >
+          <Home className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Home</span>
+        </button>
+
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
           <Warehouse className="h-5 w-5" />
         </div>
@@ -63,8 +80,14 @@ export function TopBar({
             <h1 className="text-sm font-semibold tracking-tight text-slate-900 sm:text-base">
               Oscorp Logistics
             </h1>
-            <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 sm:inline-flex">
-              Warehouse Digital Twin
+            <span
+              className={`hidden rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${
+                isCampaignMode
+                  ? 'border-blue-200 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              {isCampaignMode ? 'Campaign Mode' : 'Free Sandbox'}
             </span>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -80,48 +103,66 @@ export function TopBar({
         </div>
       </div>
 
-      {/* 3-Button Scenario Preset Bar with hover (i) tooltips */}
-      <div
-        data-tour="scenarios"
-        className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-      >
-        {SCENARIOS.map((sc) => {
-          const isActive = activeScenario === sc.id;
-          const activeClass =
-            sc.id === 'CHAOS_DRILL'
-              ? 'bg-rose-600 text-white shadow-2xs'
-              : sc.id === 'BLACK_FRIDAY'
-                ? 'bg-amber-600 text-white shadow-2xs'
-                : 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200';
-          const tip = TOOLTIPS.scenarios[sc.id];
-
-          return (
+      {/* Mode-dependent Center Bar: Scenarios in Sandbox OR Quick Switch in Campaign */}
+      {isCampaignMode ? (
+        <div
+          data-tour="scenarios"
+          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600"
+        >
+          <span>Playing Guided Campaign</span>
+          {onSwitchToSandbox && (
             <button
-              key={sc.id}
               type="button"
-              onClick={() => onSelectScenario(sc.id)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                isActive ? activeClass : 'text-slate-600 hover:text-slate-900'
-              }`}
+              onClick={onSwitchToSandbox}
+              className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-blue-600 ring-1 ring-slate-200 hover:bg-blue-50"
             >
-              {sc.id === 'BLACK_FRIDAY' && <Flame className="h-3.5 w-3.5" />}
-              {sc.id === 'CHAOS_DRILL' && (
-                <ShieldAlert className="h-3.5 w-3.5" />
-              )}
-              <span>{sc.shortLabel}</span>
-              <InfoTooltip
-                title={tip.title}
-                description={tip.description}
-                className={
-                  isActive && sc.id !== 'BASELINE'
-                    ? 'text-white/80 hover:text-white'
-                    : undefined
-                }
-              />
+              Switch to Sandbox
             </button>
-          );
-        })}
-      </div>
+          )}
+        </div>
+      ) : (
+        <div
+          data-tour="scenarios"
+          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+        >
+          {SCENARIOS.map((sc) => {
+            const isActive = activeScenario === sc.id;
+            const activeClass =
+              sc.id === 'CHAOS_DRILL'
+                ? 'bg-rose-600 text-white shadow-2xs'
+                : sc.id === 'BLACK_FRIDAY'
+                  ? 'bg-amber-600 text-white shadow-2xs'
+                  : 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200';
+            const tip = TOOLTIPS.scenarios[sc.id];
+
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => onSelectScenario(sc.id)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  isActive ? activeClass : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {sc.id === 'BLACK_FRIDAY' && <Flame className="h-3.5 w-3.5" />}
+                {sc.id === 'CHAOS_DRILL' && (
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                )}
+                <span>{sc.shortLabel}</span>
+                <InfoTooltip
+                  title={tip.title}
+                  description={tip.description}
+                  className={
+                    isActive && sc.id !== 'BASELINE'
+                      ? 'text-white/80 hover:text-white'
+                      : undefined
+                  }
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Playback & Guide / Architecture Controls */}
       <div className="flex flex-wrap items-center gap-2">

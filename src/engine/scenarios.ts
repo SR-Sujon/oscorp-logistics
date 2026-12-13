@@ -5,7 +5,7 @@ import {
   setPickingStrategy,
   setRoutingAlgorithm,
 } from './simulation';
-import type { ScenarioId, SimulationState, VisualOverlays } from './types';
+import type { LayoutId, ScenarioId, SimulationState, VisualOverlays } from './types';
 
 export interface ScenarioMeta {
   id: ScenarioId;
@@ -54,8 +54,11 @@ export const SCENARIOS: ScenarioMeta[] = [
   },
 ];
 
-export function applyScenario(scenarioId: ScenarioId): SimulationState {
-  const state = createInitialSimulation();
+export function applyScenario(
+  scenarioId: ScenarioId,
+  layoutId: LayoutId = 'CLASSIC'
+): SimulationState {
+  const state = createInitialSimulation(layoutId);
   state.activeScenario = scenarioId;
 
   if (scenarioId === 'BASELINE') {
@@ -96,8 +99,8 @@ export function applyScenario(scenarioId: ScenarioId): SimulationState {
   state.chaos.ghostStockRate = 0.25;
   state.chaos.flashSaleActive = false;
 
-  toggleAisleBlock(state, 17, 6);
-  toggleAisleBlock(state, 21, 13);
+  toggleAisleBlock(state, 20, 6);
+  toggleAisleBlock(state, 24, 17);
   setDockDelayed(state, 'DOCK-1', true);
 
   state.events.unshift({

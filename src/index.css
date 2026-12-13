@@ -23,3 +23,167 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes oscorp-dash {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes oscorp-truck-in {
+  0% {
+    transform: translateX(-54px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  28%,
+  66% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+  84% {
+    transform: translateX(-54px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(-54px);
+    opacity: 0;
+  }
+}
+
+@keyframes oscorp-truck-out {
+  0%,
+  36% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+  68% {
+    transform: translateX(62px);
+    opacity: 0;
+  }
+  72% {
+    transform: translateX(-18px);
+    opacity: 0;
+  }
+  90%,
+  100% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes oscorp-picker-a {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  25% {
+    transform: translate(-112px, 0px);
+  }
+  45% {
+    transform: translate(-112px, 44px);
+  }
+  72% {
+    transform: translate(0px, 44px);
+  }
+  88% {
+    transform: translate(0px, 0px);
+  }
+}
+
+@keyframes oscorp-amr-b {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  28% {
+    transform: translate(-168px, 0px);
+  }
+  52% {
+    transform: translate(-168px, -42px);
+  }
+  78% {
+    transform: translate(0px, -42px);
+  }
+  92% {
+    transform: translate(0px, 0px);
+  }
+}
+
+@keyframes oscorp-amr-c {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  30% {
+    transform: translate(-64px, -36px);
+  }
+  58% {
+    transform: translate(-64px, 0px);
+  }
+  84% {
+    transform: translate(0px, 0px);
+  }
+}
+
+@keyframes oscorp-ping-soft {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.anim-dash {
+  animation: oscorp-dash 1.3s linear infinite;
+}
+
+.anim-truck-in {
+  animation: oscorp-truck-in 7.5s ease-in-out infinite;
+}
+
+.anim-truck-out {
+  animation: oscorp-truck-out 7.5s ease-in-out infinite;
+}
+
+.anim-truck-out-delay {
+  animation: oscorp-truck-out 7.5s ease-in-out -3.6s infinite;
+}
+
+.anim-picker-a {
+  animation: oscorp-picker-a 6.8s ease-in-out infinite;
+}
+
+.anim-amr-b {
+  animation: oscorp-amr-b 7.4s ease-in-out infinite;
+}
+
+.anim-amr-c {
+  animation: oscorp-amr-c 5.6s ease-in-out infinite;
+}
+
+.anim-ping-soft {
+  animation: oscorp-ping-soft 2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-dash,
+  .anim-truck-in,
+  .anim-truck-out,
+  .anim-truck-out-delay,
+  .anim-picker-a,
+  .anim-amr-b,
+  .anim-amr-c,
+  .anim-ping-soft {
+    animation: none !important;
+  }
+}

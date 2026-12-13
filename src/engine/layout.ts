@@ -1,5 +1,7 @@
 import type {
   GridCell,
+  InboundDock,
+  LayoutId,
   LotBatch,
   OutboundDock,
   PackStation,
@@ -10,29 +12,203 @@ import type {
   ZoneId,
 } from './types';
 
-export const GRID_WIDTH = 32;
-export const GRID_HEIGHT = 20;
+export const GRID_WIDTH = 40;
+export const GRID_HEIGHT = 24;
 
-const RACK_COLUMN_PAIRS: Array<{
+export interface LayoutMeta {
+  id: LayoutId;
+  name: string;
+  subtitle: string;
+  binsHint: string;
+}
+
+export const LAYOUT_META: Record<LayoutId, LayoutMeta> = {
+  CLASSIC: {
+    id: 'CLASSIC',
+    name: 'Classic Linear',
+    subtitle: 'Wide aisles · 2 inbound · 4 pack · 3 outbound · 10 fleet',
+    binsHint: '120 bins',
+  },
+  NARROW_AISLE: {
+    id: 'NARROW_AISLE',
+    name: 'Narrow Aisle',
+    subtitle: 'High-density 1-cell corridors · 168 bins · 10 fleet',
+    binsHint: '168 bins',
+  },
+  SPLIT_WING: {
+    id: 'SPLIT_WING',
+    name: 'Split-Wing Dual Core',
+    subtitle: 'North/South structural divider with bridge passes · 12 fleet',
+    binsHint: '120 bins',
+  },
+  CROSS_DOCK: {
+    id: 'CROSS_DOCK',
+    name: 'Cross-Dock Express',
+    subtitle: '6-row Express highway · 3 inbound · 4 outbound · 12 fleet',
+    binsHint: '120 bins',
+  },
+  MEGA_HUB: {
+    id: 'MEGA_HUB',
+    name: 'Mega Fulfillment Hub',
+    subtitle: '3-tier high-bay · 3 inbound · 5 pack · 4 outbound · 14 fleet',
+    binsHint: '192 bins',
+  },
+};
+
+interface RackColumnPair {
   leftX: number;
   rightX: number;
   zone: StorageZone;
   aislePrefix: string;
-}> = [
-  { leftX: 6, rightX: 7, zone: 'ZONE_C', aislePrefix: 'C1' },
-  { leftX: 10, rightX: 11, zone: 'ZONE_B', aislePrefix: 'B1' },
-  { leftX: 14, rightX: 15, zone: 'ZONE_B', aislePrefix: 'B2' },
-  { leftX: 18, rightX: 19, zone: 'ZONE_A', aislePrefix: 'A1' },
-  { leftX: 22, rightX: 23, zone: 'ZONE_A', aislePrefix: 'A2' },
-];
+}
 
-const RACK_ROW_BANDS = [
-  { yStart: 3, yEnd: 8 },
-  { yStart: 11, yEnd: 16 },
-];
+interface LayoutSpec {
+  pairs: RackColumnPair[];
+  rowBands: Array<{ yStart: number; yEnd: number }>;
+  inboundBays: Array<{ id: string; label: string; yStart: number; yEnd: number }>;
+  packRows: number[];
+  outboundBays: Array<{
+    id: string;
+    label: string;
+    carrier: string;
+    priority: 'EXPRESS' | 'STANDARD' | 'FREIGHT';
+    yStart: number;
+    yEnd: number;
+  }>;
+  workerCount: { pickers: number; amrs: number };
+  centralDividerWall?: boolean;
+}
 
-const VERTICAL_AISLE_XS = new Set([4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25]);
-const HORIZONTAL_AISLE_YS = new Set([1, 2, 9, 10, 17, 18]);
+const LAYOUT_SPECS: Record<LayoutId, LayoutSpec> = {
+  CLASSIC: {
+    pairs: [
+      { leftX: 10, rightX: 11, zone: 'ZONE_C', aislePrefix: 'C1' },
+      { leftX: 14, rightX: 15, zone: 'ZONE_B', aislePrefix: 'B1' },
+      { leftX: 18, rightX: 19, zone: 'ZONE_B', aislePrefix: 'B2' },
+      { leftX: 22, rightX: 23, zone: 'ZONE_A', aislePrefix: 'A1' },
+      { leftX: 26, rightX: 27, zone: 'ZONE_A', aislePrefix: 'A2' },
+    ],
+    rowBands: [
+      { yStart: 4, yEnd: 9 },
+      { yStart: 14, yEnd: 19 },
+    ],
+    inboundBays: [
+      { id: 'INB-1', label: 'Bay 1', yStart: 4, yEnd: 7 },
+      { id: 'INB-2', label: 'Bay 2', yStart: 16, yEnd: 19 },
+    ],
+    packRows: [4, 9, 14, 19],
+    outboundBays: [
+      { id: 'DOCK-1', label: 'Express Air', carrier: 'DHL / Yamato Express', priority: 'EXPRESS', yStart: 4, yEnd: 6 },
+      { id: 'DOCK-2', label: 'Standard Ground', carrier: 'Sagawa / FedEx Ground', priority: 'STANDARD', yStart: 10, yEnd: 13 },
+      { id: 'DOCK-3', label: 'Regional Freight', carrier: 'Nippon LTL Freight', priority: 'FREIGHT', yStart: 17, yEnd: 19 },
+    ],
+    workerCount: { pickers: 6, amrs: 4 },
+  },
+  NARROW_AISLE: {
+    pairs: [
+      { leftX: 10, rightX: 11, zone: 'ZONE_C', aislePrefix: 'C1' },
+      { leftX: 13, rightX: 14, zone: 'ZONE_C', aislePrefix: 'C2' },
+      { leftX: 16, rightX: 17, zone: 'ZONE_B', aislePrefix: 'B1' },
+      { leftX: 19, rightX: 20, zone: 'ZONE_B', aislePrefix: 'B2' },
+      { leftX: 22, rightX: 23, zone: 'ZONE_A', aislePrefix: 'A1' },
+      { leftX: 25, rightX: 26, zone: 'ZONE_A', aislePrefix: 'A2' },
+    ],
+    rowBands: [
+      { yStart: 3, yEnd: 9 },
+      { yStart: 14, yEnd: 20 },
+    ],
+    inboundBays: [
+      { id: 'INB-1', label: 'Bay 1', yStart: 4, yEnd: 7 },
+      { id: 'INB-2', label: 'Bay 2', yStart: 16, yEnd: 19 },
+    ],
+    packRows: [4, 9, 14, 19],
+    outboundBays: [
+      { id: 'DOCK-1', label: 'Express Air', carrier: 'DHL / Yamato Express', priority: 'EXPRESS', yStart: 4, yEnd: 6 },
+      { id: 'DOCK-2', label: 'Standard Ground', carrier: 'Sagawa / FedEx Ground', priority: 'STANDARD', yStart: 10, yEnd: 13 },
+      { id: 'DOCK-3', label: 'Regional Freight', carrier: 'Nippon LTL Freight', priority: 'FREIGHT', yStart: 17, yEnd: 19 },
+    ],
+    workerCount: { pickers: 6, amrs: 4 },
+  },
+  SPLIT_WING: {
+    pairs: [
+      { leftX: 10, rightX: 11, zone: 'ZONE_C', aislePrefix: 'C1' },
+      { leftX: 14, rightX: 15, zone: 'ZONE_B', aislePrefix: 'B1' },
+      { leftX: 18, rightX: 19, zone: 'ZONE_B', aislePrefix: 'B2' },
+      { leftX: 22, rightX: 23, zone: 'ZONE_A', aislePrefix: 'A1' },
+      { leftX: 26, rightX: 27, zone: 'ZONE_A', aislePrefix: 'A2' },
+    ],
+    rowBands: [
+      { yStart: 3, yEnd: 8 },
+      { yStart: 15, yEnd: 20 },
+    ],
+    inboundBays: [
+      { id: 'INB-1', label: 'Bay 1', yStart: 4, yEnd: 7 },
+      { id: 'INB-2', label: 'Bay 2', yStart: 16, yEnd: 19 },
+    ],
+    packRows: [4, 9, 14, 19],
+    outboundBays: [
+      { id: 'DOCK-1', label: 'Express Air', carrier: 'DHL / Yamato Express', priority: 'EXPRESS', yStart: 4, yEnd: 6 },
+      { id: 'DOCK-2', label: 'Standard Ground', carrier: 'Sagawa / FedEx Ground', priority: 'STANDARD', yStart: 10, yEnd: 13 },
+      { id: 'DOCK-3', label: 'Regional Freight', carrier: 'Nippon LTL Freight', priority: 'FREIGHT', yStart: 17, yEnd: 19 },
+    ],
+    workerCount: { pickers: 7, amrs: 5 },
+    centralDividerWall: true,
+  },
+  CROSS_DOCK: {
+    pairs: [
+      { leftX: 10, rightX: 11, zone: 'ZONE_C', aislePrefix: 'C1' },
+      { leftX: 14, rightX: 15, zone: 'ZONE_B', aislePrefix: 'B1' },
+      { leftX: 18, rightX: 19, zone: 'ZONE_B', aislePrefix: 'B2' },
+      { leftX: 22, rightX: 23, zone: 'ZONE_A', aislePrefix: 'A1' },
+      { leftX: 26, rightX: 27, zone: 'ZONE_A', aislePrefix: 'A2' },
+    ],
+    rowBands: [
+      { yStart: 3, yEnd: 8 },
+      { yStart: 15, yEnd: 20 },
+    ],
+    inboundBays: [
+      { id: 'INB-1', label: 'Bay 1', yStart: 3, yEnd: 6 },
+      { id: 'INB-2', label: 'Bay 2', yStart: 10, yEnd: 13 },
+      { id: 'INB-3', label: 'Bay 3', yStart: 17, yEnd: 20 },
+    ],
+    packRows: [4, 9, 14, 19],
+    outboundBays: [
+      { id: 'DOCK-1', label: 'Express Air', carrier: 'DHL Express', priority: 'EXPRESS', yStart: 3, yEnd: 5 },
+      { id: 'DOCK-2', label: 'Express Next', carrier: 'Yamato Express', priority: 'EXPRESS', yStart: 8, yEnd: 10 },
+      { id: 'DOCK-3', label: 'Standard Ground', carrier: 'Sagawa Ground', priority: 'STANDARD', yStart: 13, yEnd: 15 },
+      { id: 'DOCK-4', label: 'Regional Freight', carrier: 'Nippon LTL', priority: 'FREIGHT', yStart: 18, yEnd: 20 },
+    ],
+    workerCount: { pickers: 7, amrs: 5 },
+  },
+  MEGA_HUB: {
+    pairs: [
+      { leftX: 10, rightX: 11, zone: 'ZONE_C', aislePrefix: 'C1' },
+      { leftX: 13, rightX: 14, zone: 'ZONE_C', aislePrefix: 'C2' },
+      { leftX: 16, rightX: 17, zone: 'ZONE_B', aislePrefix: 'B1' },
+      { leftX: 19, rightX: 20, zone: 'ZONE_B', aislePrefix: 'B2' },
+      { leftX: 22, rightX: 23, zone: 'ZONE_A', aislePrefix: 'A1' },
+      { leftX: 25, rightX: 26, zone: 'ZONE_A', aislePrefix: 'A2' },
+    ],
+    rowBands: [
+      { yStart: 3, yEnd: 7 },
+      { yStart: 9, yEnd: 13 },
+      { yStart: 15, yEnd: 20 },
+    ],
+    inboundBays: [
+      { id: 'INB-1', label: 'Bay 1', yStart: 3, yEnd: 6 },
+      { id: 'INB-2', label: 'Bay 2', yStart: 10, yEnd: 13 },
+      { id: 'INB-3', label: 'Bay 3', yStart: 17, yEnd: 20 },
+    ],
+    packRows: [3, 7, 11, 15, 19],
+    outboundBays: [
+      { id: 'DOCK-1', label: 'Express Air', carrier: 'DHL Express', priority: 'EXPRESS', yStart: 3, yEnd: 5 },
+      { id: 'DOCK-2', label: 'Express Next', carrier: 'Yamato Express', priority: 'EXPRESS', yStart: 8, yEnd: 10 },
+      { id: 'DOCK-3', label: 'Standard Ground', carrier: 'Sagawa Ground', priority: 'STANDARD', yStart: 13, yEnd: 15 },
+      { id: 'DOCK-4', label: 'Regional Freight', carrier: 'Nippon LTL', priority: 'FREIGHT', yStart: 18, yEnd: 20 },
+    ],
+    workerCount: { pickers: 8, amrs: 6 },
+  },
+};
 
 export function createSeededSkus(): SkuDefinition[] {
   return [
@@ -70,13 +246,14 @@ export function createSeededSkus(): SkuDefinition[] {
 
 export function createDeterministicLots(
   binIndex: number,
-  capacity: number
+  capacity: number,
+  lowStock = false
 ): LotBatch[] {
-  const lot1Qty = Math.floor(capacity * 0.45);
-  const lot2Qty = Math.floor(capacity * 0.4);
+  const factor1 = lowStock ? 0.16 : 0.45;
+  const factor2 = lowStock ? 0.12 : 0.4;
+  const lot1Qty = Math.max(2, Math.floor(capacity * factor1));
+  const lot2Qty = Math.max(2, Math.floor(capacity * factor2));
 
-  // Vary receivedTick and expiryDay independently across bins of the same SKU
-  // so FIFO, FEFO, and NEAREST choose meaningfully different bins.
   const expiryOffset = ((binIndex * 11) % 35) + 5;
   const receivedOffset = ((binIndex * 7) % 19) * 10;
 
@@ -100,19 +277,16 @@ export function getDriftedSkuForBinIndex(
   binIndex: number,
   skuList: SkuDefinition[]
 ): SkuDefinition {
-  // Rotate across all 24 SKUs in a deterministic strided pattern (stride 7, coprime to 24)
-  // so every SKU gets 5 bins spread across Zones A, B, and C (realistic slotting drift).
   const skuIdx = (binIndex * 7) % skuList.length;
   return skuList[skuIdx];
 }
 
-function zoneForCoords(x: number, y: number): ZoneId {
-  if (x <= 3) return 'INBOUND';
-  if (x >= 4 && x <= 8) return 'ZONE_C';
-  if (x >= 9 && x <= 16) return 'ZONE_B';
-  if (x >= 17 && x <= 24) return 'ZONE_A';
-  if (x >= 25 && x <= 27) return 'PACK';
-  void y;
+function zoneForCoords(x: number): ZoneId {
+  if (x <= 7) return 'INBOUND';
+  if (x >= 8 && x <= 14) return 'ZONE_C';
+  if (x >= 15 && x <= 20) return 'ZONE_B';
+  if (x >= 21 && x <= 28) return 'ZONE_A';
+  if (x >= 29 && x <= 32) return 'PACK';
   return 'OUTBOUND';
 }
 
@@ -123,11 +297,19 @@ export interface WarehouseBlueprint {
   binList: RackBin[];
   bins: Record<string, RackBin>;
   packStations: PackStation[];
+  inboundDocks: InboundDock[];
   outboundDocks: OutboundDock[];
   workers: Worker[];
 }
 
-export function buildWarehouseBlueprint(): WarehouseBlueprint {
+export function buildWarehouseBlueprint(
+  layoutId: LayoutId = 'CLASSIC',
+  options?: { lowInitialStock?: boolean; seedRestockOpportunities?: boolean }
+): WarehouseBlueprint {
+  const spec = LAYOUT_SPECS[layoutId];
+  const lowInitialStock = options?.lowInitialStock ?? false;
+  const seedRestockOpportunities = options?.seedRestockOpportunities ?? false;
+
   const skuList = createSeededSkus();
   const skus: Record<string, SkuDefinition> = {};
   for (const s of skuList) {
@@ -138,57 +320,78 @@ export function buildWarehouseBlueprint(): WarehouseBlueprint {
   for (let y = 0; y < GRID_HEIGHT; y++) {
     const row: GridCell[] = [];
     for (let x = 0; x < GRID_WIDTH; x++) {
-      const isPerimeterWall =
-        y === 0 ||
-        y === GRID_HEIGHT - 1 ||
-        x === 0 ||
-        x === GRID_WIDTH - 1;
+      // West & East Truck Yards
+      if (x <= 3 || x >= 36) {
+        row.push({
+          x,
+          y,
+          type: 'TRUCK_YARD',
+          zone: x <= 3 ? 'INBOUND' : 'OUTBOUND',
+        });
+        continue;
+      }
 
-      const isAisle =
-        !isPerimeterWall &&
-        x >= 4 &&
-        x <= 25 &&
-        (VERTICAL_AISLE_XS.has(x) || HORIZONTAL_AISLE_YS.has(y));
+      const isWarehouseWall =
+        y === 0 || y === GRID_HEIGHT - 1 || x === 4 || x === 35;
+
+      const isInteriorAisle = !isWarehouseWall && x >= 8 && x <= 29;
 
       row.push({
         x,
         y,
-        type: isPerimeterWall ? 'WALL' : isAisle ? 'AISLE' : 'FLOOR',
-        zone: zoneForCoords(x, y),
+        type: isWarehouseWall ? 'WALL' : isInteriorAisle ? 'AISLE' : 'FLOOR',
+        zone: zoneForCoords(x),
       });
     }
     grid.push(row);
   }
 
-  // Inbound Docks (x: 0..1, y: 4..7 and y: 12..15)
-  for (const yRange of [
-    [4, 7],
-    [12, 15],
-  ]) {
-    for (let y = yRange[0]; y <= yRange[1]; y++) {
-      for (let x = 0; x <= 1; x++) {
+  // Inbound Receiving Docks (x: 4..5)
+  const inboundDocks: InboundDock[] = spec.inboundBays.map((bay) => {
+    for (let y = bay.yStart; y <= bay.yEnd; y++) {
+      for (let x = 4; x <= 5; x++) {
         grid[y][x].type = 'INBOUND_DOCK';
         grid[y][x].zone = 'INBOUND';
-        grid[y][x].dockId = y <= 7 ? 'INB-1' : 'INB-2';
+        grid[y][x].dockId = bay.id;
       }
     }
-  }
+    return {
+      id: bay.id,
+      label: bay.label,
+      x: 4,
+      yStart: bay.yStart,
+      yEnd: bay.yEnd,
+      trucksReceived: 0,
+      unitsReceived: 0,
+    };
+  });
 
-  // Putaway Staging (x: 2..3, y: 4..15)
-  for (let y = 4; y <= 15; y++) {
-    for (let x = 2; x <= 3; x++) {
+  // Putaway Staging (x: 6..7, y: 3..20)
+  for (let y = 3; y <= 20; y++) {
+    for (let x = 6; x <= 7; x++) {
       grid[y][x].type = 'PUTAWAY';
       grid[y][x].zone = 'INBOUND';
     }
   }
 
-  // Storage Racks (120 bins) with realistic initial slotting drift
+  // Split-Wing central structural divider wall along y = 11..12, x = 10..27
+  // with bridge passes at x = 12..13 and x = 24..25
+  if (spec.centralDividerWall) {
+    for (let y = 11; y <= 12; y++) {
+      for (let x = 10; x <= 27; x++) {
+        if (x === 12 || x === 13 || x === 24 || x === 25) continue;
+        grid[y][x].type = 'WALL';
+      }
+    }
+  }
+
+  // Storage Racks
   const binList: RackBin[] = [];
   const bins: Record<string, RackBin> = {};
   let binSeq = 0;
 
-  for (const colPair of RACK_COLUMN_PAIRS) {
-    for (const band of RACK_ROW_BANDS) {
+  for (const colPair of spec.pairs) {
+    for (const band of spec.rowBands) {
       for (let y = band.yStart; y <= band.yEnd; y++) {
         const sides = [
           { x: colPair.leftX, accessX: colPair.leftX - 1, sideLabel: 'L' },
@@ -206,7 +409,17 @@ export function buildWarehouseBlueprint(): WarehouseBlueprint {
                 ? 42
                 : 48;
 
-          const lots = createDeterministicLots(binSeq, capacity);
+          const seedVeryLow =
+            seedRestockOpportunities && binSeq % 19 === 4;
+          const lots = createDeterministicLots(
+            binSeq,
+            capacity,
+            lowInitialStock || seedVeryLow
+          );
+          if (seedVeryLow && lots.length > 0) {
+            lots[0].quantity = 2;
+            if (lots[1]) lots[1].quantity = 1;
+          }
           const totalQty = lots.reduce((sum, l) => sum + l.quantity, 0);
 
           const bin: RackBin = {
@@ -220,6 +433,7 @@ export function buildWarehouseBlueprint(): WarehouseBlueprint {
             capacity,
             lots,
             totalQty,
+            needsRestock: seedVeryLow,
           };
 
           binList.push(bin);
@@ -235,125 +449,109 @@ export function buildWarehouseBlueprint(): WarehouseBlueprint {
     }
   }
 
-  // 4 Pack Stations at x = 26..27, rows y = 4, 8, 12, 16
-  const packStationRows = [4, 8, 12, 16];
-  const packStations: PackStation[] = packStationRows.map((y, idx) => {
+  // Pack Stations at x = 30..31, accessPoint = { x: 29, y }
+  const packStations: PackStation[] = spec.packRows.map((y, idx) => {
     const id = `PACK-${idx + 1}`;
-    grid[y][26].type = 'PACK_STATION';
-    grid[y][26].zone = 'PACK';
-    grid[y][26].packStationId = id;
-    grid[y][27].type = 'PACK_STATION';
-    grid[y][27].zone = 'PACK';
-    grid[y][27].packStationId = id;
+    grid[y][30].type = 'PACK_STATION';
+    grid[y][30].zone = 'PACK';
+    grid[y][30].packStationId = id;
+    grid[y][31].type = 'PACK_STATION';
+    grid[y][31].zone = 'PACK';
+    grid[y][31].packStationId = id;
 
     return {
       id,
       label: `Pack ${idx + 1}`,
-      x: 26,
+      x: 30,
       y,
       width: 2,
-      accessPoint: { x: 25, y },
+      accessPoint: { x: 29, y },
       queueOrderIds: [],
       packTimerSec: 0,
       packDurationSec: 2.6,
       ordersPacked: 0,
+      jammed: false,
     };
   });
 
-  // 3 Outbound Carrier Docks at x = 30..31
-  const outboundDocks: OutboundDock[] = [
-    {
-      id: 'DOCK-1',
-      label: 'Express Air',
-      carrier: 'DHL / Yamato Express',
-      priority: 'EXPRESS',
-      x: 30,
-      yStart: 4,
-      yEnd: 6,
-      shippedCount: 0,
-      stagedOrderIds: [],
-      stagingCapacity: 5,
-      delayed: false,
-    },
-    {
-      id: 'DOCK-2',
-      label: 'Standard Ground',
-      carrier: 'Sagawa / FedEx Ground',
-      priority: 'STANDARD',
-      x: 30,
-      yStart: 9,
-      yEnd: 11,
-      shippedCount: 0,
-      stagedOrderIds: [],
-      stagingCapacity: 5,
-      delayed: false,
-    },
-    {
-      id: 'DOCK-3',
-      label: 'Regional Freight',
-      carrier: 'Nippon LTL Freight',
-      priority: 'FREIGHT',
-      x: 30,
-      yStart: 14,
-      yEnd: 16,
-      shippedCount: 0,
-      stagedOrderIds: [],
-      stagingCapacity: 5,
-      delayed: false,
-    },
-  ];
-
-  for (const dock of outboundDocks) {
-    for (let y = dock.yStart; y <= dock.yEnd; y++) {
-      for (let x = 30; x <= 31; x++) {
+  // Outbound Carrier Docks at x = 34..35
+  const outboundDocks: OutboundDock[] = spec.outboundBays.map((bay) => {
+    for (let y = bay.yStart; y <= bay.yEnd; y++) {
+      for (let x = 34; x <= 35; x++) {
         grid[y][x].type = 'OUTBOUND_DOCK';
         grid[y][x].zone = 'OUTBOUND';
-        grid[y][x].dockId = dock.id;
+        grid[y][x].dockId = bay.id;
       }
     }
+    return {
+      id: bay.id,
+      label: bay.label,
+      carrier: bay.carrier,
+      priority: bay.priority,
+      x: 34,
+      yStart: bay.yStart,
+      yEnd: bay.yEnd,
+      shippedCount: 0,
+      stagedOrderIds: [],
+      stagingCapacity: 5,
+      delayed: false,
+    };
+  });
+
+  // Mixed Fleet positioned cleanly along walkable corridor x = 28..29
+  const zones: StorageZone[] = ['ZONE_A', 'ZONE_B', 'ZONE_C'];
+  const workers: Worker[] = [];
+  const pickerRows = [3, 5, 7, 13, 15, 17, 19, 21];
+  for (let i = 0; i < spec.workerCount.pickers; i++) {
+    const y = pickerRows[i % pickerRows.length];
+    const id = `PK-${String(i + 1).padStart(2, '0')}`;
+    workers.push({
+      id,
+      label: `Picker ${String(i + 1).padStart(2, '0')}`,
+      kind: 'PICKER',
+      assignedZone: zones[i % zones.length],
+      x: 28,
+      y,
+      homePoint: { x: 28, y },
+      speedCellsPerSec: 3.4,
+      state: 'IDLE',
+      path: [],
+      pathIndex: 0,
+      pickQueue: [],
+      activeOrderIds: [],
+      dwellTimerSec: 0,
+      currentOrderTravelCells: 0,
+      totalDistanceCells: 0,
+      unitsPicked: 0,
+      busySec: 0,
+    });
   }
 
-  // 10 Workers (6 Human Pickers, 4 AMRs) with zone affinities for Zone Picking
-  const workerSeeds: Array<{
-    id: string;
-    label: string;
-    kind: 'PICKER' | 'AMR';
-    assignedZone: StorageZone;
-    x: number;
-    y: number;
-  }> = [
-    { id: 'PK-01', label: 'Picker 01', kind: 'PICKER', assignedZone: 'ZONE_A', x: 25, y: 3 },
-    { id: 'PK-02', label: 'Picker 02', kind: 'PICKER', assignedZone: 'ZONE_A', x: 25, y: 5 },
-    { id: 'PK-03', label: 'Picker 03', kind: 'PICKER', assignedZone: 'ZONE_B', x: 25, y: 7 },
-    { id: 'PK-04', label: 'Picker 04', kind: 'PICKER', assignedZone: 'ZONE_B', x: 25, y: 11 },
-    { id: 'PK-05', label: 'Picker 05', kind: 'PICKER', assignedZone: 'ZONE_C', x: 25, y: 13 },
-    { id: 'PK-06', label: 'Picker 06', kind: 'PICKER', assignedZone: 'ZONE_C', x: 25, y: 15 },
-    { id: 'AMR-01', label: 'AMR-01', kind: 'AMR', assignedZone: 'ZONE_A', x: 24, y: 6 },
-    { id: 'AMR-02', label: 'AMR-02', kind: 'AMR', assignedZone: 'ZONE_A', x: 24, y: 9 },
-    { id: 'AMR-03', label: 'AMR-03', kind: 'AMR', assignedZone: 'ZONE_B', x: 24, y: 10 },
-    { id: 'AMR-04', label: 'AMR-04', kind: 'AMR', assignedZone: 'ZONE_C', x: 24, y: 14 },
-  ];
-
-  const workers: Worker[] = workerSeeds.map((w) => ({
-    id: w.id,
-    label: w.label,
-    kind: w.kind,
-    assignedZone: w.assignedZone,
-    x: w.x,
-    y: w.y,
-    homePoint: { x: w.x, y: w.y },
-    speedCellsPerSec: w.kind === 'AMR' ? 4.5 : 3.2,
-    state: 'IDLE',
-    path: [],
-    pathIndex: 0,
-    pickQueue: [],
-    activeOrderIds: [],
-    dwellTimerSec: 0,
-    currentOrderTravelCells: 0,
-    totalDistanceCells: 0,
-    unitsPicked: 0,
-    busySec: 0,
-  }));
+  const amrRows = [6, 10, 12, 16, 18, 20];
+  for (let i = 0; i < spec.workerCount.amrs; i++) {
+    const y = amrRows[i % amrRows.length];
+    const id = `AMR-${String(i + 1).padStart(2, '0')}`;
+    workers.push({
+      id,
+      label: id,
+      kind: 'AMR',
+      assignedZone: zones[i % zones.length],
+      x: 29,
+      y,
+      homePoint: { x: 29, y },
+      speedCellsPerSec: 4.8,
+      state: 'IDLE',
+      path: [],
+      pathIndex: 0,
+      pickQueue: [],
+      activeOrderIds: [],
+      dwellTimerSec: 0,
+      currentOrderTravelCells: 0,
+      totalDistanceCells: 0,
+      unitsPicked: 0,
+      busySec: 0,
+    });
+  }
 
   return {
     grid,
@@ -362,6 +560,7 @@ export function buildWarehouseBlueprint(): WarehouseBlueprint {
     binList,
     bins,
     packStations,
+    inboundDocks,
     outboundDocks,
     workers,
   };

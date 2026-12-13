@@ -11,6 +11,7 @@ export type CellType =
   | 'PUTAWAY'
   | 'PACK_STATION'
   | 'OUTBOUND_DOCK'
+  | 'TRUCK_YARD'
   | 'WALL'
   | 'BLOCKED';
 
@@ -25,6 +26,13 @@ export type ZoneId =
 export type StorageZone = 'ZONE_A' | 'ZONE_B' | 'ZONE_C';
 
 export type AbcClass = 'A' | 'B' | 'C';
+
+export type LayoutId =
+  | 'CLASSIC'
+  | 'NARROW_AISLE'
+  | 'SPLIT_WING'
+  | 'CROSS_DOCK'
+  | 'MEGA_HUB';
 
 export type PickingStrategy = 'SINGLE' | 'BATCH' | 'WAVE' | 'ZONE';
 
@@ -71,6 +79,7 @@ export interface RackBin {
   capacity: number;
   lots: LotBatch[];
   totalQty: number;
+  needsRestock?: boolean;
 }
 
 export type OrderPriority = 'EXPRESS' | 'STANDARD';
@@ -80,6 +89,7 @@ export type OrderStatus =
   | 'ASSIGNED'
   | 'PICKING'
   | 'PACKING'
+  | 'STAGED'
   | 'SHIPPED';
 
 export interface OrderLine {
@@ -165,6 +175,17 @@ export interface PackStation {
   packTimerSec: number;
   packDurationSec: number;
   ordersPacked: number;
+  jammed?: boolean;
+}
+
+export interface InboundDock {
+  id: string;
+  label: string;
+  x: number;
+  yStart: number;
+  yEnd: number;
+  trucksReceived: number;
+  unitsReceived: number;
 }
 
 export interface OutboundDock {
@@ -179,6 +200,54 @@ export interface OutboundDock {
   stagedOrderIds: string[];
   stagingCapacity: number;
   delayed: boolean;
+}
+
+export type TruckDirection = 'INBOUND' | 'OUTBOUND';
+
+export type TruckVehicleType =
+  | 'SUPPLY_SEMI'
+  | 'EXPRESS_VAN'
+  | 'GROUND_BOX'
+  | 'FREIGHT_SEMI';
+
+export type TruckPhase = 'ARRIVING' | 'DOCKED' | 'DEPARTING';
+
+export interface DeliveryTruck {
+  id: string;
+  label: string;
+  direction: TruckDirection;
+  vehicleType: TruckVehicleType;
+  dockId: string;
+  x: number;
+  y: number;
+  dockX: number;
+  spawnX: number;
+  phase: TruckPhase;
+  cargoCount: number;
+  cargoCapacity: number;
+  dwellTimerSec: number;
+  maxDwellSec: number;
+  delayed: boolean;
+  awaitingAction?: 'UNLOAD' | 'DISPATCH' | null;
+  loadedOrderIds?: string[];
+}
+
+export type ManualActionKind =
+  | 'RESTOCK_BIN'
+  | 'UNLOAD_TRUCK'
+  | 'DISPATCH_TRUCK'
+  | 'CLEAR_PACK_JAM'
+  | 'CLEAR_HAZARD';
+
+export interface ManualActionPrompt {
+  id: string;
+  kind: ManualActionKind;
+  targetId: string;
+  label: string;
+  badgeText: string;
+  x: number;
+  y: number;
+  severity: 'indigo' | 'amber' | 'emerald' | 'rose';
 }
 
 export interface WmsConfig {
@@ -202,6 +271,25 @@ export interface ResilienceConfig {
   waveBackpressure: boolean;
   dynamicRerouting: boolean;
   idempotentRetryDlq: boolean;
+}
+
+export interface MissionControlRules {
+  allowChaosTab: boolean;
+  orderRateLocked: boolean;
+  minOrderRate: number;
+  maxOrderRate: number;
+  allowAutoReslot: boolean;
+  maxReslotsPerShift: number;
+  allowSupplyDispatch: boolean;
+  maxSupplyDispatchesPerShift: number;
+  allowedPicking: PickingStrategy[];
+  allowedAllocation: AllocationStrategy[];
+  allowedRouting: RoutingAlgorithm[];
+  allowedGuardrails: Array<keyof ResilienceConfig>;
+  allowManualFaultInjection: boolean;
+  allowClearDockDelay: boolean;
+  allowRetryDlq: boolean;
+  maxManualRestocksPerShift: number;
 }
 
 export type DlqReason =
@@ -268,6 +356,12 @@ export interface MetricsSnapshot {
   dlqRecovered: number;
   blockedAisles: number;
   backpressureActive: boolean;
+  inboundTrucksReceived: number;
+  outboundTrucksDispatched: number;
+  lowStockBins: number;
+  manualRestocksCompleted: number;
+  pendingManualActions: number;
+  putawayBufferUnits: number;
 }
 
 export type SimEventType =
@@ -286,7 +380,14 @@ export type SimEventType =
   | 'AISLE_BLOCKED'
   | 'AISLE_CLEARED'
   | 'BACKPRESSURE_THROTTLE'
-  | 'SCENARIO_LOADED';
+  | 'SCENARIO_LOADED'
+  | 'INBOUND_TRUCK_ARRIVED'
+  | 'INBOUND_RECEIVED'
+  | 'OUTBOUND_TRUCK_DEPARTED'
+  | 'MISSION_EVENT'
+  | 'PACK_JAMMED'
+  | 'PACK_JAM_CLEARED'
+  | 'MANUAL_RESTOCK';
 
 export interface SimEvent {
   id: string;
@@ -299,6 +400,11 @@ export interface SimEvent {
 export interface SimulationState {
   tick: number;
   simSeconds: number;
+  layoutId: LayoutId;
+  missionId: number | null;
+  missionRules: MissionControlRules | null;
+  reslotsUsed: number;
+  supplyDispatchesUsed: number;
   activeScenario: ScenarioId;
   orderRatePerMin: number;
   orderIntakeAccumulator: number;
@@ -306,6 +412,7 @@ export interface SimulationState {
   nextEventSeq: number;
   nextZoneTaskSeq: number;
   nextDlqSeq: number;
+  nextTruckSeq: number;
   grid: GridCell[][];
   width: number;
   height: number;
@@ -314,7 +421,19 @@ export interface SimulationState {
   bins: Record<string, RackBin>;
   binList: RackBin[];
   packStations: PackStation[];
+  inboundDocks: InboundDock[];
   outboundDocks: OutboundDock[];
+  trucks: DeliveryTruck[];
+  inboundTruckTimerSec: number;
+  inboundTruckIntervalSec: number;
+  inboundTrucksReceived: number;
+  outboundTrucksDispatched: number;
+  disableAutoReplenish: boolean;
+  manualOperations: boolean;
+  putawayBufferUnits: number;
+  manualRestocksCompleted: number;
+  manualJamsCleared: number;
+  manualPrompts: ManualActionPrompt[];
   workers: Worker[];
   orders: Record<string, Order>;
   queuedOrderIds: string[];

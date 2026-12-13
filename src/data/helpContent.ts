@@ -165,6 +165,16 @@ export const TOOLTIPS = {
       description:
         'Bins start with realistic slotting drift (fast Class A SKUs scattered far away). Click Auto-Reslot (ABC) to move Class A SKUs closest to Pack Stations.',
     },
+    dispatchTruck: {
+      title: 'Inbound Supply & Outbound Fleet',
+      description:
+        'Managers dispatch Inbound Supply Trucks to replenish low-stock rack bins (+20 units into lowest 14 bins per truck), while Outbound Distribution Trucks haul packed orders from East bays.',
+    },
+    layoutSelector: {
+      title: 'Warehouse Layout Topology',
+      description:
+        'Switch between 5 architectural warehouse floorplans (Classic, Narrow Aisle, Split-Wing, Cross-Dock, Mega Hub) in Sandbox mode.',
+    },
   },
   chaos: {
     dynamicRerouting: {

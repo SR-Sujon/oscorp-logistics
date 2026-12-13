@@ -164,7 +164,7 @@ export function findRoute(
     return findPath(grid, { x: sx, y: sy }, { x: gx, y: gy });
   }
 
-  const crossY = sy <= 9 ? 2 : 17;
+  const crossY = sy <= Math.floor(grid.length / 2) ? 2 : grid.length - 3;
   const wp1: Point = { x: sx, y: crossY };
   const wp2: Point = { x: gx, y: crossY };
 

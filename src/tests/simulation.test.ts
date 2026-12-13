@@ -4,38 +4,57 @@ import {
   createInitialSimulation,
   stepSimulation,
 } from '../engine/simulation';
+import type { LayoutId } from '../engine/types';
 
-describe('warehouse simulation MVP', () => {
-  it('initializes 120 reachable rack bins, 4 pack stations, and 10 workers', () => {
-    const state = createInitialSimulation();
+describe('warehouse simulation across all 5 layouts (40x24)', () => {
+  it('initializes all 5 layouts with 100% reachable rack bins, pack stations, and valid worker spawns', () => {
+    const layouts: LayoutId[] = [
+      'CLASSIC',
+      'NARROW_AISLE',
+      'SPLIT_WING',
+      'CROSS_DOCK',
+      'MEGA_HUB',
+    ];
 
-    expect(state.binList.length).toBe(120);
-    expect(state.packStations.length).toBe(4);
-    expect(state.outboundDocks.length).toBe(3);
-    expect(state.workers.length).toBe(10);
+    for (const layoutId of layouts) {
+      const state = createInitialSimulation(layoutId);
+      expect(state.width).toBe(40);
+      expect(state.height).toBe(24);
+      expect(state.binList.length).toBeGreaterThanOrEqual(120);
+      expect(state.packStations.length).toBeGreaterThanOrEqual(4);
+      expect(state.inboundDocks.length).toBeGreaterThanOrEqual(2);
+      expect(state.outboundDocks.length).toBeGreaterThanOrEqual(3);
+      expect(state.workers.length).toBeGreaterThanOrEqual(10);
 
-    const origin = { x: 25, y: 3 };
-    for (const bin of state.binList) {
-      expect(isWalkable(state.grid, bin.accessPoint.x, bin.accessPoint.y)).toBe(
-        true
-      );
-      const path = findPath(state.grid, origin, bin.accessPoint);
-      expect(path.length).toBeGreaterThan(0);
-    }
+      const origin = { x: 28, y: 3 };
+      expect(isWalkable(state.grid, origin.x, origin.y)).toBe(true);
 
-    for (const ps of state.packStations) {
-      expect(isWalkable(state.grid, ps.accessPoint.x, ps.accessPoint.y)).toBe(
-        true
-      );
-      const path = findPath(state.grid, origin, ps.accessPoint);
-      expect(path.length).toBeGreaterThan(0);
+      for (const bin of state.binList) {
+        expect(isWalkable(state.grid, bin.accessPoint.x, bin.accessPoint.y)).toBe(
+          true
+        );
+        const path = findPath(state.grid, origin, bin.accessPoint);
+        expect(path.length).toBeGreaterThan(0);
+      }
+
+      for (const ps of state.packStations) {
+        expect(isWalkable(state.grid, ps.accessPoint.x, ps.accessPoint.y)).toBe(
+          true
+        );
+        const path = findPath(state.grid, origin, ps.accessPoint);
+        expect(path.length).toBeGreaterThan(0);
+      }
+
+      for (const w of state.workers) {
+        expect(isWalkable(state.grid, w.homePoint.x, w.homePoint.y)).toBe(true);
+      }
     }
   });
 
   it('picks, packs, and ships orders over 120 simulated seconds', () => {
-    const state = createInitialSimulation();
+    const state = createInitialSimulation('CLASSIC');
     const dt = 0.1;
-    const steps = 1200; // 120 simulated seconds
+    const steps = 1200;
 
     for (let i = 0; i < steps; i++) {
       stepSimulation(state, dt);

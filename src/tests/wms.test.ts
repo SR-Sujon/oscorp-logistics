@@ -124,7 +124,8 @@ describe('WMS operational intelligence', () => {
 
     // Also verify runAutoReslot helper logs event cleanly
     const res = runAutoReslot(state);
-    expect(res.movedBins).toBeGreaterThan(0);
+    expect(res).not.toBeNull();
+    expect(res!.movedBins).toBeGreaterThan(0);
     expect(state.events[0]?.type).toBe('SLOTTING_OPTIMIZED');
   });
 });

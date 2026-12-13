@@ -82,8 +82,8 @@ export function ArchitectureModal({ open, onClose }: ArchitectureModalProps) {
               30Hz fixed timestep, completely isolated from React. The HTML5
               Canvas reads directly from a mutable simulation ref at 60fps
               while React HUD snapshots throttle to ~8Hz—eliminating main-thread
-              reconciliation jank and ensuring instant &lt;1s zero-cold-start
-              hosting on Vercel.
+              reconciliation jank and delivering sub-second load times and
+              instant client-side responsiveness.
             </p>
           </div>
 

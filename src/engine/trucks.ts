@@ -1,0 +1,390 @@
+import type {
+  DeliveryTruck,
+  OutboundDock,
+  SimEventType,
+  SimulationState,
+  TruckVehicleType,
+} from './types';
+
+const TRUCK_SPEED_CELLS_PER_SEC = 3.8;
+const INBOUND_UNLOAD_SEC = 4.2;
+
+function outboundSpecForDock(
+  dock: OutboundDock,
+  manualOperations = false
+): {
+  vehicleType: TruckVehicleType;
+  labelPrefix: string;
+  capacity: number;
+  maxDwellSec: number;
+} {
+  if (dock.priority === 'EXPRESS') {
+    return {
+      vehicleType: 'EXPRESS_VAN',
+      labelPrefix: 'EXP',
+      capacity: manualOperations ? 4 : 6,
+      maxDwellSec: manualOperations ? 14 : 28,
+    };
+  }
+  if (dock.priority === 'STANDARD') {
+    return {
+      vehicleType: 'GROUND_BOX',
+      labelPrefix: 'GND',
+      capacity: manualOperations ? 5 : 10,
+      maxDwellSec: manualOperations ? 18 : 36,
+    };
+  }
+  return {
+    vehicleType: 'FREIGHT_SEMI',
+    labelPrefix: 'LTL',
+    capacity: manualOperations ? 5 : 12,
+    maxDwellSec: manualOperations ? 20 : 45,
+  };
+}
+
+function spawnOutboundTruck(
+  state: SimulationState,
+  dock: OutboundDock,
+  startDocked: boolean
+): DeliveryTruck {
+  state.nextTruckSeq += 1;
+  const spec = outboundSpecForDock(dock, state.manualOperations);
+  const midY = (dock.yStart + dock.yEnd) / 2;
+  const dockX = 36.3;
+  const spawnX = 41.2;
+
+  return {
+    id: `TRK-${state.nextTruckSeq}`,
+    label: `${spec.labelPrefix}-${String(state.nextTruckSeq).padStart(2, '0')}`,
+    direction: 'OUTBOUND',
+    vehicleType: spec.vehicleType,
+    dockId: dock.id,
+    x: startDocked ? dockX : spawnX,
+    y: midY,
+    dockX,
+    spawnX,
+    phase: startDocked ? 'DOCKED' : 'ARRIVING',
+    cargoCount: 0,
+    cargoCapacity: spec.capacity,
+    dwellTimerSec: 0,
+    maxDwellSec: spec.maxDwellSec,
+    delayed: dock.delayed,
+    loadedOrderIds: [],
+  };
+}
+
+export function createInitialTrucks(state: SimulationState): DeliveryTruck[] {
+  const trucks: DeliveryTruck[] = [];
+
+  for (const dock of state.outboundDocks) {
+    trucks.push(spawnOutboundTruck(state, dock, true));
+  }
+
+  if (state.inboundDocks.length > 0) {
+    const firstInb = state.inboundDocks[0];
+    state.nextTruckSeq += 1;
+    const midY = (firstInb.yStart + firstInb.yEnd) / 2;
+    trucks.push({
+      id: `TRK-${state.nextTruckSeq}`,
+      label: `SUP-${String(state.nextTruckSeq).padStart(2, '0')}`,
+      direction: 'INBOUND',
+      vehicleType: 'SUPPLY_SEMI',
+      dockId: firstInb.id,
+      x: -2.5,
+      y: midY,
+      dockX: 0.6,
+      spawnX: -3.5,
+      phase: 'ARRIVING',
+      cargoCount: 240,
+      cargoCapacity: 240,
+      dwellTimerSec: 0,
+      maxDwellSec: INBOUND_UNLOAD_SEC,
+      delayed: false,
+    });
+  }
+
+  return trucks;
+}
+
+export function dispatchInboundSupplyTruck(
+  state: SimulationState
+): DeliveryTruck | null {
+  const occupiedDockIds = new Set(
+    state.trucks
+      .filter((t) => t.direction === 'INBOUND' && t.phase !== 'DEPARTING')
+      .map((t) => t.dockId)
+  );
+
+  const openDock = state.inboundDocks.find(
+    (d) => !occupiedDockIds.has(d.id)
+  );
+  if (!openDock) return null;
+
+  state.nextTruckSeq += 1;
+  const midY = (openDock.yStart + openDock.yEnd) / 2;
+  const truck: DeliveryTruck = {
+    id: `TRK-${state.nextTruckSeq}`,
+    label: `SUP-${String(state.nextTruckSeq).padStart(2, '0')}`,
+    direction: 'INBOUND',
+    vehicleType: 'SUPPLY_SEMI',
+    dockId: openDock.id,
+    x: -3.5,
+    y: midY,
+    dockX: 0.6,
+    spawnX: -3.5,
+    phase: 'ARRIVING',
+    cargoCount: 240,
+    cargoCapacity: 240,
+    dwellTimerSec: 0,
+    maxDwellSec: INBOUND_UNLOAD_SEC,
+    delayed: false,
+  };
+
+  state.trucks.push(truck);
+  return truck;
+}
+
+export function loadOrderIntoDockedTruck(
+  state: SimulationState,
+  dockId: string,
+  orderId: string
+): DeliveryTruck | null {
+  const truck = state.trucks.find(
+    (t) =>
+      t.direction === 'OUTBOUND' &&
+      t.dockId === dockId &&
+      t.phase === 'DOCKED' &&
+      !t.delayed &&
+      t.awaitingAction !== 'DISPATCH' &&
+      t.cargoCount < t.cargoCapacity
+  );
+  if (!truck) return null;
+
+  if (!truck.loadedOrderIds) {
+    truck.loadedOrderIds = [];
+  }
+  if (!truck.loadedOrderIds.includes(orderId)) {
+    truck.loadedOrderIds.push(orderId);
+  }
+  truck.cargoCount = truck.loadedOrderIds.length;
+  if (truck.cargoCount >= truck.cargoCapacity) {
+    truck.awaitingAction = 'DISPATCH';
+  }
+  return truck;
+}
+
+export function loadOrderOntoOutboundTruck(
+  state: SimulationState,
+  dockId: string
+): void {
+  const truck = state.trucks.find(
+    (t) =>
+      t.direction === 'OUTBOUND' &&
+      t.dockId === dockId &&
+      t.phase === 'DOCKED'
+  );
+  if (truck) {
+    truck.cargoCount += 1;
+  }
+}
+
+function replenishLowestBinsFromTruck(state: SimulationState): number {
+  const sortedByLowest = [...state.binList].sort(
+    (a, b) => a.totalQty / a.capacity - b.totalQty / b.capacity
+  );
+
+  let totalAdded = 0;
+  const targetBins = sortedByLowest.slice(0, 14);
+  for (const bin of targetBins) {
+    const space = Math.max(0, bin.capacity - bin.totalQty);
+    const addQty = Math.min(space, 20);
+    if (addQty <= 0) continue;
+
+    bin.lots.push({
+      lotId: `LOT-SUP${state.tick}-${bin.code}`,
+      expiryDay: 40 + (state.tick % 35),
+      receivedTick: state.tick + 500,
+      quantity: addQty,
+    });
+    bin.totalQty += addQty;
+    totalAdded += addQty;
+  }
+  return totalAdded;
+}
+
+export function stepTrucks(
+  state: SimulationState,
+  dtSeconds: number,
+  appendEvent: (
+    state: SimulationState,
+    type: SimEventType,
+    message: string,
+    entityId?: string
+  ) => void
+): void {
+  // Periodic scheduled inbound supply truck
+  state.inboundTruckTimerSec -= dtSeconds;
+  if (state.inboundTruckTimerSec <= 0) {
+    state.inboundTruckTimerSec = state.inboundTruckIntervalSec;
+    const spawned = dispatchInboundSupplyTruck(state);
+    if (spawned) {
+      appendEvent(
+        state,
+        'INBOUND_TRUCK_ARRIVED',
+        `Inbound supply truck ${spawned.label} pulling into ${spawned.dockId}`,
+        spawned.id
+      );
+    }
+  }
+
+  const remaining: DeliveryTruck[] = [];
+
+  for (const truck of state.trucks) {
+    if (truck.phase === 'ARRIVING') {
+      const dx = truck.dockX - truck.x;
+      const step = TRUCK_SPEED_CELLS_PER_SEC * dtSeconds;
+      if (Math.abs(dx) <= step) {
+        truck.x = truck.dockX;
+        truck.phase = 'DOCKED';
+        truck.dwellTimerSec = 0;
+        if (state.manualOperations && truck.direction === 'INBOUND') {
+          truck.awaitingAction = 'UNLOAD';
+        } else if (
+          state.manualOperations &&
+          truck.direction === 'OUTBOUND' &&
+          !truck.delayed
+        ) {
+          const dock = state.outboundDocks.find((d) => d.id === truck.dockId);
+          if (dock && dock.stagedOrderIds.length > 0) {
+            while (dock.stagedOrderIds.length > 0) {
+              const oid = dock.stagedOrderIds[0];
+              const loaded = loadOrderIntoDockedTruck(state, dock.id, oid);
+              if (!loaded) break;
+              dock.stagedOrderIds.shift();
+            }
+          }
+        }
+      } else {
+        truck.x += Math.sign(dx) * step;
+      }
+      remaining.push(truck);
+      continue;
+    }
+
+    if (truck.phase === 'DOCKED') {
+      if (truck.direction === 'INBOUND') {
+        if (truck.awaitingAction === 'UNLOAD') {
+          remaining.push(truck);
+          continue;
+        }
+
+        truck.dwellTimerSec += dtSeconds;
+        const progress = Math.min(1, truck.dwellTimerSec / truck.maxDwellSec);
+        truck.cargoCount = Math.max(
+          0,
+          Math.round(truck.cargoCapacity * (1 - progress))
+        );
+
+        if (truck.dwellTimerSec >= truck.maxDwellSec) {
+          let unitsAdded = 0;
+          if (state.manualOperations) {
+            state.putawayBufferUnits += 240;
+            // Emergency auto-top-up only for completely empty bins (<= 1 unit)
+            const criticalBins = state.binList
+              .filter((b) => b.totalQty <= 1)
+              .slice(0, 4);
+            for (const bin of criticalBins) {
+              const add = Math.min(16, bin.capacity - bin.totalQty);
+              if (add > 0) {
+                bin.lots.push({
+                  lotId: `LOT-SUP${state.tick}-${bin.code}`,
+                  expiryDay: 45 + (state.tick % 30),
+                  receivedTick: state.tick + 500,
+                  quantity: add,
+                });
+                bin.totalQty += add;
+                bin.needsRestock = false;
+                unitsAdded += add;
+              }
+            }
+            unitsAdded += 240;
+          } else {
+            unitsAdded = replenishLowestBinsFromTruck(state);
+          }
+
+          const dock = state.inboundDocks.find((d) => d.id === truck.dockId);
+          if (dock) {
+            dock.trucksReceived += 1;
+            dock.unitsReceived += unitsAdded;
+          }
+          state.inboundTrucksReceived += 1;
+          truck.awaitingAction = null;
+          truck.phase = 'DEPARTING';
+          appendEvent(
+            state,
+            'INBOUND_RECEIVED',
+            `${truck.label} unloaded +${unitsAdded} units at ${truck.dockId}`,
+            truck.id
+          );
+        }
+        remaining.push(truck);
+        continue;
+      }
+
+      // OUTBOUND DOCKED
+      const dock = state.outboundDocks.find((d) => d.id === truck.dockId);
+      truck.delayed = Boolean(dock?.delayed);
+
+      if (!truck.delayed) {
+        if (!state.manualOperations || truck.cargoCount > 0) {
+          truck.dwellTimerSec += dtSeconds;
+        }
+        const isFull = truck.cargoCount >= truck.cargoCapacity;
+        const cutoffReady =
+          truck.cargoCount > 0 && truck.dwellTimerSec >= truck.maxDwellSec;
+
+        if (isFull || cutoffReady) {
+          if (state.manualOperations) {
+            truck.awaitingAction = 'DISPATCH';
+          } else {
+            state.outboundTrucksDispatched += 1;
+            truck.phase = 'DEPARTING';
+            appendEvent(
+              state,
+              'OUTBOUND_TRUCK_DEPARTED',
+              `${truck.label} departed ${truck.dockId} with ${truck.cargoCount} orders`,
+              truck.id
+            );
+          }
+        }
+      }
+      remaining.push(truck);
+      continue;
+    }
+
+    // DEPARTING
+    const dx = truck.spawnX - truck.x;
+    const step = TRUCK_SPEED_CELLS_PER_SEC * dtSeconds;
+    if (Math.abs(dx) <= step) {
+      // Truck exited yard; remove from active list
+      continue;
+    }
+    truck.x += Math.sign(dx) * step;
+    remaining.push(truck);
+  }
+
+  state.trucks = remaining;
+
+  // Ensure every OutboundDock has an active or arriving outbound truck
+  for (const dock of state.outboundDocks) {
+    const hasTruck = state.trucks.some(
+      (t) =>
+        t.direction === 'OUTBOUND' &&
+        t.dockId === dock.id &&
+        t.phase !== 'DEPARTING'
+    );
+    if (!hasTruck) {
+      state.trucks.push(spawnOutboundTruck(state, dock, false));
+    }
+  }
+}

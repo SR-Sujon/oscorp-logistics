@@ -287,34 +287,34 @@ export function OperationalGuideModal({
               <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-800">
                   <MapPin className="h-4 w-4 text-blue-600" />
-                  Warehouse Floorplan Zones (32 × 20 Grid · 2m per cell)
+                  Warehouse Floorplan Zones (40 × 24 Grid · 5 Layouts · 2m per cell)
                 </div>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
                     <div className="font-semibold text-slate-900">
-                      Inbound & Putaway (West)
+                      West Truck Yard & Inbound (INB-1..3)
                     </div>
                     <p className="mt-0.5 text-[11px]">
-                      Receiving docks (INB-1, INB-2) and putaway staging feeding
-                      replenishment into storage aisles.
+                      Animated Supply Semis dock on the West Yard and unload
+                      replenishment pallets into low-stock bins.
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
                     <div className="font-semibold text-slate-900">
-                      Storage Racks (Zones C / B / A)
+                      Storage Racks (120–192 Bins)
                     </div>
                     <p className="mt-0.5 text-[11px]">
-                      120 double-sided bins holding 24 e-commerce SKUs across
-                      Zone C (Bulk), Zone B (Standard), and Zone A (Fast Movers).
+                      5 topologies (Classic, Narrow Aisle, Split-Wing, Cross-Dock,
+                      Mega Hub) holding 24 lot-tracked SKUs across Zones C / B / A.
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
                     <div className="font-semibold text-slate-900">
-                      Pack Stations & Outbound Docks
+                      Pack Stations & East Dispatch Yard
                     </div>
                     <p className="mt-0.5 text-[11px]">
-                      4 Pack Stations consolidate orders and dispatch to Express
-                      Air, Standard Ground, or Regional Freight docks.
+                      4–5 Pack Stations load Express vans, Ground trucks, and
+                      Freight semis on the East Yard.
                     </p>
                   </div>
                 </div>
@@ -324,7 +324,7 @@ export function OperationalGuideModal({
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 bg-white p-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-slate-800">
-                    Mixed Fulfillment Fleet (10 Units)
+                    Mixed Fulfillment Fleet (10–14 Units)
                   </div>
                   <div className="mt-2.5 space-y-2 text-[11px]">
                     <div className="flex items-center gap-2.5 rounded-lg border border-slate-100 bg-slate-50 p-2">
@@ -333,10 +333,10 @@ export function OperationalGuideModal({
                       </span>
                       <div>
                         <div className="font-semibold text-slate-900">
-                          6 Human Pickers (PK-01..PK-06)
+                          Human Pickers (6–8 units)
                         </div>
                         <div className="text-slate-600">
-                          Blue circles · 6.4 m/s travel · 1.2s pick confirmation
+                          Blue circles · 6.8 m/s travel · 1.2s pick confirmation
                         </div>
                       </div>
                     </div>
@@ -346,10 +346,10 @@ export function OperationalGuideModal({
                       </span>
                       <div>
                         <div className="font-semibold text-slate-900">
-                          4 Autonomous Robots (AMR-01..04)
+                          Autonomous Robots (4–6 AMRs)
                         </div>
                         <div className="text-slate-600">
-                          Teal squares · 9.0 m/s travel · 0.9s pick confirmation
+                          Teal squares · 9.6 m/s travel · 0.9s pick confirmation
                         </div>
                       </div>
                     </div>

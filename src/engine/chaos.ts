@@ -1,4 +1,8 @@
 import { findRoute, isWalkable } from './pathfinding';
+import {
+  loadOrderIntoDockedTruck,
+  loadOrderOntoOutboundTruck,
+} from './trucks';
 import type {
   Order,
   OutboundDock,
@@ -10,12 +14,16 @@ import type {
 export function finalizeOrderShipment(
   state: SimulationState,
   order: Order,
-  dock: OutboundDock
+  dock: OutboundDock,
+  skipTruckLoad = false
 ): { cycleTime: number; slaMet: boolean } {
   order.status = 'SHIPPED';
   order.dockId = dock.id;
   order.completedAtSec = state.simSeconds;
   dock.shippedCount += 1;
+  if (!skipTruckLoad) {
+    loadOrderOntoOutboundTruck(state, dock.id);
+  }
 
   const cycleTime = order.completedAtSec - order.createdAtSec;
   state.completedCycleTimesSec.push(cycleTime);
@@ -42,7 +50,7 @@ export function canBlockCell(
   x: number,
   y: number
 ): boolean {
-  if (y < 1 || y >= state.height - 1 || x < 1 || x >= state.width - 1) {
+  if (y < 1 || y >= state.height - 1 || x < 8 || x > 29) {
     return false;
   }
   const cell = state.grid[y]?.[x];
@@ -213,11 +221,11 @@ export function toggleAisleBlock(
 }
 
 export function dropRandomAisleBlock(state: SimulationState): Point | null {
-  const preferredXs = [13, 17, 20, 21, 24, 16, 12];
+  const preferredXs = [12, 16, 20, 24, 28, 15, 21];
   const candidates: Point[] = [];
 
   for (const x of preferredXs) {
-    for (let y = 3; y <= 16; y++) {
+    for (let y = 3; y <= state.height - 4; y++) {
       if (canBlockCell(state, x, y)) {
         candidates.push({ x, y });
       }
@@ -274,8 +282,20 @@ export function setDockDelayed(
     (id) => id !== dockId
   );
 
-  // Flush staged orders to SHIPPED when dock clears
+  // In Campaign (manualOperations), transfer staged orders onto docked truck for manual dispatch;
+  // in Sandbox, flush staged orders directly to SHIPPED.
   let flushed = 0;
+  if (state.manualOperations) {
+    while (dock.stagedOrderIds.length > 0) {
+      const oid = dock.stagedOrderIds[0];
+      const loaded = loadOrderIntoDockedTruck(state, dock.id, oid);
+      if (!loaded) break;
+      dock.stagedOrderIds.shift();
+      flushed += 1;
+    }
+    return flushed;
+  }
+
   while (dock.stagedOrderIds.length > 0) {
     const oid = dock.stagedOrderIds.shift();
     if (!oid) continue;

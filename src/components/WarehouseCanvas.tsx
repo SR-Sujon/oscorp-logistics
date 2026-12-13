@@ -9,14 +9,17 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
+import { TOOLTIPS } from '../data/helpContent';
 import type {
+  DeliveryTruck,
+  ManualActionKind,
+  ManualActionPrompt,
   RackBin,
   SelectedEntity,
   SimulationState,
   VisualOverlays,
   Worker,
 } from '../engine/types';
-import { TOOLTIPS } from '../data/helpContent';
 import { InfoTooltip } from './InfoTooltip';
 
 interface WarehouseCanvasProps {
@@ -26,8 +29,10 @@ interface WarehouseCanvasProps {
   selectedEntity: SelectedEntity;
   onSelectEntity: (entity: SelectedEntity) => void;
   blockAisleMode: boolean;
+  isCampaignMode?: boolean;
   onToggleBlockAisleMode: () => void;
   onToggleAisleBlock: (x: number, y: number) => void;
+  onExecuteManualAction?: (kind: ManualActionKind, targetId: string) => void;
 }
 
 interface HoverInfo {
@@ -41,12 +46,13 @@ interface HoverInfo {
 }
 
 const ZONE_BANDS = [
-  { label: 'INBOUND', x: 0.4, w: 3.3, tint: 'rgba(241, 245, 249, 0.7)' },
-  { label: 'ZONE C · BULK', x: 4.5, w: 4.2, tint: 'rgba(248, 250, 252, 0.9)' },
-  { label: 'ZONE B · STANDARD', x: 9.2, w: 7.4, tint: 'rgba(240, 253, 250, 0.45)' },
-  { label: 'ZONE A · FAST MOVERS', x: 17.2, w: 7.4, tint: 'rgba(239, 246, 255, 0.55)' },
-  { label: 'PACK & SORT', x: 25.1, w: 3.4, tint: 'rgba(255, 251, 235, 0.45)' },
-  { label: 'OUTBOUND', x: 28.9, w: 2.7, tint: 'rgba(241, 245, 249, 0.75)' },
+  { label: 'INBOUND YARD', x: 0.2, w: 3.6, tint: 'rgba(226, 232, 240, 0.45)' },
+  { label: 'RECEIVING', x: 4.1, w: 3.8, tint: 'rgba(241, 245, 249, 0.7)' },
+  { label: 'ZONE C · BULK', x: 8.2, w: 6.4, tint: 'rgba(248, 250, 252, 0.85)' },
+  { label: 'ZONE B · STANDARD', x: 14.8, w: 6.2, tint: 'rgba(240, 253, 250, 0.45)' },
+  { label: 'ZONE A · FAST MOVERS', x: 21.2, w: 7.4, tint: 'rgba(239, 246, 255, 0.55)' },
+  { label: 'PACK & SORT', x: 28.8, w: 4.4, tint: 'rgba(255, 251, 235, 0.45)' },
+  { label: 'DISPATCH YARD', x: 36.2, w: 3.6, tint: 'rgba(226, 232, 240, 0.45)' },
 ];
 
 function heatColor(value: number): string | null {
@@ -64,6 +70,76 @@ function heatColor(value: number): string | null {
   return `rgba(225, 29, 72, ${Math.min(0.65, alpha).toFixed(2)})`;
 }
 
+function drawTruck(
+  ctx: CanvasRenderingContext2D,
+  truck: DeliveryTruck,
+  originX: number,
+  originY: number,
+  cellSize: number
+) {
+  const tx = originX + truck.x * cellSize;
+  const ty = originY + truck.y * cellSize;
+  const tw = cellSize * 2.85;
+  const th = cellSize * 1.45;
+  const topY = ty - th / 2;
+
+  const isInbound = truck.direction === 'INBOUND';
+  const accent = truck.delayed
+    ? '#E11D48'
+    : truck.vehicleType === 'SUPPLY_SEMI'
+      ? '#4F46E5'
+      : truck.vehicleType === 'EXPRESS_VAN'
+        ? '#2563EB'
+        : truck.vehicleType === 'GROUND_BOX'
+          ? '#0D9488'
+          : '#475569';
+
+  // Soft shadow
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+  ctx.beginPath();
+  ctx.roundRect(tx + 1, topY + 2, tw, th, 4);
+  ctx.fill();
+
+  const cabW = tw * 0.24;
+  const trailerW = tw - cabW - 2;
+  const trailerX = isInbound ? tx : tx + cabW + 2;
+  const cabX = isInbound ? tx + trailerW + 2 : tx;
+
+  // Trailer body
+  ctx.fillStyle = truck.delayed ? '#FFF1F2' : '#FFFFFF';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = truck.delayed ? 1.6 : 1.1;
+  ctx.beginPath();
+  ctx.roundRect(trailerX, topY, trailerW, th, 3.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Cab
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.roundRect(cabX, topY + 1.5, cabW, th - 3, 3);
+  ctx.fill();
+
+  // Truck label
+  ctx.fillStyle = truck.delayed ? '#BE123C' : '#0F172A';
+  ctx.font = `700 ${Math.max(7.5, Math.round(cellSize * 0.34))}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(truck.label, trailerX + trailerW / 2, topY + th * 0.4);
+
+  // Cargo / Unload progress bar inside trailer
+  const ratio =
+    truck.cargoCapacity > 0
+      ? Math.max(0, Math.min(1, truck.cargoCount / truck.cargoCapacity))
+      : 0;
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(trailerX + 3, topY + th - 5.5, trailerW - 6, 3);
+  if (ratio > 0) {
+    ctx.fillStyle = accent;
+    ctx.fillRect(trailerX + 3, topY + th - 5.5, (trailerW - 6) * ratio, 3);
+  }
+}
+
 export function WarehouseCanvas({
   simRef,
   overlays,
@@ -71,8 +147,10 @@ export function WarehouseCanvas({
   selectedEntity,
   onSelectEntity,
   blockAisleMode,
+  isCampaignMode = false,
   onToggleBlockAisleMode,
   onToggleAisleBlock,
+  onExecuteManualAction,
 }: WarehouseCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -97,14 +175,15 @@ export function WarehouseCanvas({
 
   const [zoomDisplay, setZoomDisplay] = useState(100);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+  const [hoverPrompt, setHoverPrompt] = useState(false);
 
   const getTransform = useCallback(
     (width: number, height: number) => {
       const state = simRef.current;
-      const padX = 28;
-      const padY = 42;
-      const availW = Math.max(200, width - padX * 2);
-      const availH = Math.max(150, height - padY * 2);
+      const padX = 20;
+      const padY = 40;
+      const availW = Math.max(220, width - padX * 2);
+      const availH = Math.max(160, height - padY * 2);
       const baseCell = Math.min(availW / state.width, availH / state.height);
       const cellSize = baseCell * viewRef.current.zoom;
       const boardW = cellSize * state.width;
@@ -149,7 +228,7 @@ export function WarehouseCanvas({
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, w, h);
 
-    // Outer warehouse slab
+    // Outer site boundary
     ctx.fillStyle = '#F8FAFC';
     ctx.strokeStyle = '#CBD5E1';
     ctx.lineWidth = 1;
@@ -158,8 +237,36 @@ export function WarehouseCanvas({
     ctx.fill();
     ctx.stroke();
 
+    // West & East Truck Yards asphalt tint + dashed road stripe
+    ctx.fillStyle = '#EEF2F6';
+    ctx.fillRect(originX, originY, 4 * cellSize, boardH);
+    ctx.fillRect(originX + 36 * cellSize, originY, 4 * cellSize, boardH);
+
+    ctx.save();
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(originX + 2 * cellSize, originY + cellSize);
+    ctx.lineTo(originX + 2 * cellSize, originY + boardH - cellSize);
+    ctx.moveTo(originX + 38 * cellSize, originY + cellSize);
+    ctx.lineTo(originX + 38 * cellSize, originY + boardH - cellSize);
+    ctx.stroke();
+    ctx.restore();
+
+    // Inner Warehouse envelope (x: 4..36)
+    ctx.fillStyle = '#F8FAFC';
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(
+      originX + 4 * cellSize,
+      originY + 0.5 * cellSize,
+      32 * cellSize,
+      boardH - cellSize
+    );
+
     // Zone background bands + headers
-    ctx.font = '600 10px Inter, sans-serif';
+    ctx.font = '600 9.5px Inter, sans-serif';
     ctx.textBaseline = 'middle';
     for (const band of ZONE_BANDS) {
       const bx = originX + band.x * cellSize;
@@ -169,14 +276,14 @@ export function WarehouseCanvas({
 
       ctx.fillStyle = '#64748B';
       ctx.textAlign = 'center';
-      ctx.fillText(band.label, bx + bw / 2, originY + cellSize * 0.45);
+      ctx.fillText(band.label, bx + bw / 2, originY + cellSize * 0.42);
     }
 
-    // Subtle grid hairlines for walkable aisles + heatmap + BLOCKED hazard tiles
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.7)';
-    ctx.lineWidth = 0.75;
+    // Subtle grid hairlines, interior structural walls, heatmap, and BLOCKED cells
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
+    ctx.lineWidth = 0.65;
     for (let y = 1; y < state.height - 1; y++) {
-      for (let x = 1; x < state.width - 1; x++) {
+      for (let x = 5; x < 35; x++) {
         const cell = state.grid[y][x];
         const cx = originX + x * cellSize;
         const cy = originY + y * cellSize;
@@ -202,6 +309,11 @@ export function WarehouseCanvas({
               ctx.fillRect(cx + 0.5, cy + 0.5, cellSize - 1, cellSize - 1);
             }
           }
+        } else if (cell.type === 'WALL') {
+          ctx.fillStyle = '#CBD5E1';
+          ctx.fillRect(cx + 0.5, cy + 0.5, cellSize - 1, cellSize - 1);
+          ctx.fillStyle = '#94A3B8';
+          ctx.fillRect(cx + 2, cy + 2, cellSize - 4, cellSize - 4);
         } else if (cell.type === 'BLOCKED') {
           ctx.fillStyle = '#FFE4E6';
           ctx.strokeStyle = '#E11D48';
@@ -211,41 +323,41 @@ export function WarehouseCanvas({
           ctx.fill();
           ctx.stroke();
 
-          // Diagonal caution cross
           ctx.beginPath();
-          ctx.moveTo(cx + 4.5, cy + 4.5);
-          ctx.lineTo(cx + cellSize - 4.5, cy + cellSize - 4.5);
-          ctx.moveTo(cx + cellSize - 4.5, cy + 4.5);
-          ctx.lineTo(cx + 4.5, cy + cellSize - 4.5);
+          ctx.moveTo(cx + 4, cy + 4);
+          ctx.lineTo(cx + cellSize - 4, cy + cellSize - 4);
+          ctx.moveTo(cx + cellSize - 4, cy + 4);
+          ctx.lineTo(cx + 4, cy + cellSize - 4);
           ctx.stroke();
 
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.7)';
-          ctx.lineWidth = 0.75;
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
+          ctx.lineWidth = 0.65;
         }
       }
     }
 
-    // Inbound Docks
-    for (const [label, yStart, yEnd] of [
-      ['INB-1', 4, 7],
-      ['INB-2', 12, 15],
-    ] as const) {
-      const dx = originX + 0.15 * cellSize;
-      const dy = originY + yStart * cellSize + 2;
-      const dw = cellSize * 1.7;
-      const dh = (yEnd - yStart + 1) * cellSize - 4;
-      ctx.fillStyle = '#E2E8F0';
-      ctx.strokeStyle = '#94A3B8';
-      ctx.lineWidth = 1;
+    // Inbound Receiving Docks (dynamic)
+    for (const dock of state.inboundDocks) {
+      const dx = originX + dock.x * cellSize + 1.5;
+      const dy = originY + dock.yStart * cellSize + 2;
+      const dw = cellSize * 1.85 - 3;
+      const dh = (dock.yEnd - dock.yStart + 1) * cellSize - 4;
+      ctx.fillStyle = '#EEF2FF';
+      ctx.strokeStyle = '#6366F1';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.roundRect(dx, dy, dw, dh, 6);
+      ctx.roundRect(dx, dy, dw, dh, 5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#475569';
-      ctx.font = '600 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#3730A3';
+      ctx.font = '600 8.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(label, dx + dw / 2, dy + dh / 2);
+      ctx.fillText(dock.id, dx + dw / 2, dy + dh * 0.38);
+
+      ctx.fillStyle = '#4F46E5';
+      ctx.font = '600 8px "JetBrains Mono", monospace';
+      ctx.fillText(`${dock.trucksReceived} trk`, dx + dw / 2, dy + dh * 0.68);
     }
 
     // Storage Rack Bins
@@ -254,15 +366,10 @@ export function WarehouseCanvas({
       const abc = sku?.abcClass ?? 'C';
       const isSelected =
         activeSelected?.kind === 'BIN' && activeSelected.id === bin.id;
-      const bx = originX + bin.x * cellSize + 1.5;
-      const by = originY + bin.y * cellSize + 1.5;
-      const bw = cellSize - 3;
-      const bh = cellSize - 3;
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.05)';
-      ctx.beginPath();
-      ctx.roundRect(bx + 0.5, by + 1, bw, bh, 3.5);
-      ctx.fill();
+      const bx = originX + bin.x * cellSize + 1.2;
+      const by = originY + bin.y * cellSize + 1.2;
+      const bw = cellSize - 2.4;
+      const bh = cellSize - 2.4;
 
       const accentColor =
         abc === 'A' ? '#2563EB' : abc === 'B' ? '#0D9488' : '#64748B';
@@ -271,55 +378,56 @@ export function WarehouseCanvas({
         ctx.fillStyle =
           abc === 'A' ? '#DBEAFE' : abc === 'B' ? '#CCFBF1' : '#E2E8F0';
         ctx.strokeStyle = isSelected ? '#1D4ED8' : accentColor;
-        ctx.lineWidth = isSelected ? 2 : 1.1;
+        ctx.lineWidth = isSelected ? 2 : 1;
       } else {
         ctx.fillStyle = '#FFFFFF';
         ctx.strokeStyle = isSelected ? '#2563EB' : '#CBD5E1';
-        ctx.lineWidth = isSelected ? 2 : 0.9;
+        ctx.lineWidth = isSelected ? 2 : 0.8;
       }
 
       ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, 3.5);
+      ctx.roundRect(bx, by, bw, bh, 3);
       ctx.fill();
       ctx.stroke();
 
       if (activeOverlays.abcSlotting) {
         ctx.fillStyle =
           abc === 'A' ? '#1E40AF' : abc === 'B' ? '#115E59' : '#334155';
-        ctx.font = `700 ${Math.max(8, Math.round(cellSize * 0.38))}px "JetBrains Mono", monospace`;
+        ctx.font = `700 ${Math.max(7.5, Math.round(cellSize * 0.36))}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.fillText(abc, bx + bw / 2, by + bh / 2);
       } else {
         ctx.fillStyle = accentColor;
         ctx.beginPath();
-        ctx.roundRect(bx + 1, by + 1, bw - 2, Math.max(2.5, bh * 0.2), 2);
+        ctx.roundRect(bx + 1, by + 1, bw - 2, Math.max(2, bh * 0.2), 1.5);
         ctx.fill();
 
         const fillRatio = Math.max(0, Math.min(1, bin.totalQty / bin.capacity));
         ctx.fillStyle = '#E2E8F0';
-        ctx.fillRect(bx + 2.5, by + bh - 5, bw - 5, 2.5);
-        ctx.fillStyle = fillRatio < 0.25 ? '#D97706' : accentColor;
-        ctx.fillRect(bx + 2.5, by + bh - 5, (bw - 5) * fillRatio, 2.5);
+        ctx.fillRect(bx + 2, by + bh - 4.5, bw - 4, 2.2);
+        ctx.fillStyle = fillRatio < 0.22 ? '#E11D48' : accentColor;
+        ctx.fillRect(bx + 2, by + bh - 4.5, (bw - 4) * fillRatio, 2.2);
       }
 
       if (isSelected) {
         ctx.strokeStyle = 'rgba(37, 99, 235, 0.35)';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 5);
+        ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 4.5);
         ctx.stroke();
       }
     }
 
     // Pack Stations
     for (const ps of state.packStations) {
-      const px = originX + ps.x * cellSize + 2;
+      const px = originX + ps.x * cellSize + 1.5;
       const py = originY + ps.y * cellSize + 1.5;
-      const pw = ps.width * cellSize - 4;
+      const pw = ps.width * cellSize - 3;
       const ph = cellSize - 3;
 
       const isStalledAtPack =
-        Boolean(ps.activeOrderId) && ps.packTimerSec <= 0;
+        Boolean(ps.jammed) ||
+        (Boolean(ps.activeOrderId) && ps.packTimerSec <= 0);
 
       ctx.fillStyle = isStalledAtPack ? '#FFF1F2' : '#FFFFFF';
       ctx.strokeStyle = isStalledAtPack
@@ -329,42 +437,46 @@ export function WarehouseCanvas({
           : '#CBD5E1';
       ctx.lineWidth = isStalledAtPack || ps.activeOrderId ? 1.5 : 1;
       ctx.beginPath();
-      ctx.roundRect(px, py, pw, ph, 5);
+      ctx.roundRect(px, py, pw, ph, 4.5);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = isStalledAtPack ? '#BE123C' : '#0F172A';
-      ctx.font = '600 9px Inter, sans-serif';
+      ctx.font = '600 8.5px Inter, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(ps.label.toUpperCase(), px + pw / 2, py + ph * 0.38);
+      ctx.fillText(
+        ps.jammed ? 'JAMMED' : ps.label.toUpperCase(),
+        px + pw / 2,
+        py + ph * 0.36
+      );
 
       const progress = ps.activeOrderId
         ? 1 - Math.max(0, ps.packTimerSec / ps.packDurationSec)
         : 0;
       ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(px + 4, py + ph - 5.5, pw - 8, 3);
+      ctx.fillRect(px + 3, py + ph - 5, pw - 6, 2.5);
       if (progress > 0) {
         ctx.fillStyle = isStalledAtPack ? '#E11D48' : '#D97706';
-        ctx.fillRect(px + 4, py + ph - 5.5, (pw - 8) * progress, 3);
+        ctx.fillRect(px + 3, py + ph - 5, (pw - 6) * progress, 2.5);
       }
 
       const qCount = ps.queueOrderIds.length + (ps.activeOrderId ? 1 : 0);
       if (qCount > 0) {
         ctx.fillStyle = isStalledAtPack ? '#E11D48' : '#D97706';
         ctx.beginPath();
-        ctx.arc(px + pw - 3, py + 3, 6.5, 0, Math.PI * 2);
+        ctx.arc(px + pw - 2.5, py + 2.5, 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 8px "JetBrains Mono", monospace';
-        ctx.fillText(String(qCount), px + pw - 3, py + 3.5);
+        ctx.font = '700 7.5px "JetBrains Mono", monospace';
+        ctx.fillText(String(qCount), px + pw - 2.5, py + 3);
       }
     }
 
     // Outbound Carrier Docks
     for (const dock of state.outboundDocks) {
-      const dx = originX + dock.x * cellSize + 2;
+      const dx = originX + dock.x * cellSize + 1.5;
       const dy = originY + dock.yStart * cellSize + 2;
-      const dw = cellSize * 1.85 - 4;
+      const dw = cellSize * 1.85 - 3;
       const dh = (dock.yEnd - dock.yStart + 1) * cellSize - 4;
 
       ctx.fillStyle = dock.delayed ? '#FFF1F2' : '#FFFFFF';
@@ -373,14 +485,14 @@ export function WarehouseCanvas({
         : dock.priority === 'EXPRESS'
           ? '#2563EB'
           : '#94A3B8';
-      ctx.lineWidth = dock.delayed ? 1.8 : 1.2;
+      ctx.lineWidth = dock.delayed ? 1.8 : 1.1;
       ctx.beginPath();
-      ctx.roundRect(dx, dy, dw, dh, 6);
+      ctx.roundRect(dx, dy, dw, dh, 5);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = dock.delayed ? '#BE123C' : '#0F172A';
-      ctx.font = '600 8.5px Inter, sans-serif';
+      ctx.font = '600 8px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
         dock.delayed
@@ -391,12 +503,12 @@ export function WarehouseCanvas({
               ? 'GROUND'
               : 'FREIGHT',
         dx + dw / 2,
-        dy + dh * 0.34
+        dy + dh * 0.35
       );
 
       if (dock.delayed) {
         ctx.fillStyle = '#E11D48';
-        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.font = '600 8.5px "JetBrains Mono", monospace';
         ctx.fillText(
           `${dock.stagedOrderIds.length}/${dock.stagingCapacity}`,
           dx + dw / 2,
@@ -404,9 +516,14 @@ export function WarehouseCanvas({
         );
       } else {
         ctx.fillStyle = '#059669';
-        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.font = '600 9.5px "JetBrains Mono", monospace';
         ctx.fillText(String(dock.shippedCount), dx + dw / 2, dy + dh * 0.68);
       }
+    }
+
+    // Animated Inbound & Outbound Delivery Trucks
+    for (const truck of state.trucks) {
+      drawTruck(ctx, truck, originX, originY, cellSize);
     }
 
     // Active Worker Path Trails
@@ -431,7 +548,7 @@ export function WarehouseCanvas({
           : worker.kind === 'AMR'
             ? 'rgba(13, 148, 136, 0.38)'
             : 'rgba(37, 99, 235, 0.32)';
-        ctx.lineWidth = isSelected ? 2.4 : 1.6;
+        ctx.lineWidth = isSelected ? 2.4 : 1.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(
@@ -455,7 +572,7 @@ export function WarehouseCanvas({
     for (const worker of state.workers) {
       const wx = originX + (worker.x + 0.5) * cellSize;
       const wy = originY + (worker.y + 0.5) * cellSize;
-      const radius = Math.max(5.5, cellSize * 0.3);
+      const radius = Math.max(5, cellSize * 0.3);
       const isSelected =
         activeSelected?.kind === 'WORKER' && activeSelected.id === worker.id;
 
@@ -463,13 +580,13 @@ export function WarehouseCanvas({
         ctx.strokeStyle = 'rgba(37, 99, 235, 0.4)';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(wx, wy, radius + 5, 0, Math.PI * 2);
+        ctx.arc(wx, wy, radius + 4.5, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = '#2563EB';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(wx, wy, radius + 3.5, 0, Math.PI * 2);
+        ctx.arc(wx, wy, radius + 3, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -477,13 +594,13 @@ export function WarehouseCanvas({
         ctx.strokeStyle = `rgba(217, 119, 6, ${0.4 + pulse * 0.45})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(wx, wy, radius + 3 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(wx, wy, radius + 2.5 + pulse * 2.5, 0, Math.PI * 2);
         ctx.stroke();
       } else if (worker.state === 'BLOCKED') {
         ctx.strokeStyle = `rgba(225, 29, 72, ${0.5 + pulse * 0.45})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(wx, wy, radius + 3 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.arc(wx, wy, radius + 2.5 + pulse * 2.5, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -495,7 +612,7 @@ export function WarehouseCanvas({
           wy - radius - 1.5,
           (radius + 1.5) * 2,
           (radius + 1.5) * 2,
-          4
+          3.5
         );
       } else {
         ctx.arc(wx, wy, radius + 1.5, 0, Math.PI * 2);
@@ -513,7 +630,7 @@ export function WarehouseCanvas({
       ctx.fillStyle = bodyColor;
       ctx.beginPath();
       if (worker.kind === 'AMR') {
-        ctx.roundRect(wx - radius, wy - radius, radius * 2, radius * 2, 3.5);
+        ctx.roundRect(wx - radius, wy - radius, radius * 2, radius * 2, 3);
       } else {
         ctx.arc(wx, wy, radius, 0, Math.PI * 2);
       }
@@ -522,7 +639,7 @@ export function WarehouseCanvas({
       if (worker.state === 'TRAVELING_TO_PACK') {
         ctx.fillStyle = '#F59E0B';
         ctx.beginPath();
-        ctx.arc(wx + radius * 0.65, wy - radius * 0.65, 3, 0, Math.PI * 2);
+        ctx.arc(wx + radius * 0.65, wy - radius * 0.65, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -532,9 +649,51 @@ export function WarehouseCanvas({
           : isSelected
             ? '#1D4ED8'
             : '#334155';
-      ctx.font = `${isSelected ? '700' : '600'} 8.5px "JetBrains Mono", monospace`;
+      ctx.font = `${isSelected ? '700' : '600'} 8px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center';
-      ctx.fillText(worker.id, wx, wy + radius + 7.5);
+      ctx.fillText(worker.id, wx, wy + radius + 7);
+    }
+
+    // Floating Clickable Manual Action Popups (RESTOCK, UNLOAD, DISPATCH, FIX JAM, CLEAR)
+    const bob = Math.sin(performance.now() * 0.006) * 2;
+    for (const prompt of state.manualPrompts) {
+      const px = originX + prompt.x * cellSize;
+      const py = originY + prompt.y * cellSize - 8 + bob;
+
+      const bg =
+        prompt.severity === 'rose'
+          ? '#E11D48'
+          : prompt.severity === 'indigo'
+            ? '#4F46E5'
+            : prompt.severity === 'emerald'
+              ? '#059669'
+              : '#D97706';
+
+      ctx.font = '700 8.5px "JetBrains Mono", monospace';
+      const textW = ctx.measureText(prompt.badgeText).width;
+      const pillW = textW + 12;
+      const pillH = 15;
+      const pillX = px - pillW / 2;
+      const pillY = py - pillH / 2;
+
+      // Soft drop shadow + white border
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.beginPath();
+      ctx.roundRect(pillX + 0.5, pillY + 1.5, pillW, pillH, 999);
+      ctx.fill();
+
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(prompt.badgeText, px, py + 0.5);
     }
 
     ctx.restore();
@@ -587,6 +746,19 @@ export function WarehouseCanvas({
       return { kind: 'CELL' as const, cellX, cellY, mx, my };
     }
 
+    // Check clickable manual action popups first
+    for (const prompt of state.manualPrompts) {
+      const dist = Math.hypot(gx - prompt.x, gy - prompt.y);
+      if (dist <= 1.35) {
+        return {
+          kind: 'PROMPT' as const,
+          prompt: prompt as ManualActionPrompt,
+          mx,
+          my,
+        };
+      }
+    }
+
     for (const w of state.workers) {
       const dist = Math.hypot(gx - (w.x + 0.5), gy - (w.y + 0.5));
       if (dist <= 0.65) {
@@ -634,6 +806,8 @@ export function WarehouseCanvas({
       const hit = hitTestAtClient(e.clientX, e.clientY);
       if (hit?.kind === 'CELL') {
         onToggleAisleBlock(hit.cellX, hit.cellY);
+      } else if (hit?.kind === 'PROMPT' && onExecuteManualAction) {
+        onExecuteManualAction(hit.prompt.kind, hit.prompt.targetId);
       } else if (hit?.kind === 'WORKER') {
         onSelectEntity({ kind: 'WORKER', id: hit.worker.id });
       } else if (hit?.kind === 'BIN') {
@@ -660,7 +834,8 @@ export function WarehouseCanvas({
     }
 
     const hit = hitTestAtClient(e.clientX, e.clientY);
-    if (!hit || hit.kind === 'CELL') {
+    setHoverPrompt(hit?.kind === 'PROMPT');
+    if (!hit || hit.kind === 'CELL' || hit.kind === 'PROMPT') {
       setHoverInfo(null);
       return;
     }
@@ -695,7 +870,7 @@ export function WarehouseCanvas({
     <div
       ref={containerRef}
       data-tour="canvas"
-      className="relative min-h-[460px] flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+      className="relative min-h-[480px] flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
     >
       <canvas
         ref={canvasRef}
@@ -706,11 +881,14 @@ export function WarehouseCanvas({
         onPointerLeave={() => {
           viewRef.current.dragging = false;
           setHoverInfo(null);
+          setHoverPrompt(false);
         }}
         className={`block h-full w-full ${
           blockAisleMode
             ? 'cursor-crosshair'
-            : 'cursor-grab active:cursor-grabbing'
+            : hoverPrompt
+              ? 'cursor-pointer'
+              : 'cursor-grab active:cursor-grabbing'
         }`}
       />
 
@@ -770,27 +948,31 @@ export function WarehouseCanvas({
           />
         </button>
 
-        <div className="mx-0.5 h-4 w-px bg-slate-200" />
+        {!isCampaignMode && (
+          <>
+            <div className="mx-0.5 h-4 w-px bg-slate-200" />
 
-        <button
-          type="button"
-          onClick={onToggleBlockAisleMode}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            blockAisleMode
-              ? 'bg-rose-600 text-white shadow-2xs'
-              : 'text-rose-700 hover:bg-rose-50'
-          }`}
-        >
-          <Ban className="h-3.5 w-3.5" />
-          Block Aisle
-          <InfoTooltip
-            title={TOOLTIPS.overlays.blockAisle.title}
-            description={TOOLTIPS.overlays.blockAisle.description}
-            className={
-              blockAisleMode ? 'text-rose-100 hover:text-white' : undefined
-            }
-          />
-        </button>
+            <button
+              type="button"
+              onClick={onToggleBlockAisleMode}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                blockAisleMode
+                  ? 'bg-rose-600 text-white shadow-2xs'
+                  : 'text-rose-700 hover:bg-rose-50'
+              }`}
+            >
+              <Ban className="h-3.5 w-3.5" />
+              Block Aisle
+              <InfoTooltip
+                title={TOOLTIPS.overlays.blockAisle.title}
+                description={TOOLTIPS.overlays.blockAisle.description}
+                className={
+                  blockAisleMode ? 'text-rose-100 hover:text-white' : undefined
+                }
+              />
+            </button>
+          </>
+        )}
       </div>
 
       {/* Top-right subtle inspect or block hint */}
@@ -807,28 +989,32 @@ export function WarehouseCanvas({
       </div>
 
       {/* Bottom-left Legend Pill */}
-      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-xs backdrop-blur-xs">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2.5 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-xs backdrop-blur-xs">
+        <span className="inline-flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
           Picker
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-xs bg-teal-600" />
           AMR
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-3 rounded-xs bg-blue-600" />
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-3 rounded-xs bg-indigo-600" />
+          Supply Truck
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2.5 rounded-xs bg-blue-600" />
           A
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-3 rounded-xs bg-teal-600" />
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2.5 rounded-xs bg-teal-600" />
           B
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-3 rounded-xs bg-slate-500" />
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2.5 rounded-xs bg-slate-500" />
           C
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-xs border border-rose-600 bg-rose-100" />
           Hazard
         </span>
