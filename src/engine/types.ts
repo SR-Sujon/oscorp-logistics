@@ -11,9 +11,30 @@ export type CellType =
   | 'PUTAWAY'
   | 'PACK_STATION'
   | 'OUTBOUND_DOCK'
+  | 'IT_HUB'
   | 'TRUCK_YARD'
   | 'WALL'
   | 'BLOCKED';
+
+export interface StagingSlot {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  units: number;
+  capacity: number;
+  sku?: string;
+}
+
+export interface NetworkHubNode {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  status: 'ONLINE' | 'OUTAGE' | 'RESOLVING';
+}
 
 export type ZoneId =
   | 'INBOUND'
@@ -80,6 +101,7 @@ export interface RackBin {
   lots: LotBatch[];
   totalQty: number;
   needsRestock?: boolean;
+  restockInProgress?: boolean;
 }
 
 export type OrderPriority = 'EXPRESS' | 'STANDARD';
@@ -130,7 +152,7 @@ export interface ZonePickTask {
   stops: PickStop[];
 }
 
-export type WorkerKind = 'PICKER' | 'AMR';
+export type WorkerKind = 'PICKER' | 'AMR' | 'PALLET_JACK' | 'FORKLIFT';
 
 export type WorkerState =
   | 'IDLE'
@@ -138,8 +160,32 @@ export type WorkerState =
   | 'PICKING'
   | 'TRAVELING_TO_PACK'
   | 'PACKING'
+  | 'TRAVELING_TO_RECEIVING'
+  | 'RECEIVING'
+  | 'STAGING_PALLET'
+  | 'TRAVELING_TO_STAGING'
+  | 'PUTAWAY_TRAVEL'
+  | 'RESTOCKING'
   | 'RETURNING'
   | 'BLOCKED';
+
+export interface ReceivingTask {
+  id: string;
+  dockId: string;
+  dockPoint: Point;
+  stagingSlotId: string;
+  stagingPoint: Point;
+  units: number;
+}
+
+export interface PutawayTask {
+  id: string;
+  binId: string;
+  binAccessPoint: Point;
+  stagingSlotId: string | null;
+  stagingPoint: Point;
+  units: number;
+}
 
 export interface Worker {
   id: string;
@@ -161,6 +207,10 @@ export interface Worker {
   totalDistanceCells: number;
   unitsPicked: number;
   busySec: number;
+  carryingPallet?: boolean;
+  activeReceivingTask?: ReceivingTask | null;
+  activePutawayTask?: PutawayTask | null;
+  palletsMoved?: number;
 }
 
 export interface PackStation {
@@ -176,6 +226,7 @@ export interface PackStation {
   packDurationSec: number;
   ordersPacked: number;
   jammed?: boolean;
+  printerError?: boolean;
 }
 
 export interface InboundDock {
@@ -238,7 +289,31 @@ export type ManualActionKind =
   | 'UNLOAD_TRUCK'
   | 'DISPATCH_TRUCK'
   | 'CLEAR_PACK_JAM'
-  | 'CLEAR_HAZARD';
+  | 'CLEAR_HAZARD'
+  | 'RESOLVE_INCIDENT';
+
+export type IncidentKind =
+  | 'PRINT_ERROR'
+  | 'NETWORK_OUTAGE'
+  | 'PACK_JAM'
+  | 'SCANNER_FAULT'
+  | 'AISLE_HAZARD';
+
+export type IncidentStatus = 'ACTIVE' | 'RESOLVING';
+
+export interface ActiveIncident {
+  id: string;
+  kind: IncidentKind;
+  status: IncidentStatus;
+  title: string;
+  actionBadge: string;
+  resolvingBadge: string;
+  targetId: string;
+  x: number;
+  y: number;
+  cooldownSec: number;
+  remainingSec: number;
+}
 
 export interface ManualActionPrompt {
   id: string;
@@ -249,6 +324,8 @@ export interface ManualActionPrompt {
   x: number;
   y: number;
   severity: 'indigo' | 'amber' | 'emerald' | 'rose';
+  resolving?: boolean;
+  progressPct?: number;
 }
 
 export interface WmsConfig {
@@ -388,7 +465,10 @@ export type SimEventType =
   | 'MISSION_EVENT'
   | 'PACK_JAMMED'
   | 'PACK_JAM_CLEARED'
-  | 'MANUAL_RESTOCK';
+  | 'MANUAL_RESTOCK'
+  | 'INCIDENT_TRIGGERED'
+  | 'INCIDENT_RESOLVING'
+  | 'INCIDENT_RESOLVED';
 
 export interface SimEvent {
   id: string;
@@ -424,6 +504,14 @@ export interface SimulationState {
   packStations: PackStation[];
   inboundDocks: InboundDock[];
   outboundDocks: OutboundDock[];
+  stagingSlots: StagingSlot[];
+  networkHub: NetworkHubNode;
+  receivingTasks: ReceivingTask[];
+  putawayTasks: PutawayTask[];
+  nextChoreSeq: number;
+  incidents: ActiveIncident[];
+  nextIncidentSeq: number;
+  incidentsResolvedCount: number;
   trucks: DeliveryTruck[];
   inboundTruckTimerSec: number;
   inboundTruckIntervalSec: number;

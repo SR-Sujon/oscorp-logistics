@@ -46,13 +46,14 @@ interface HoverInfo {
 }
 
 const ZONE_BANDS = [
-  { label: 'INBOUND YARD', x: 0.2, w: 3.6, tint: 'rgba(226, 232, 240, 0.45)' },
-  { label: 'RECEIVING', x: 4.1, w: 3.8, tint: 'rgba(241, 245, 249, 0.7)' },
-  { label: 'ZONE C · BULK', x: 8.2, w: 6.4, tint: 'rgba(248, 250, 252, 0.85)' },
-  { label: 'ZONE B · STANDARD', x: 14.8, w: 6.2, tint: 'rgba(240, 253, 250, 0.45)' },
-  { label: 'ZONE A · FAST MOVERS', x: 21.2, w: 7.4, tint: 'rgba(239, 246, 255, 0.55)' },
-  { label: 'PACK & SORT', x: 28.8, w: 4.4, tint: 'rgba(255, 251, 235, 0.45)' },
-  { label: 'DISPATCH YARD', x: 36.2, w: 3.6, tint: 'rgba(226, 232, 240, 0.45)' },
+  { label: 'INBOUND YARD', x: 0.2, w: 4.6, tint: 'rgba(226, 232, 240, 0.45)' },
+  { label: 'RECEIVING', x: 5.1, w: 2.8, tint: 'rgba(241, 245, 249, 0.7)' },
+  { label: 'TEMP STAGING', x: 8.1, w: 3.7, tint: 'rgba(238, 242, 255, 0.45)' },
+  { label: 'ZONE C · BULK', x: 12.0, w: 6.8, tint: 'rgba(248, 250, 252, 0.85)' },
+  { label: 'ZONE B · STANDARD', x: 19.0, w: 7.4, tint: 'rgba(240, 253, 250, 0.45)' },
+  { label: 'ZONE A · FAST MOVERS', x: 26.6, w: 8.2, tint: 'rgba(239, 246, 255, 0.55)' },
+  { label: 'PACK & IT', x: 35.0, w: 5.6, tint: 'rgba(255, 251, 235, 0.45)' },
+  { label: 'DISPATCH YARD', x: 43.2, w: 4.6, tint: 'rgba(226, 232, 240, 0.45)' },
 ];
 
 function heatColor(value: number): string | null {
@@ -243,34 +244,34 @@ export function WarehouseCanvas({
 
     // West & East Truck Yards asphalt tint + dashed road stripe
     ctx.fillStyle = '#EEF2F6';
-    ctx.fillRect(originX, originY, 4 * cellSize, boardH);
-    ctx.fillRect(originX + 36 * cellSize, originY, 4 * cellSize, boardH);
+    ctx.fillRect(originX, originY, 5 * cellSize, boardH);
+    ctx.fillRect(originX + 43 * cellSize, originY, 5 * cellSize, boardH);
 
     ctx.save();
     ctx.strokeStyle = '#CBD5E1';
     ctx.lineWidth = 1;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
-    ctx.moveTo(originX + 2 * cellSize, originY + cellSize);
-    ctx.lineTo(originX + 2 * cellSize, originY + boardH - cellSize);
-    ctx.moveTo(originX + 38 * cellSize, originY + cellSize);
-    ctx.lineTo(originX + 38 * cellSize, originY + boardH - cellSize);
+    ctx.moveTo(originX + 2.5 * cellSize, originY + cellSize);
+    ctx.lineTo(originX + 2.5 * cellSize, originY + boardH - cellSize);
+    ctx.moveTo(originX + 45.5 * cellSize, originY + cellSize);
+    ctx.lineTo(originX + 45.5 * cellSize, originY + boardH - cellSize);
     ctx.stroke();
     ctx.restore();
 
-    // Inner Warehouse envelope (x: 4..36)
+    // Inner Warehouse envelope (x: 5..43)
     ctx.fillStyle = '#F8FAFC';
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 1.2;
     ctx.strokeRect(
-      originX + 4 * cellSize,
+      originX + 5 * cellSize,
       originY + 0.5 * cellSize,
-      32 * cellSize,
+      38 * cellSize,
       boardH - cellSize
     );
 
     // Zone background bands + headers
-    ctx.font = '600 9.5px Inter, sans-serif';
+    ctx.font = '600 9px Inter, sans-serif';
     ctx.textBaseline = 'middle';
     for (const band of ZONE_BANDS) {
       const bx = originX + band.x * cellSize;
@@ -287,7 +288,7 @@ export function WarehouseCanvas({
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
     ctx.lineWidth = 0.65;
     for (let y = 1; y < state.height - 1; y++) {
-      for (let x = 5; x < 35; x++) {
+      for (let x = 6; x < 42; x++) {
         const cell = state.grid[y][x];
         const cx = originX + x * cellSize;
         const cy = originY + y * cellSize;
@@ -364,6 +365,68 @@ export function WarehouseCanvas({
       ctx.fillText(`${dock.trucksReceived} trk`, dx + dw / 2, dy + dh * 0.68);
     }
 
+    // Temporary Putaway Staging Pallet Slots (STG-1..8)
+    for (const slot of state.stagingSlots) {
+      const sx = originX + slot.x * cellSize + 1;
+      const sy = originY + slot.y * cellSize + 1;
+      const sw = cellSize - 2;
+      const sh = cellSize - 2;
+      const filled = slot.units > 0;
+
+      ctx.save();
+      ctx.setLineDash([2.5, 2]);
+      ctx.strokeStyle = filled ? '#6366F1' : '#94A3B8';
+      ctx.fillStyle = filled ? '#EEF2FF' : 'rgba(241, 245, 249, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, sw, sh, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      if (filled) {
+        const barW = Math.max(4, (sw - 4) * Math.min(1, slot.units / slot.capacity));
+        ctx.fillStyle = '#4F46E5';
+        ctx.fillRect(sx + 2, sy + 2.5, barW, 3);
+        ctx.fillStyle = '#312E81';
+        ctx.font = `700 ${Math.max(6.5, Math.round(cellSize * 0.28))}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${slot.units}`, sx + sw / 2, sy + sh * 0.68);
+      }
+    }
+
+    // Facility IT / Network Control Hub (NET-HUB)
+    {
+      const hub = state.networkHub;
+      const hx = originX + hub.x * cellSize + 1.5;
+      const hy = originY + hub.y * cellSize + 1.5;
+      const hw = hub.width * cellSize - 3;
+      const hh = hub.height * cellSize - 3;
+      const isOutage = hub.status === 'OUTAGE';
+      const isResolving = hub.status === 'RESOLVING';
+
+      ctx.fillStyle = isOutage ? '#FFF1F2' : isResolving ? '#FFFBEB' : '#F8FAFC';
+      ctx.strokeStyle = isOutage ? '#E11D48' : isResolving ? '#D97706' : '#64748B';
+      ctx.lineWidth = isOutage || isResolving ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.roundRect(hx, hy, hw, hh, 4.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Status LED dot
+      ctx.fillStyle = isOutage ? '#E11D48' : isResolving ? '#D97706' : '#10B981';
+      ctx.beginPath();
+      ctx.arc(hx + 6, hy + 6, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isOutage ? '#BE123C' : '#334155';
+      ctx.font = `700 ${Math.max(7, Math.round(cellSize * 0.28))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hub.label, hx + hw / 2, hy + hh * 0.62);
+    }
+
     // Storage Rack Bins
     for (const bin of state.binList) {
       const sku = state.skus[bin.sku];
@@ -431,6 +494,7 @@ export function WarehouseCanvas({
 
       const isStalledAtPack =
         Boolean(ps.jammed) ||
+        Boolean(ps.printerError) ||
         (Boolean(ps.activeOrderId) && ps.packTimerSec <= 0);
 
       ctx.fillStyle = isStalledAtPack ? '#FFF1F2' : '#FFFFFF';
@@ -449,7 +513,11 @@ export function WarehouseCanvas({
       ctx.font = '600 8.5px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        ps.jammed ? 'JAMMED' : ps.label.toUpperCase(),
+        ps.printerError
+          ? 'PRINT ERR'
+          : ps.jammed
+            ? 'JAMMED'
+            : ps.label.toUpperCase(),
         px + pw / 2,
         py + ph * 0.36
       );
@@ -551,7 +619,11 @@ export function WarehouseCanvas({
           ? 'rgba(37, 99, 235, 0.85)'
           : worker.kind === 'AMR'
             ? 'rgba(13, 148, 136, 0.38)'
-            : 'rgba(37, 99, 235, 0.32)';
+            : worker.kind === 'PALLET_JACK'
+              ? 'rgba(79, 70, 229, 0.4)'
+              : worker.kind === 'FORKLIFT'
+                ? 'rgba(217, 119, 6, 0.42)'
+                : 'rgba(37, 99, 235, 0.32)';
         ctx.lineWidth = isSelected ? 2.4 : 1.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -594,8 +666,14 @@ export function WarehouseCanvas({
         ctx.stroke();
       }
 
-      if (worker.state === 'PICKING') {
+      if (worker.state === 'PICKING' || worker.state === 'RESTOCKING') {
         ctx.strokeStyle = `rgba(217, 119, 6, ${0.4 + pulse * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx, wy, radius + 2.5 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (worker.state === 'RECEIVING') {
+        ctx.strokeStyle = `rgba(79, 70, 229, ${0.4 + pulse * 0.45})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(wx, wy, radius + 2.5 + pulse * 2.5, 0, Math.PI * 2);
@@ -608,43 +686,99 @@ export function WarehouseCanvas({
         ctx.stroke();
       }
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      if (worker.kind === 'AMR') {
-        ctx.roundRect(
-          wx - radius - 1.5,
-          wy - radius - 1.5,
-          (radius + 1.5) * 2,
-          (radius + 1.5) * 2,
-          3.5
-        );
-      } else {
-        ctx.arc(wx, wy, radius + 1.5, 0, Math.PI * 2);
-      }
-      ctx.fill();
+      if (worker.kind === 'PALLET_JACK' || worker.kind === 'FORKLIFT') {
+        const isForklift = worker.kind === 'FORKLIFT';
+        const mw = radius * 2.3;
+        const mh = radius * 1.9;
+        const frameColor =
+          worker.state === 'BLOCKED'
+            ? '#E11D48'
+            : worker.state === 'IDLE'
+              ? '#94A3B8'
+              : isForklift
+                ? '#D97706'
+                : '#4F46E5';
 
-      const bodyColor =
-        worker.state === 'BLOCKED'
-          ? '#E11D48'
-          : worker.state === 'IDLE'
-            ? '#94A3B8'
-            : worker.kind === 'AMR'
-              ? '#0D9488'
-              : '#2563EB';
-      ctx.fillStyle = bodyColor;
-      ctx.beginPath();
-      if (worker.kind === 'AMR') {
-        ctx.roundRect(wx - radius, wy - radius, radius * 2, radius * 2, 3);
-      } else {
-        ctx.arc(wx, wy, radius, 0, Math.PI * 2);
-      }
-      ctx.fill();
-
-      if (worker.state === 'TRAVELING_TO_PACK') {
-        ctx.fillStyle = '#F59E0B';
+        // Twin forks pointing ahead (left on EPJ at receiving, right on Reach Forklift)
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.6;
+        const forkDir = isForklift ? 1 : -1;
+        const forkStart = wx + forkDir * (mw * 0.35);
+        const forkEnd = wx + forkDir * (mw * 0.82);
         ctx.beginPath();
-        ctx.arc(wx + radius * 0.65, wy - radius * 0.65, 2.8, 0, Math.PI * 2);
+        ctx.moveTo(forkStart, wy - 2.4);
+        ctx.lineTo(forkEnd, wy - 2.4);
+        ctx.moveTo(forkStart, wy + 2.4);
+        ctx.lineTo(forkEnd, wy + 2.4);
+        ctx.stroke();
+
+        // Carried wooden pallet box when transporting load
+        if (worker.carryingPallet) {
+          const px = Math.min(forkStart, forkEnd) + 0.5;
+          ctx.fillStyle = isForklift ? '#FDE68A' : '#C7D2FE';
+          ctx.strokeStyle = frameColor;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(px, wy - 3.6, Math.abs(forkEnd - forkStart) + 1.5, 7.2, 1.5);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // White halo + machine chassis
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.roundRect(wx - mw / 2 - 1.2, wy - mh / 2 - 1.2, mw + 2.4, mh + 2.4, 3);
         ctx.fill();
+
+        ctx.fillStyle = frameColor;
+        ctx.beginPath();
+        ctx.roundRect(wx - mw / 2, wy - mh / 2, mw, mh, 2.5);
+        ctx.fill();
+
+        // Operator cab helmet dot inside machine
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(wx - forkDir * 1.8, wy, Math.max(2, radius * 0.42), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        if (worker.kind === 'AMR') {
+          ctx.roundRect(
+            wx - radius - 1.5,
+            wy - radius - 1.5,
+            (radius + 1.5) * 2,
+            (radius + 1.5) * 2,
+            3.5
+          );
+        } else {
+          ctx.arc(wx, wy, radius + 1.5, 0, Math.PI * 2);
+        }
+        ctx.fill();
+
+        const bodyColor =
+          worker.state === 'BLOCKED'
+            ? '#E11D48'
+            : worker.state === 'IDLE'
+              ? '#94A3B8'
+              : worker.kind === 'AMR'
+                ? '#0D9488'
+                : '#2563EB';
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        if (worker.kind === 'AMR') {
+          ctx.roundRect(wx - radius, wy - radius, radius * 2, radius * 2, 3);
+        } else {
+          ctx.arc(wx, wy, radius, 0, Math.PI * 2);
+        }
+        ctx.fill();
+
+        if (worker.state === 'TRAVELING_TO_PACK') {
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.arc(wx + radius * 0.65, wy - radius * 0.65, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       ctx.fillStyle =
@@ -658,11 +792,51 @@ export function WarehouseCanvas({
       ctx.fillText(worker.id, wx, wy + radius + 7);
     }
 
-    // Floating Clickable Manual Action Popups (RESTOCK, UNLOAD, DISPATCH, FIX JAM, CLEAR)
+    // Floating Clickable Manual Action Popups & Live Resolving Cooldown Pills
     const bob = Math.sin(performance.now() * 0.006) * 2;
     for (const prompt of state.manualPrompts) {
       const px = originX + prompt.x * cellSize;
-      const py = originY + prompt.y * cellSize - 8 + bob;
+      const py =
+        originY + prompt.y * cellSize - 8 + (prompt.resolving ? 0 : bob);
+
+      ctx.font = '700 8.5px "JetBrains Mono", monospace';
+      const textW = ctx.measureText(prompt.badgeText).width;
+      const pillW = textW + 14;
+      const pillH = 16;
+      const pillX = px - pillW / 2;
+      const pillY = py - pillH / 2;
+
+      // Soft drop shadow
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.beginPath();
+      ctx.roundRect(pillX + 0.5, pillY + 1.5, pillW, pillH, 999);
+      ctx.fill();
+
+      if (prompt.resolving) {
+        const pct = Math.max(0, Math.min(1, (prompt.progressPct ?? 0) / 100));
+        ctx.fillStyle = '#1E293B';
+        ctx.strokeStyle = '#93C5FD';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        // Clipped progress bar fill inside resolving pill
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(pillX + 1, pillY + 1, pillW - 2, pillH - 2, 999);
+        ctx.clip();
+        ctx.fillStyle = '#2563EB';
+        ctx.fillRect(pillX + 1, pillY + 1, (pillW - 2) * pct, pillH - 2);
+        ctx.restore();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(prompt.badgeText, px, py + 0.5);
+        continue;
+      }
 
       const bg =
         prompt.severity === 'rose'
@@ -672,19 +846,6 @@ export function WarehouseCanvas({
             : prompt.severity === 'emerald'
               ? '#059669'
               : '#D97706';
-
-      ctx.font = '700 8.5px "JetBrains Mono", monospace';
-      const textW = ctx.measureText(prompt.badgeText).width;
-      const pillW = textW + 12;
-      const pillH = 15;
-      const pillX = px - pillW / 2;
-      const pillY = py - pillH / 2;
-
-      // Soft drop shadow + white border
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
-      ctx.beginPath();
-      ctx.roundRect(pillX + 0.5, pillY + 1.5, pillW, pillH, 999);
-      ctx.fill();
 
       ctx.fillStyle = bg;
       ctx.strokeStyle = '#FFFFFF';
@@ -750,10 +911,11 @@ export function WarehouseCanvas({
       return { kind: 'CELL' as const, cellX, cellY, mx, my };
     }
 
-    // Check clickable manual action popups first
+    // Check clickable manual action popups first (skip resolving cooldown indicators)
     for (const prompt of state.manualPrompts) {
+      if (prompt.resolving) continue;
       const dist = Math.hypot(gx - prompt.x, gy - prompt.y);
-      if (dist <= 1.35) {
+      if (dist <= 1.65) {
         return {
           kind: 'PROMPT' as const,
           prompt: prompt as ManualActionPrompt,
@@ -1003,6 +1165,14 @@ export function WarehouseCanvas({
           AMR
         </span>
         <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-xs bg-indigo-600" />
+          Pallet Jack
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-xs bg-amber-600" />
+          Forklift
+        </span>
+        <span className="inline-flex items-center gap-1">
           <span className="h-2.5 w-3 rounded-xs bg-indigo-600" />
           Supply Truck
         </span>
@@ -1103,10 +1273,22 @@ export function WarehouseCanvas({
                 State: {hoverInfo.worker.state}
               </div>
               <div className="flex items-center justify-between font-mono text-[11px] text-slate-500">
-                <span>Picked: {hoverInfo.worker.unitsPicked}</span>
-                <span>
-                  Order: {hoverInfo.worker.activeOrderIds[0] ?? 'None'}
-                </span>
+                {hoverInfo.worker.kind === 'PALLET_JACK' ||
+                hoverInfo.worker.kind === 'FORKLIFT' ? (
+                  <>
+                    <span>Pallets: {hoverInfo.worker.palletsMoved ?? 0}</span>
+                    <span>
+                      Load: {hoverInfo.worker.carryingPallet ? 'Pallet' : 'Empty'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>Picked: {hoverInfo.worker.unitsPicked}</span>
+                    <span>
+                      Order: {hoverInfo.worker.activeOrderIds[0] ?? 'None'}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           )}

@@ -5,8 +5,8 @@ import { findPath, isWalkable } from '../engine/pathfinding';
 describe('pathfinding', () => {
   it('routes around racks without traversing non-walkable cells', () => {
     const bp = buildWarehouseBlueprint('CLASSIC');
-    const start = { x: 28, y: 5 };
-    const goal = { x: 9, y: 5 };
+    const start = { x: 34, y: 5 };
+    const goal = { x: 13, y: 5 };
 
     const path = findPath(bp.grid, start, goal);
     expect(path.length).toBeGreaterThan(15);
@@ -29,26 +29,26 @@ describe('pathfinding', () => {
 
   it('returns empty path when goal is blocked or unwalkable', () => {
     const bp = buildWarehouseBlueprint('CLASSIC');
-    // Cell (10, 5) is a RACK on CLASSIC 40x24
-    expect(findPath(bp.grid, { x: 28, y: 5 }, { x: 10, y: 5 })).toEqual([]);
+    // Cell (14, 5) is a RACK on CLASSIC 48x28
+    expect(findPath(bp.grid, { x: 34, y: 5 }, { x: 14, y: 5 })).toEqual([]);
 
-    // Surround (9, 5) with BLOCKED cells (since (10, 5) is already RACK)
-    bp.grid[4][9].type = 'BLOCKED';
-    bp.grid[6][9].type = 'BLOCKED';
-    bp.grid[5][8].type = 'BLOCKED';
-    expect(findPath(bp.grid, { x: 28, y: 5 }, { x: 9, y: 5 })).toEqual([]);
+    // Surround (13, 5) with BLOCKED cells (since (14, 5) is already RACK)
+    bp.grid[4][13].type = 'BLOCKED';
+    bp.grid[6][13].type = 'BLOCKED';
+    bp.grid[5][12].type = 'BLOCKED';
+    expect(findPath(bp.grid, { x: 34, y: 5 }, { x: 13, y: 5 })).toEqual([]);
   });
 
   it('prefers lower-congestion path when congestion weights penalize a corridor', () => {
     const bp = buildWarehouseBlueprint('CLASSIC');
-    const start = { x: 28, y: 3 };
-    const goal = { x: 24, y: 3 };
+    const start = { x: 34, y: 3 };
+    const goal = { x: 29, y: 3 };
 
     const weights = Array.from({ length: bp.grid.length }, () =>
       Array<number>(bp.grid[0].length).fill(0)
     );
     // Heavily penalize the upper cross-aisle y=1..2
-    for (let x = 23; x <= 29; x++) {
+    for (let x = 28; x <= 35; x++) {
       weights[1][x] = 50;
       weights[2][x] = 50;
     }

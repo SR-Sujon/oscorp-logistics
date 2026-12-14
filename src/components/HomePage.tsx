@@ -146,7 +146,7 @@ export function HomePage({
 
               <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] text-slate-500">
                 <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
-                  40×24 Digital Twin
+                  48×28 Digital Twin
                 </span>
                 <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
                   5 Layouts · 120–192 Bins
@@ -732,7 +732,7 @@ export function HomePage({
             </a>
           </span>
           <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-            v1.0.0
+            v1.1.0
           </span>
         </footer>
       </main>

@@ -12,7 +12,7 @@ const METERS_PER_CELL = 2.0;
 
 function getPackCorridorCenter(state: SimulationState): Point {
   if (state.packStations.length === 0) {
-    return { x: 29, y: 11 };
+    return { x: 35, y: 14 };
   }
   let sumX = 0;
   let sumY = 0;

@@ -94,8 +94,8 @@ describe('WMS operational intelligence', () => {
 
   it('produces valid walkable paths for S-Shape and Congestion-Aware A*', () => {
     const state = createInitialSimulation();
-    const start = { x: 25, y: 4 };
-    const goal = { x: 9, y: 14 };
+    const start = { x: 33, y: 5 };
+    const goal = { x: 13, y: 18 };
 
     const sshapePath = findRoute(state.grid, start, goal, 'SSHAPE');
     expect(sshapePath.length).toBeGreaterThan(0);

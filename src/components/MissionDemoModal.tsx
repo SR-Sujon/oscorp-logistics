@@ -41,9 +41,9 @@ const DEMO_SLIDES: DemoSlideMeta[] = [
     id: 'restock',
     badge: 'FLOOR ACTION · INVENTORY',
     title: 'Click Pulsing Amber RESTOCK Badges Before Bins Empty',
-    actionLabel: 'Click RESTOCK on Map or Floor Actions Bar',
+    actionLabel: 'Click RESTOCK on Warehouse Floorplan',
     actionHint:
-      'Pick faces drain continuously in Campaign shifts. Click amber RESTOCK popups on depleted racks to pull fresh stock from your Putaway Buffer.',
+      'Pick faces drain continuously in Campaign shifts. Click amber RESTOCK popups directly on depleted racks to dispatch a Reach Forklift from Temporary Staging.',
     ruleNote: 'Shift Rule: Tracks against your Mission Restock cap (max 6 in M1).',
   },
   {
@@ -52,16 +52,16 @@ const DEMO_SLIDES: DemoSlideMeta[] = [
     title: 'UNLOAD Supply Semis & DISPATCH Full Carriers',
     actionLabel: 'Fill Outbound Trucks to 100% Before Dispatch',
     actionHint:
-      'Click UNLOAD on West Yard Supply Semis to refill the Putaway Buffer (+240u). East Yard outbound trucks lock until 100% full (e.g. 4/4)—or unlock an amber CUTOFF dispatch if an order is ≤ 15s from SLA breach.',
+      'Click UNLOAD on West Yard Supply Semis so Receiving Operators (EPJ) stage incoming pallets into STG-1..8. East Yard outbound trucks lock until 100% full (e.g. 4/4)—or unlock an amber CUTOFF dispatch if an order is ≤ 15s from SLA breach.',
     ruleNote: 'Full Truckload rule prevents spamming partial dispatches.',
   },
   {
     id: 'jams-progression',
     badge: 'INCIDENTS & CAMPAIGN UNLOCKS',
-    title: 'Clear Conveyor Jams Fast & Unlock Levers Level-by-Level',
-    actionLabel: 'Click FIX JAM / CLEAR + Watch New Controls Unlock',
+    title: 'Respond to Real-World Incidents & Cooldowns + Unlock Levers',
+    actionLabel: 'Click FIX PRINTER / CALL INFRA / FIX JAM on Map (5s–9s)',
     actionHint:
-      'Mid-shift conveyor jams (FIX JAM) stall packing stations upstream, and blocked aisles (CLEAR) halt pickers. As you advance M1 → M10, Batch/Wave/Zone picking, FEFO, Routing, and Chaos Guardrails unlock.',
+      'Label Printer Errors (6s), Network Switch Outages (CALL INFRA · 9s), RF Scanner faults (6s), and Conveyor Jams (5s) run realistic repair countdowns once clicked. Advance M1 → M10 to unlock new strategies and Chaos guardrails.',
     ruleNote: 'Timer stays paused while watching this demo—good luck on Shift 1!',
   },
 ];
@@ -253,7 +253,7 @@ function SlideAnimation({ slideIndex, tick }: { slideIndex: number; tick: number
         <div className="mt-3 flex items-center justify-between text-[11px] text-slate-600">
           <span className="inline-flex items-center gap-1 font-medium text-amber-800">
             <PackagePlus className="h-3.5 w-3.5 text-amber-600" />
-            Click on map or in HUD Floor Actions bar
+            Click pulsing amber badges directly on the warehouse map
           </span>
           <span className="font-mono text-[10px] text-slate-500">
             Keeps pickers from hitting empty bins
@@ -354,7 +354,8 @@ function SlideAnimation({ slideIndex, tick }: { slideIndex: number; tick: number
     );
   }
 
-  // Slide 4: FIX JAM & Level-by-Level Unlocks
+  // Slide 4: Incident Response & Cooldowns + Level-by-Level Unlocks
+  const resolving = phase === 1;
   const fixed = phase === 2;
   return (
     <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
@@ -364,28 +365,40 @@ function SlideAnimation({ slideIndex, tick }: { slideIndex: number; tick: number
             className={`flex h-9 w-9 items-center justify-center rounded-lg border font-mono text-xs font-bold transition-colors ${
               fixed
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-rose-300 bg-rose-50 text-rose-700'
+                : resolving
+                  ? 'border-blue-200 bg-blue-50 text-blue-700'
+                  : 'border-rose-300 bg-rose-50 text-rose-700'
             }`}
           >
             <Wrench className="h-4 w-4" />
           </div>
           <div>
             <div className="text-xs font-semibold text-slate-900">
-              {fixed ? 'Pack Station Flowing Again' : 'Pack 2 Conveyor Jammed'}
+              {fixed
+                ? 'Network & Printers Restored'
+                : resolving
+                  ? 'Infra Team Failover Active (4s left...)'
+                  : 'Pack Printer Error / Network Outage'}
             </div>
             <div className="text-[11px] text-slate-500">
               {fixed
-                ? 'Upstream totes resume packing immediately'
-                : 'Click pulsing rose FIX JAM / CLEAR badges'}
+                ? 'Packing stations and scanners back online'
+                : resolving
+                  ? '5s–9s repair cooldown progress bar runs live on map'
+                  : 'Click FIX PRINTER (6s) or CALL INFRA (9s) on floorplan'}
             </div>
           </div>
         </div>
         <span
           className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-bold text-white transition-colors ${
-            fixed ? 'bg-emerald-600' : 'animate-pulse bg-rose-600'
+            fixed
+              ? 'bg-emerald-600'
+              : resolving
+                ? 'bg-blue-600'
+                : 'animate-pulse bg-rose-600'
           }`}
         >
-          {fixed ? 'CLEARED' : 'FIX JAM'}
+          {fixed ? 'ONLINE' : resolving ? 'INFRA · 4s' : 'CALL INFRA'}
         </span>
       </div>
 

@@ -6,8 +6,8 @@ import {
 } from '../engine/simulation';
 import type { LayoutId } from '../engine/types';
 
-describe('warehouse simulation across all 5 layouts (40x24)', () => {
-  it('initializes all 5 layouts with 100% reachable rack bins, pack stations, and valid worker spawns', () => {
+describe('warehouse simulation across all 5 layouts (48x28)', () => {
+  it('initializes all 5 layouts with 100% reachable rack bins, pack stations, staging slots, IT hub, and valid worker spawns', () => {
     const layouts: LayoutId[] = [
       'CLASSIC',
       'NARROW_AISLE',
@@ -18,16 +18,25 @@ describe('warehouse simulation across all 5 layouts (40x24)', () => {
 
     for (const layoutId of layouts) {
       const state = createInitialSimulation(layoutId);
-      expect(state.width).toBe(40);
-      expect(state.height).toBe(24);
+      expect(state.width).toBe(48);
+      expect(state.height).toBe(28);
       expect(state.binList.length).toBeGreaterThanOrEqual(120);
       expect(state.packStations.length).toBeGreaterThanOrEqual(4);
       expect(state.inboundDocks.length).toBeGreaterThanOrEqual(2);
       expect(state.outboundDocks.length).toBeGreaterThanOrEqual(3);
-      expect(state.workers.length).toBeGreaterThanOrEqual(10);
+      expect(state.stagingSlots.length).toBe(8);
+      expect(state.networkHub.status).toBe('ONLINE');
+      expect(state.workers.length).toBeGreaterThanOrEqual(14);
+      expect(state.workers.some((w) => w.kind === 'PALLET_JACK')).toBe(true);
+      expect(state.workers.some((w) => w.kind === 'FORKLIFT')).toBe(true);
 
-      const origin = { x: 28, y: 3 };
+      const origin = { x: 34, y: 3 };
       expect(isWalkable(state.grid, origin.x, origin.y)).toBe(true);
+
+      for (const slot of state.stagingSlots) {
+        expect(isWalkable(state.grid, slot.x, slot.y)).toBe(true);
+        expect(findPath(state.grid, origin, { x: slot.x, y: slot.y }).length).toBeGreaterThan(0);
+      }
 
       for (const bin of state.binList) {
         expect(isWalkable(state.grid, bin.accessPoint.x, bin.accessPoint.y)).toBe(

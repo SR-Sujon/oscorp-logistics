@@ -2,6 +2,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Circle,
+  Clock,
   Flag,
   Lightbulb,
   PackagePlus,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import { LAYOUT_META } from '../engine/layout';
 import type { MissionDefinition, ObjectiveStatus } from '../engine/missions';
-import type { ManualActionKind, ManualActionPrompt } from '../engine/types';
+import type { ManualActionPrompt } from '../engine/types';
 
 interface MissionHudBarProps {
   mission: MissionDefinition;
@@ -22,7 +23,6 @@ interface MissionHudBarProps {
   manualPrompts: ManualActionPrompt[];
   putawayBufferUnits: number;
   manualRestocksCompleted: number;
-  onExecuteManualAction: (kind: ManualActionKind, targetId: string) => void;
   onFinishEarly: () => void;
   onOpenDemo?: () => void;
 }
@@ -55,7 +55,6 @@ export function MissionHudBar({
   manualPrompts,
   putawayBufferUnits,
   manualRestocksCompleted,
-  onExecuteManualAction,
   onFinishEarly,
   onOpenDemo,
 }: MissionHudBarProps) {
@@ -175,31 +174,43 @@ export function MissionHudBar({
         ))}
       </div>
 
-      {/* Interactive Floor Action Queue (mirrors on-map clickable badges) */}
+      {/* Read-Only Active Floor Alerts (operators must click actual on-map popups) */}
       {manualPrompts.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5">
-          <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Floor Actions ({manualPrompts.length}):
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              Active Floor Alerts ({manualPrompts.length}):
+            </span>
+            {manualPrompts.map((p) => (
+              <span
+                key={p.id}
+                className={`inline-flex select-none items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${promptStyle(p.severity)}`}
+              >
+                {p.resolving ? (
+                  <Clock className="h-3 w-3 shrink-0" />
+                ) : (
+                  <>
+                    {p.kind === 'RESTOCK_BIN' && (
+                      <PackagePlus className="h-3 w-3 shrink-0" />
+                    )}
+                    {(p.kind === 'UNLOAD_TRUCK' ||
+                      p.kind === 'DISPATCH_TRUCK') && (
+                      <Truck className="h-3 w-3 shrink-0" />
+                    )}
+                    {(p.kind === 'CLEAR_PACK_JAM' ||
+                      p.kind === 'CLEAR_HAZARD' ||
+                      p.kind === 'RESOLVE_INCIDENT') && (
+                      <Wrench className="h-3 w-3 shrink-0" />
+                    )}
+                  </>
+                )}
+                <span>{p.label}</span>
+              </span>
+            ))}
+          </div>
+          <span className="font-mono text-[10px] font-medium text-slate-400">
+            Click pulsing popups on floorplan
           </span>
-          {manualPrompts.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onExecuteManualAction(p.kind, p.targetId)}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold shadow-2xs transition-colors ${promptStyle(p.severity)}`}
-            >
-              {p.kind === 'RESTOCK_BIN' && (
-                <PackagePlus className="h-3 w-3 shrink-0" />
-              )}
-              {(p.kind === 'UNLOAD_TRUCK' || p.kind === 'DISPATCH_TRUCK') && (
-                <Truck className="h-3 w-3 shrink-0" />
-              )}
-              {(p.kind === 'CLEAR_PACK_JAM' || p.kind === 'CLEAR_HAZARD') && (
-                <Wrench className="h-3 w-3 shrink-0" />
-              )}
-              <span>{p.label}</span>
-            </button>
-          ))}
         </div>
       )}
 

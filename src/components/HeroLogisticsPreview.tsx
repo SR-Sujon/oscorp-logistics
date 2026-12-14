@@ -30,7 +30,7 @@ export function HeroLogisticsPreview({
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
           </span>
           <span className="font-mono text-[11px] font-semibold tracking-wide text-slate-700">
-            LIVE OPERATIONS PREVIEW · 40×24 TWIN
+            LIVE OPERATIONS PREVIEW · 48×28 TWIN
           </span>
         </div>
 

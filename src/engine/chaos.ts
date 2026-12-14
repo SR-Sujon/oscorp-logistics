@@ -50,7 +50,7 @@ export function canBlockCell(
   x: number,
   y: number
 ): boolean {
-  if (y < 1 || y >= state.height - 1 || x < 8 || x > 29) {
+  if (y < 1 || y >= state.height - 1 || x < 12 || x > 35) {
     return false;
   }
   const cell = state.grid[y]?.[x];
@@ -106,7 +106,23 @@ export function rerouteWorker(
   let goal: Point | null = null;
   let targetState = worker.state;
 
-  if (worker.pickQueue.length > 0) {
+  if (worker.activeReceivingTask) {
+    if (worker.carryingPallet) {
+      goal = worker.activeReceivingTask.stagingPoint;
+      targetState = 'STAGING_PALLET';
+    } else {
+      goal = worker.activeReceivingTask.dockPoint;
+      targetState = 'TRAVELING_TO_RECEIVING';
+    }
+  } else if (worker.activePutawayTask) {
+    if (worker.carryingPallet) {
+      goal = worker.activePutawayTask.binAccessPoint;
+      targetState = 'PUTAWAY_TRAVEL';
+    } else {
+      goal = worker.activePutawayTask.stagingPoint;
+      targetState = 'TRAVELING_TO_STAGING';
+    }
+  } else if (worker.pickQueue.length > 0) {
     goal = worker.pickQueue[0].accessPoint;
     targetState = 'TRAVELING_TO_PICK';
   } else if (worker.activeOrderIds.length > 0 && worker.targetPackStationId) {
@@ -221,7 +237,7 @@ export function toggleAisleBlock(
 }
 
 export function dropRandomAisleBlock(state: SimulationState): Point | null {
-  const preferredXs = [12, 16, 20, 24, 28, 15, 21];
+  const preferredXs = [13, 17, 21, 25, 29, 33, 19, 26];
   const candidates: Point[] = [];
 
   for (const x of preferredXs) {

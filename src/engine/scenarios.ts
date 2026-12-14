@@ -99,8 +99,8 @@ export function applyScenario(
   state.chaos.ghostStockRate = 0.25;
   state.chaos.flashSaleActive = false;
 
-  toggleAisleBlock(state, 20, 6);
-  toggleAisleBlock(state, 24, 17);
+  toggleAisleBlock(state, 25, 7);
+  toggleAisleBlock(state, 29, 20);
   setDockDelayed(state, 'DOCK-1', true);
 
   state.events.unshift({

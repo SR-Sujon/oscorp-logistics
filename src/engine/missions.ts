@@ -1,9 +1,10 @@
-import { setDockDelayed, toggleAisleBlock } from './chaos';
+import { setDockDelayed } from './chaos';
 import {
   appendSimEvent,
   createInitialSimulation,
   rebuildManualPrompts,
   runDispatchSupplyTruck,
+  triggerIncident,
 } from './simulation';
 import type {
   AllocationStrategy,
@@ -62,6 +63,9 @@ export interface MissionScriptedEvent {
     | 'DOCK_DELAY'
     | 'DISPATCH_SUPPLY'
     | 'PACK_JAM'
+    | 'PRINT_ERROR'
+    | 'NETWORK_OUTAGE'
+    | 'SCANNER_FAULT'
     | 'NOTICE';
   message: string;
   payload?: { x?: number; y?: number; dockId?: string; packStationId?: string };
@@ -220,7 +224,14 @@ export const MISSIONS: MissionDefinition[] = [
         id: 'm2-e1',
         triggerAtSec: 8,
         kind: 'NOTICE',
-        message: 'Inbound supply truck docking at INB-1—click UNLOAD on the map or HUD!',
+        message: 'Inbound supply truck docking at INB-1—click UNLOAD on the map!',
+      },
+      {
+        id: 'm2-e2',
+        triggerAtSec: 42,
+        kind: 'PRINT_ERROR',
+        message: 'PRINTER ERROR: Pack 1 label printer offline—click FIX PRINTER (6s repair)!',
+        payload: { packStationId: 'PACK-1' },
       },
     ],
   },
@@ -273,6 +284,13 @@ export const MISSIONS: MissionDefinition[] = [
         kind: 'NOTICE',
         message: 'Set FEFO + Batch in Ops and watch East Yard trucks for green DISPATCH popups.',
       },
+      {
+        id: 'm3-e2',
+        triggerAtSec: 48,
+        kind: 'PRINT_ERROR',
+        message: 'PRINTER ERROR: Pack 3 thermal printer jammed—click FIX PRINTER (6s repair)!',
+        payload: { packStationId: 'PACK-3' },
+      },
     ],
   },
   {
@@ -314,7 +332,7 @@ export const MISSIONS: MissionDefinition[] = [
       { id: 'm4-ship', label: 'Ship 28 orders', type: 'SHIP_ORDERS', targetNumber: 28 },
       { id: 'm4-route', label: 'Use Congestion A* routing', type: 'USE_ROUTING', targetRouting: 'CONGESTION_ASTAR' },
       { id: 'm4-jam', label: 'Clear Pack Station jams', type: 'CLEAR_JAMS' },
-      { id: 'm4-travel', label: 'Avg Pick Travel ≤ 44m', type: 'MAX_AVG_TRAVEL', targetNumber: 44 },
+      { id: 'm4-travel', label: 'Avg Pick Travel ≤ 48m', type: 'MAX_AVG_TRAVEL', targetNumber: 48 },
       { id: 'm4-sla', label: 'Maintain SLA ≥ 90%', type: 'MIN_SLA', targetNumber: 90 },
     ],
     scriptedEvents: [
@@ -328,8 +346,14 @@ export const MISSIONS: MissionDefinition[] = [
         id: 'm4-e2',
         triggerAtSec: 32,
         kind: 'PACK_JAM',
-        message: 'CONVEYOR JAM: Pack 2 stalled—click FIX JAM on Pack 2!',
+        message: 'CONVEYOR JAM: Pack 2 stalled—click FIX JAM on Pack 2 (5s clear)!',
         payload: { packStationId: 'PACK-2' },
+      },
+      {
+        id: 'm4-e3',
+        triggerAtSec: 72,
+        kind: 'SCANNER_FAULT',
+        message: 'RF FAULT: Zone B scanner desync—click REBOOT RF on map (6s reset)!',
       },
     ],
   },
@@ -382,6 +406,19 @@ export const MISSIONS: MissionDefinition[] = [
         kind: 'NOTICE',
         message: 'Split-Wing floorplan: switch to Zone Picking to eliminate cross-wing deadheading.',
       },
+      {
+        id: 'm5-e2',
+        triggerAtSec: 52,
+        kind: 'PRINT_ERROR',
+        message: 'PRINTER ERROR: Pack 4 label printer fault—click FIX PRINTER (6s)!',
+        payload: { packStationId: 'PACK-4' },
+      },
+      {
+        id: 'm5-e3',
+        triggerAtSec: 92,
+        kind: 'SCANNER_FAULT',
+        message: 'RF FAULT: Handheld scanner timeout—click REBOOT RF (6s)!',
+      },
     ],
   },
   {
@@ -431,6 +468,12 @@ export const MISSIONS: MissionDefinition[] = [
         triggerAtSec: 20,
         kind: 'NOTICE',
         message: 'East Yard carriers await dispatch—click DISPATCH badges when trucks fill!',
+      },
+      {
+        id: 'm6-e2',
+        triggerAtSec: 58,
+        kind: 'NETWORK_OUTAGE',
+        message: 'NETWORK ISSUE: WMS switch outage—click CALL INFRA at NET-HUB (9s failover)!',
       },
     ],
   },
@@ -494,6 +537,13 @@ export const MISSIONS: MissionDefinition[] = [
         message: 'CONVEYOR JAM: Pack 3 overloaded during surge—click FIX JAM!',
         payload: { packStationId: 'PACK-3' },
       },
+      {
+        id: 'm7-e3',
+        triggerAtSec: 95,
+        kind: 'PRINT_ERROR',
+        message: 'PRINTER ERROR: Pack 1 label spooler error—click FIX PRINTER (6s)!',
+        payload: { packStationId: 'PACK-1' },
+      },
     ],
   },
   {
@@ -552,8 +602,8 @@ export const MISSIONS: MissionDefinition[] = [
         id: 'm8-e1',
         triggerAtSec: 18,
         kind: 'BLOCK_AISLE',
-        message: 'HAZARD: Forklift spill blocked Express aisle (20, 7)!',
-        payload: { x: 20, y: 7 },
+        message: 'HAZARD: Forklift spill blocked Express aisle (25, 7)!',
+        payload: { x: 25, y: 7 },
       },
       {
         id: 'm8-e2',
@@ -565,8 +615,14 @@ export const MISSIONS: MissionDefinition[] = [
         id: 'm8-e3',
         triggerAtSec: 65,
         kind: 'BLOCK_AISLE',
-        message: 'HAZARD: Second pallet obstruction at South aisle (24, 17)!',
-        payload: { x: 24, y: 17 },
+        message: 'HAZARD: Second pallet obstruction at South aisle (29, 20)!',
+        payload: { x: 29, y: 20 },
+      },
+      {
+        id: 'm8-e4',
+        triggerAtSec: 105,
+        kind: 'NETWORK_OUTAGE',
+        message: 'NETWORK ISSUE: Core WMS switch packet loss—click CALL INFRA (9s)!',
       },
     ],
   },
@@ -639,6 +695,19 @@ export const MISSIONS: MissionDefinition[] = [
         kind: 'DISPATCH_SUPPLY',
         message: 'Emergency supply truck arriving—click UNLOAD on West Yard!',
       },
+      {
+        id: 'm9-e4',
+        triggerAtSec: 85,
+        kind: 'PRINT_ERROR',
+        message: 'PRINTER ERROR: Pack 4 label printer stalled—click FIX PRINTER (6s)!',
+        payload: { packStationId: 'PACK-4' },
+      },
+      {
+        id: 'm9-e5',
+        triggerAtSec: 130,
+        kind: 'NETWORK_OUTAGE',
+        message: 'NETWORK ISSUE: WMS switch brownout—click CALL INFRA at NET-HUB (9s)!',
+      },
     ],
   },
   {
@@ -701,8 +770,8 @@ export const MISSIONS: MissionDefinition[] = [
         id: 'm10-e2',
         triggerAtSec: 42,
         kind: 'BLOCK_AISLE',
-        message: 'BOSS WAVE 2: Central Mega Hub aisle (21, 10) blocked!',
-        payload: { x: 21, y: 10 },
+        message: 'BOSS WAVE 2: Central Mega Hub aisle (25, 12) blocked!',
+        payload: { x: 25, y: 12 },
       },
       {
         id: 'm10-e3',
@@ -723,6 +792,19 @@ export const MISSIONS: MissionDefinition[] = [
         kind: 'DOCK_DELAY',
         message: 'BOSS WAVE 5: DOCK-1 Express delayed—clear in Chaos tab!',
         payload: { dockId: 'DOCK-1' },
+      },
+      {
+        id: 'm10-e6',
+        triggerAtSec: 140,
+        kind: 'NETWORK_OUTAGE',
+        message: 'BOSS WAVE 6: Network switch outage—click CALL INFRA (9s)!',
+      },
+      {
+        id: 'm10-e7',
+        triggerAtSec: 170,
+        kind: 'PRINT_ERROR',
+        message: 'BOSS WAVE 7: Pack 4 printer error—click FIX PRINTER (6s)!',
+        payload: { packStationId: 'PACK-4' },
       },
     ],
   },
@@ -781,8 +863,10 @@ export function processMissionTick(
         break;
       case 'BLOCK_AISLE':
         if (ev.payload?.x !== undefined && ev.payload?.y !== undefined) {
-          toggleAisleBlock(state, ev.payload.x, ev.payload.y);
-          appendSimEvent(state, 'AISLE_BLOCKED', ev.message);
+          triggerIncident(state, 'AISLE_HAZARD', {
+            x: ev.payload.x,
+            y: ev.payload.y,
+          });
         }
         break;
       case 'SCANNER_LAG':
@@ -803,13 +887,20 @@ export function processMissionTick(
         break;
       case 'PACK_JAM': {
         const targetId = ev.payload?.packStationId ?? 'PACK-2';
-        const ps = state.packStations.find((p) => p.id === targetId);
-        if (ps) {
-          ps.jammed = true;
-        }
-        appendSimEvent(state, 'PACK_JAMMED', ev.message, targetId);
+        triggerIncident(state, 'PACK_JAM', { packStationId: targetId });
         break;
       }
+      case 'PRINT_ERROR': {
+        const targetId = ev.payload?.packStationId ?? 'PACK-1';
+        triggerIncident(state, 'PRINT_ERROR', { packStationId: targetId });
+        break;
+      }
+      case 'NETWORK_OUTAGE':
+        triggerIncident(state, 'NETWORK_OUTAGE');
+        break;
+      case 'SCANNER_FAULT':
+        triggerIncident(state, 'SCANNER_FAULT');
+        break;
       case 'NOTICE':
         appendSimEvent(state, 'MISSION_EVENT', ev.message);
         break;

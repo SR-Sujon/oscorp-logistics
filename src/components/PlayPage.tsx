@@ -611,7 +611,6 @@ export function PlayPage({
             manualPrompts={uiSnapshot.manualPrompts}
             putawayBufferUnits={uiSnapshot.putawayBufferUnits}
             manualRestocksCompleted={uiSnapshot.manualRestocksCompleted}
-            onExecuteManualAction={handleExecuteManualAction}
             onFinishEarly={handleFinishMissionEarly}
             onOpenDemo={
               activeMission.id === 1

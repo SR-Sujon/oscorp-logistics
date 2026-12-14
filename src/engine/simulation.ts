@@ -13,13 +13,16 @@ import { findRoute, orderStopsForRouting } from './pathfinding';
 import {
   createInitialTrucks,
   dispatchInboundSupplyTruck,
+  enqueueReceivingTasksForTruck,
   hasImminentSlaCutoff,
   loadOrderIntoDockedTruck,
   stepTrucks,
 } from './trucks';
 import type {
+  ActiveIncident,
   AllocationStrategy,
   DlqEntry,
+  IncidentKind,
   LayoutId,
   ManualActionKind,
   ManualActionPrompt,
@@ -298,7 +301,7 @@ function dispatchZoneTasksFromQueue(state: SimulationState): void {
       const bin = findBestBinForSku(
         state,
         line.sku,
-        { x: 29, y: 11 },
+        { x: 35, y: 14 },
         line.qty,
         state.wms.allocationStrategy
       );
@@ -346,6 +349,7 @@ function dispatchZoneTasksFromQueue(state: SimulationState): void {
 function assignPendingZoneTasks(state: SimulationState): boolean {
   let assignedAny = false;
   for (const worker of state.workers) {
+    if (worker.kind !== 'PICKER' && worker.kind !== 'AMR') continue;
     if (worker.state !== 'IDLE') continue;
 
     const zoneQueue = state.zoneTaskQueues[worker.assignedZone];
@@ -419,6 +423,7 @@ function assignOrdersToIdleWorkers(state: SimulationState): void {
   const maxTake = isBatchMode ? state.wms.batchSize : 1;
 
   for (const worker of state.workers) {
+    if (worker.kind !== 'PICKER' && worker.kind !== 'AMR') continue;
     if (worker.state !== 'IDLE') continue;
     if (state.queuedOrderIds.length === 0) break;
 
@@ -477,6 +482,91 @@ function assignOrdersToIdleWorkers(state: SimulationState): void {
   }
 }
 
+function assignMachineChores(state: SimulationState): void {
+  // 1. Receiving Operators (PALLET_JACK): Inbound Dock -> Temporary Staging Slots
+  for (const worker of state.workers) {
+    if (worker.kind !== 'PALLET_JACK' || worker.state !== 'IDLE') continue;
+    if (state.receivingTasks.length === 0) break;
+
+    const task = state.receivingTasks.shift();
+    if (!task) continue;
+    const workerPos = { x: Math.round(worker.x), y: Math.round(worker.y) };
+    const path = findRoute(
+      state.grid,
+      workerPos,
+      task.dockPoint,
+      state.wms.routingAlgorithm,
+      state.heatmap
+    );
+    if (path.length === 0) {
+      worker.state = 'BLOCKED';
+      worker.activeReceivingTask = task;
+      continue;
+    }
+    worker.activeReceivingTask = task;
+    worker.carryingPallet = false;
+    worker.path = path;
+    worker.pathIndex = 0;
+    worker.state = 'TRAVELING_TO_RECEIVING';
+  }
+
+  // 2. Sandbox ambient putaway activity if no manual putaway tasks are queued
+  if (!state.manualOperations && state.putawayTasks.length === 0) {
+    const lowBin = state.binList
+      .filter(
+        (b) =>
+          !b.restockInProgress &&
+          b.totalQty < Math.ceil(b.capacity * 0.45)
+      )
+      .sort((a, b) => a.totalQty - b.totalQty)[0];
+    const idleForklift = state.workers.find(
+      (w) => w.kind === 'FORKLIFT' && w.state === 'IDLE'
+    );
+    const fullSlot = [...state.stagingSlots].sort(
+      (a, b) => b.units - a.units
+    )[0];
+    if (lowBin && idleForklift && fullSlot && fullSlot.units >= 15) {
+      lowBin.restockInProgress = true;
+      state.nextChoreSeq += 1;
+      state.putawayTasks.push({
+        id: `PUT-${state.nextChoreSeq}`,
+        binId: lowBin.id,
+        binAccessPoint: lowBin.accessPoint,
+        stagingSlotId: fullSlot.id,
+        stagingPoint: { x: fullSlot.x, y: fullSlot.y },
+        units: 20,
+      });
+    }
+  }
+
+  // 3. Putaway Operators (FORKLIFT): Temporary Staging -> Target Rack Bin
+  for (const worker of state.workers) {
+    if (worker.kind !== 'FORKLIFT' || worker.state !== 'IDLE') continue;
+    if (state.putawayTasks.length === 0) break;
+
+    const task = state.putawayTasks.shift();
+    if (!task) continue;
+    const workerPos = { x: Math.round(worker.x), y: Math.round(worker.y) };
+    const path = findRoute(
+      state.grid,
+      workerPos,
+      task.stagingPoint,
+      state.wms.routingAlgorithm,
+      state.heatmap
+    );
+    if (path.length === 0) {
+      worker.state = 'BLOCKED';
+      worker.activePutawayTask = task;
+      continue;
+    }
+    worker.activePutawayTask = task;
+    worker.carryingPallet = false;
+    worker.path = path;
+    worker.pathIndex = 0;
+    worker.state = 'TRAVELING_TO_STAGING';
+  }
+}
+
 function advanceWorkerAlongPath(
   state: SimulationState,
   worker: Worker,
@@ -529,9 +619,138 @@ function advanceWorkerAlongPath(
 }
 
 function getScannerLagSec(state: SimulationState): number {
-  if (state.chaos.scannerLatencyMs <= 0) return 0;
+  let totalMs = state.chaos.scannerLatencyMs;
+  for (const inc of state.incidents) {
+    if (inc.kind === 'NETWORK_OUTAGE') totalMs += 2600;
+    else if (inc.kind === 'SCANNER_FAULT') totalMs += 1800;
+  }
+  if (totalMs <= 0) return 0;
   const factor = state.resilience.idempotentRetryDlq ? 0.45 : 1.0;
-  return (state.chaos.scannerLatencyMs / 1000) * factor;
+  return (totalMs / 1000) * factor;
+}
+
+export function triggerIncident(
+  state: SimulationState,
+  kind: IncidentKind,
+  payload?: { packStationId?: string; x?: number; y?: number }
+): ActiveIncident | null {
+  let targetId = 'NET-HUB';
+  let title = 'Network / WMS Outage';
+  let actionBadge = 'CALL INFRA';
+  let resolvingBadge = 'INFRA';
+  let x = state.networkHub.x + 1;
+  let y = state.networkHub.y + 0.3;
+  let cooldownSec = 9;
+
+  if (kind === 'PRINT_ERROR') {
+    const ps =
+      state.packStations.find((p) => p.id === payload?.packStationId) ??
+      state.packStations[0];
+    if (!ps) return null;
+    targetId = ps.id;
+    title = `${ps.label} Label Printer Error`;
+    actionBadge = 'FIX PRINTER';
+    resolvingBadge = 'PRINTER';
+    x = ps.x + 1;
+    y = ps.y - 0.5;
+    cooldownSec = 6;
+    ps.printerError = true;
+  } else if (kind === 'NETWORK_OUTAGE') {
+    state.networkHub.status = 'OUTAGE';
+  } else if (kind === 'SCANNER_FAULT') {
+    targetId = 'RF-ZONE-B';
+    title = 'RF Scanner Sync Fault';
+    actionBadge = 'REBOOT RF';
+    resolvingBadge = 'RF RESET';
+    x = 21;
+    y = 13;
+    cooldownSec = 6;
+  } else if (kind === 'PACK_JAM') {
+    const ps =
+      state.packStations.find((p) => p.id === payload?.packStationId) ??
+      state.packStations[1] ??
+      state.packStations[0];
+    if (!ps) return null;
+    targetId = ps.id;
+    title = `${ps.label} Conveyor Jam`;
+    actionBadge = 'FIX JAM';
+    resolvingBadge = 'CLEARING';
+    x = ps.x + 1;
+    y = ps.y - 0.5;
+    cooldownSec = 5;
+    ps.jammed = true;
+  } else if (kind === 'AISLE_HAZARD') {
+    if (payload?.x === undefined || payload?.y === undefined) return null;
+    const res = toggleAisleBlock(state, payload.x, payload.y);
+    if (res !== 'BLOCKED') return null;
+    targetId = `${payload.x},${payload.y}`;
+    title = `Aisle Spill (${payload.x}, ${payload.y})`;
+    actionBadge = 'CLEAR SPILL';
+    resolvingBadge = 'SWEEP';
+    x = payload.x + 0.5;
+    y = payload.y - 0.4;
+    cooldownSec = 5;
+  }
+
+  const existing = state.incidents.find(
+    (inc) => inc.kind === kind && inc.targetId === targetId
+  );
+  if (existing) return existing;
+
+  state.nextIncidentSeq += 1;
+  const incident: ActiveIncident = {
+    id: `INC-${state.nextIncidentSeq}`,
+    kind,
+    status: 'ACTIVE',
+    title,
+    actionBadge,
+    resolvingBadge,
+    targetId,
+    x,
+    y,
+    cooldownSec,
+    remainingSec: cooldownSec,
+  };
+  state.incidents.push(incident);
+  appendEvent(state, 'INCIDENT_TRIGGERED', `INCIDENT: ${title}`, targetId);
+  rebuildManualPrompts(state);
+  return incident;
+}
+
+function stepIncidents(state: SimulationState, dtSeconds: number): void {
+  if (state.incidents.length === 0) return;
+
+  const remaining: ActiveIncident[] = [];
+  for (const inc of state.incidents) {
+    if (inc.status === 'RESOLVING') {
+      inc.remainingSec -= dtSeconds;
+      if (inc.remainingSec <= 0) {
+        if (inc.kind === 'PRINT_ERROR') {
+          const ps = state.packStations.find((p) => p.id === inc.targetId);
+          if (ps) ps.printerError = false;
+        } else if (inc.kind === 'PACK_JAM') {
+          const ps = state.packStations.find((p) => p.id === inc.targetId);
+          if (ps) ps.jammed = false;
+          state.manualJamsCleared += 1;
+        } else if (inc.kind === 'NETWORK_OUTAGE') {
+          state.networkHub.status = 'ONLINE';
+        } else if (inc.kind === 'AISLE_HAZARD') {
+          const [xs, ys] = inc.targetId.split(',');
+          runToggleAisleBlock(state, Number(xs), Number(ys));
+        }
+        state.incidentsResolvedCount += 1;
+        appendEvent(
+          state,
+          'INCIDENT_RESOLVED',
+          `RESOLVED: ${inc.title} restored`,
+          inc.targetId
+        );
+        continue;
+      }
+    }
+    remaining.push(inc);
+  }
+  state.incidents = remaining;
 }
 
 function recordDlqEntry(
@@ -823,10 +1042,199 @@ function stepWorkers(state: SimulationState, dtSeconds: number): void {
         break;
       }
 
+      case 'TRAVELING_TO_RECEIVING': {
+        const arrived = advanceWorkerAlongPath(state, worker, dtSeconds);
+        if (arrived) {
+          worker.state = 'RECEIVING';
+          worker.dwellTimerSec = 0.55;
+        }
+        break;
+      }
+
+      case 'RECEIVING': {
+        worker.dwellTimerSec -= dtSeconds;
+        if (worker.dwellTimerSec > 0) break;
+        const task = worker.activeReceivingTask;
+        if (!task) {
+          worker.state = 'IDLE';
+          break;
+        }
+        worker.carryingPallet = true;
+        const path = findRoute(
+          state.grid,
+          { x: Math.round(worker.x), y: Math.round(worker.y) },
+          task.stagingPoint,
+          state.wms.routingAlgorithm,
+          state.heatmap
+        );
+        if (path.length > 0) {
+          worker.path = path;
+          worker.pathIndex = 0;
+          worker.state = 'STAGING_PALLET';
+        } else {
+          worker.state = 'BLOCKED';
+        }
+        break;
+      }
+
+      case 'STAGING_PALLET': {
+        const arrived = advanceWorkerAlongPath(state, worker, dtSeconds);
+        if (!arrived) break;
+        const task = worker.activeReceivingTask;
+        if (task) {
+          const slot =
+            state.stagingSlots.find((s) => s.id === task.stagingSlotId) ??
+            state.stagingSlots[0];
+          if (slot) {
+            const room = Math.max(0, slot.capacity - slot.units);
+            const deposited = Math.min(room, task.units);
+            slot.units += deposited;
+            state.putawayBufferUnits += deposited;
+            appendEvent(
+              state,
+              'INBOUND_RECEIVED',
+              `${worker.label} staged +${deposited}u pallet at ${slot.id}`,
+              slot.id
+            );
+          }
+          worker.palletsMoved = (worker.palletsMoved ?? 0) + 1;
+        }
+        worker.carryingPallet = false;
+        worker.activeReceivingTask = null;
+
+        const homePath = findRoute(
+          state.grid,
+          { x: Math.round(worker.x), y: Math.round(worker.y) },
+          worker.homePoint,
+          state.wms.routingAlgorithm,
+          state.heatmap
+        );
+        if (homePath.length > 1) {
+          worker.path = homePath;
+          worker.pathIndex = 0;
+          worker.state = 'RETURNING';
+        } else {
+          worker.path = [];
+          worker.pathIndex = 0;
+          worker.state = 'IDLE';
+        }
+        break;
+      }
+
+      case 'TRAVELING_TO_STAGING': {
+        const arrived = advanceWorkerAlongPath(state, worker, dtSeconds);
+        if (!arrived) break;
+        const task = worker.activePutawayTask;
+        if (!task) {
+          worker.state = 'IDLE';
+          break;
+        }
+        const slot = task.stagingSlotId
+          ? state.stagingSlots.find((s) => s.id === task.stagingSlotId)
+          : state.stagingSlots.find((s) => s.units > 0);
+        let pickedUnits = task.units;
+        if (slot && slot.units > 0) {
+          pickedUnits = Math.min(task.units, slot.units);
+          slot.units -= pickedUnits;
+          state.putawayBufferUnits = Math.max(
+            0,
+            state.putawayBufferUnits - pickedUnits
+          );
+        } else if (state.putawayBufferUnits > 0) {
+          pickedUnits = Math.min(task.units, state.putawayBufferUnits);
+          state.putawayBufferUnits -= pickedUnits;
+        } else {
+          // Emergency floor reserve when staging is depleted
+          pickedUnits = Math.min(task.units, 14);
+        }
+        task.units = pickedUnits;
+        worker.carryingPallet = true;
+
+        const binPath = findRoute(
+          state.grid,
+          { x: Math.round(worker.x), y: Math.round(worker.y) },
+          task.binAccessPoint,
+          state.wms.routingAlgorithm,
+          state.heatmap
+        );
+        if (binPath.length > 0) {
+          worker.path = binPath;
+          worker.pathIndex = 0;
+          worker.state = 'PUTAWAY_TRAVEL';
+        } else {
+          worker.state = 'BLOCKED';
+        }
+        break;
+      }
+
+      case 'PUTAWAY_TRAVEL': {
+        const arrived = advanceWorkerAlongPath(state, worker, dtSeconds);
+        if (arrived) {
+          worker.state = 'RESTOCKING';
+          worker.dwellTimerSec = 0.65;
+        }
+        break;
+      }
+
+      case 'RESTOCKING': {
+        worker.dwellTimerSec -= dtSeconds;
+        if (worker.dwellTimerSec > 0) break;
+        const task = worker.activePutawayTask;
+        if (task) {
+          const bin = state.bins[task.binId];
+          if (bin) {
+            const space = Math.max(0, bin.capacity - bin.totalQty);
+            const added = Math.min(space, Math.max(8, task.units));
+            if (added > 0) {
+              bin.lots.push({
+                lotId: `LOT-FLT${state.tick}-${bin.code}`,
+                expiryDay: 42 + (state.tick % 28),
+                receivedTick: state.tick + 500,
+                quantity: added,
+              });
+              bin.totalQty += added;
+            }
+            bin.needsRestock = false;
+            bin.restockInProgress = false;
+            appendEvent(
+              state,
+              'MANUAL_RESTOCK',
+              `${worker.label} stocked ${bin.code} (+${added}u)`,
+              bin.id
+            );
+          }
+          worker.palletsMoved = (worker.palletsMoved ?? 0) + 1;
+        }
+        worker.carryingPallet = false;
+        worker.activePutawayTask = null;
+
+        const homePath = findRoute(
+          state.grid,
+          { x: Math.round(worker.x), y: Math.round(worker.y) },
+          worker.homePoint,
+          state.wms.routingAlgorithm,
+          state.heatmap
+        );
+        if (homePath.length > 1) {
+          worker.path = homePath;
+          worker.pathIndex = 0;
+          worker.state = 'RETURNING';
+        } else {
+          worker.path = [];
+          worker.pathIndex = 0;
+          worker.state = 'IDLE';
+        }
+        break;
+      }
+
       case 'RETURNING': {
         const hasWork =
-          state.queuedOrderIds.length > 0 ||
-          state.zoneTaskQueues[worker.assignedZone].length > 0;
+          worker.kind === 'PALLET_JACK'
+            ? state.receivingTasks.length > 0
+            : worker.kind === 'FORKLIFT'
+              ? state.putawayTasks.length > 0
+              : state.queuedOrderIds.length > 0 ||
+                state.zoneTaskQueues[worker.assignedZone].length > 0;
         if (hasWork) {
           worker.state = 'IDLE';
           worker.path = [];
@@ -873,7 +1281,7 @@ function stepPackStations(state: SimulationState, dtSeconds: number): void {
   const scannerLag = getScannerLagSec(state);
 
   for (const ps of state.packStations) {
-    if (ps.jammed) {
+    if (ps.jammed || ps.printerError) {
       continue;
     }
 
@@ -1480,9 +1888,39 @@ export function rebuildManualPrompts(
 
   const prompts: ManualActionPrompt[] = [];
 
-  // 1. Pack Station Jams (highest priority)
+  // 0. Real-World Active / Resolving Incidents with 5s-9s cooldowns
+  const incidentJamStations = new Set<string>();
+  const incidentHazardCells = new Set<string>();
+  for (const inc of state.incidents) {
+    if (inc.kind === 'PACK_JAM') incidentJamStations.add(inc.targetId);
+    if (inc.kind === 'AISLE_HAZARD') incidentHazardCells.add(inc.targetId);
+
+    const isResolving = inc.status === 'RESOLVING';
+    const rem = Math.max(1, Math.ceil(inc.remainingSec));
+    const progressPct = Math.min(
+      100,
+      Math.max(
+        0,
+        Math.round(((inc.cooldownSec - inc.remainingSec) / inc.cooldownSec) * 100)
+      )
+    );
+    prompts.push({
+      id: `PROMPT-INC-${inc.id}`,
+      kind: 'RESOLVE_INCIDENT',
+      targetId: inc.id,
+      label: isResolving ? `${inc.title} (${rem}s)` : inc.title,
+      badgeText: isResolving ? `${inc.resolvingBadge} · ${rem}s` : inc.actionBadge,
+      x: inc.x,
+      y: inc.y,
+      severity: isResolving ? 'indigo' : 'rose',
+      resolving: isResolving,
+      progressPct,
+    });
+  }
+
+  // 1. Standalone Pack Station Jams not tracked as an ActiveIncident
   for (const ps of state.packStations) {
-    if (ps.jammed) {
+    if (ps.jammed && !incidentJamStations.has(ps.id)) {
       prompts.push({
         id: `PROMPT-JAM-${ps.id}`,
         kind: 'CLEAR_PACK_JAM',
@@ -1553,7 +1991,7 @@ export function rebuildManualPrompts(
   const restockBins = restockCapReached
     ? []
     : state.binList
-        .filter((b) => b.needsRestock || b.totalQty <= 4)
+        .filter((b) => !b.restockInProgress && (b.needsRestock || b.totalQty <= 4))
         .sort((a, b) => a.totalQty - b.totalQty)
         .slice(0, 6);
 
@@ -1570,12 +2008,14 @@ export function rebuildManualPrompts(
     });
   }
 
-  // 5. Blocked Aisle Hazards
+  // 5. Blocked Aisle Hazards (not already tracked as an ActiveIncident)
   for (const pt of state.chaos.blockedCells) {
+    const coord = `${pt.x},${pt.y}`;
+    if (incidentHazardCells.has(coord)) continue;
     prompts.push({
       id: `PROMPT-CLEAR-${pt.x}-${pt.y}`,
       kind: 'CLEAR_HAZARD',
-      targetId: `${pt.x},${pt.y}`,
+      targetId: coord,
       label: `Clear (${pt.x},${pt.y})`,
       badgeText: 'CLEAR',
       x: pt.x + 0.5,
@@ -1603,35 +2043,32 @@ export function executeManualAction(
         return false;
       }
       const bin = state.bins[targetId];
-      if (!bin) return false;
+      if (!bin || bin.restockInProgress) return false;
 
-      const space = Math.max(0, bin.capacity - bin.totalQty);
-      const desired = Math.min(space, 24);
-      let added = desired;
-      if (state.putawayBufferUnits > 0) {
-        added = Math.min(desired, state.putawayBufferUnits);
-        state.putawayBufferUnits -= added;
-      } else {
-        // Emergency floor reserve when buffer is empty
-        added = Math.min(space, 14);
-      }
-
-      if (added > 0) {
-        bin.lots.push({
-          lotId: `LOT-M${state.tick}-${bin.code}`,
-          expiryDay: 42 + (state.tick % 28),
-          receivedTick: state.tick + 500,
-          quantity: added,
-        });
-        bin.totalQty += added;
-      }
-      bin.needsRestock = false;
+      bin.restockInProgress = true;
       state.manualRestocksCompleted += 1;
 
+      const fullestSlot = [...state.stagingSlots].sort(
+        (a, b) => b.units - a.units
+      )[0];
+      const desired = Math.min(Math.max(12, bin.capacity - bin.totalQty), 24);
+      state.nextChoreSeq += 1;
+      state.putawayTasks.push({
+        id: `PUT-${state.nextChoreSeq}`,
+        binId: bin.id,
+        binAccessPoint: bin.accessPoint,
+        stagingSlotId: fullestSlot?.id ?? null,
+        stagingPoint: fullestSlot
+          ? { x: fullestSlot.x, y: fullestSlot.y }
+          : { x: 8, y: 11 },
+        units: desired,
+      });
+
+      assignMachineChores(state);
       appendEvent(
         state,
         'MANUAL_RESTOCK',
-        `Manager restocked ${bin.code} (+${added}u${state.putawayBufferUnits === 0 ? ' · buffer low, unload supply truck!' : ''})`,
+        `Dispatched Forklift to restock ${bin.code} from ${fullestSlot?.id ?? 'Staging'}`,
         bin.id
       );
       rebuildManualPrompts(state);
@@ -1645,10 +2082,12 @@ export function executeManualAction(
         return false;
       }
       truck.awaitingAction = null;
+      enqueueReceivingTasksForTruck(state, truck.dockId, 240, 4);
+      assignMachineChores(state);
       appendEvent(
         state,
         'INBOUND_TRUCK_ARRIVED',
-        `Unloading authorized for ${truck.label} at ${truck.dockId}`,
+        `Unloading authorized for ${truck.label} — EPJ operators staging pallets`,
         truck.id
       );
       rebuildManualPrompts(state);
@@ -1705,7 +2144,32 @@ export function executeManualAction(
       return true;
     }
 
+    case 'RESOLVE_INCIDENT': {
+      const inc = state.incidents.find((i) => i.id === targetId);
+      if (!inc || inc.status === 'RESOLVING') return false;
+      inc.status = 'RESOLVING';
+      inc.remainingSec = inc.cooldownSec;
+      if (inc.kind === 'NETWORK_OUTAGE') {
+        state.networkHub.status = 'RESOLVING';
+      }
+      appendEvent(
+        state,
+        'INCIDENT_RESOLVING',
+        `Repair started for ${inc.title} (${inc.cooldownSec}s cooldown)`,
+        inc.targetId
+      );
+      rebuildManualPrompts(state);
+      state.metrics = computeMetrics(state);
+      return true;
+    }
+
     case 'CLEAR_PACK_JAM': {
+      const matchingInc = state.incidents.find(
+        (i) => i.kind === 'PACK_JAM' && i.targetId === targetId
+      );
+      if (matchingInc) {
+        return executeManualAction(state, 'RESOLVE_INCIDENT', matchingInc.id);
+      }
       const ps = state.packStations.find((p) => p.id === targetId);
       if (!ps || !ps.jammed) return false;
       ps.jammed = false;
@@ -1722,6 +2186,12 @@ export function executeManualAction(
     }
 
     case 'CLEAR_HAZARD': {
+      const matchingInc = state.incidents.find(
+        (i) => i.kind === 'AISLE_HAZARD' && i.targetId === targetId
+      );
+      if (matchingInc) {
+        return executeManualAction(state, 'RESOLVE_INCIDENT', matchingInc.id);
+      }
       const [xs, ys] = targetId.split(',');
       const x = Number(xs);
       const y = Number(ys);
@@ -1786,6 +2256,14 @@ export function createInitialSimulation(
     packStations: blueprint.packStations,
     inboundDocks: blueprint.inboundDocks,
     outboundDocks: blueprint.outboundDocks,
+    stagingSlots: blueprint.stagingSlots,
+    networkHub: blueprint.networkHub,
+    receivingTasks: [],
+    putawayTasks: [],
+    nextChoreSeq: 0,
+    incidents: [],
+    nextIncidentSeq: 0,
+    incidentsResolvedCount: 0,
     trucks: [],
     inboundTruckTimerSec: options?.inboundTruckIntervalSec ?? 35,
     inboundTruckIntervalSec: options?.inboundTruckIntervalSec ?? 35,
@@ -1912,9 +2390,11 @@ export function stepSimulation(
   }
 
   assignOrdersToIdleWorkers(state);
+  assignMachineChores(state);
   stepWorkers(state, dtSeconds);
   stepPackStations(state, dtSeconds);
   stepTrucks(state, dtSeconds, appendEvent);
+  stepIncidents(state, dtSeconds);
   updateHeatmap(state, dtSeconds);
   rebuildManualPrompts(state);
   state.metrics = computeMetrics(state);

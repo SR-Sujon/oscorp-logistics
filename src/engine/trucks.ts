@@ -50,8 +50,8 @@ function spawnOutboundTruck(
   state.nextTruckSeq += 1;
   const spec = outboundSpecForDock(dock, state.manualOperations);
   const midY = (dock.yStart + dock.yEnd) / 2;
-  const dockX = 36.3;
-  const spawnX = 41.2;
+  const dockX = 43.3;
+  const spawnX = 49.0;
 
   return {
     id: `TRK-${state.nextTruckSeq}`,
@@ -93,8 +93,8 @@ export function createInitialTrucks(state: SimulationState): DeliveryTruck[] {
       dockId: firstInb.id,
       x: -2.5,
       y: midY,
-      dockX: 0.6,
-      spawnX: -3.5,
+      dockX: 1.6,
+      spawnX: -3.8,
       phase: 'ARRIVING',
       cargoCount: 240,
       cargoCapacity: 240,
@@ -129,10 +129,10 @@ export function dispatchInboundSupplyTruck(
     direction: 'INBOUND',
     vehicleType: 'SUPPLY_SEMI',
     dockId: openDock.id,
-    x: -3.5,
+    x: -3.8,
     y: midY,
-    dockX: 0.6,
-    spawnX: -3.5,
+    dockX: 1.6,
+    spawnX: -3.8,
     phase: 'ARRIVING',
     cargoCount: 240,
     cargoCapacity: 240,
@@ -143,6 +143,39 @@ export function dispatchInboundSupplyTruck(
 
   state.trucks.push(truck);
   return truck;
+}
+
+export function enqueueReceivingTasksForTruck(
+  state: SimulationState,
+  dockId: string,
+  totalUnits = 240,
+  palletCount = 4
+): void {
+  const dock = state.inboundDocks.find((d) => d.id === dockId);
+  if (!dock || state.stagingSlots.length === 0) return;
+
+  const dockY = Math.round((dock.yStart + dock.yEnd) / 2);
+  const perPallet = Math.max(10, Math.round(totalUnits / palletCount));
+  let remaining = totalUnits;
+
+  for (let i = 0; i < palletCount; i++) {
+    const qty = i === palletCount - 1 ? Math.max(10, remaining) : Math.min(perPallet, remaining);
+    if (qty <= 0) break;
+    remaining -= qty;
+
+    // Prefer lowest-fill staging slots so pallets fan out evenly
+    const sortedSlots = [...state.stagingSlots].sort((a, b) => a.units - b.units);
+    const slot = sortedSlots[i % sortedSlots.length];
+    state.nextChoreSeq += 1;
+    state.receivingTasks.push({
+      id: `RCV-${state.nextChoreSeq}`,
+      dockId: dock.id,
+      dockPoint: { x: 7, y: dockY },
+      stagingSlotId: slot.id,
+      stagingPoint: { x: slot.x, y: slot.y },
+      units: qty,
+    });
+  }
 }
 
 export function hasImminentSlaCutoff(
@@ -271,6 +304,8 @@ export function stepTrucks(
         truck.dwellTimerSec = 0;
         if (state.manualOperations && truck.direction === 'INBOUND') {
           truck.awaitingAction = 'UNLOAD';
+        } else if (!state.manualOperations && truck.direction === 'INBOUND') {
+          enqueueReceivingTasksForTruck(state, truck.dockId, 60, 2);
         } else if (
           state.manualOperations &&
           truck.direction === 'OUTBOUND' &&
@@ -310,8 +345,8 @@ export function stepTrucks(
         if (truck.dwellTimerSec >= truck.maxDwellSec) {
           let unitsAdded = 0;
           if (state.manualOperations) {
-            state.putawayBufferUnits += 240;
-            // Emergency auto-top-up only for completely empty bins (<= 1 unit)
+            // EPJ Receiving Operators physically stage the 240u pallet loads into STG-1..8;
+            // top up only critically empty bins (<= 1 unit) directly at dock turnaround.
             const criticalBins = state.binList
               .filter((b) => b.totalQty <= 1)
               .slice(0, 4);
@@ -329,7 +364,6 @@ export function stepTrucks(
                 unitsAdded += add;
               }
             }
-            unitsAdded += 240;
           } else {
             unitsAdded = replenishLowestBinsFromTruck(state);
           }
@@ -337,7 +371,7 @@ export function stepTrucks(
           const dock = state.inboundDocks.find((d) => d.id === truck.dockId);
           if (dock) {
             dock.trucksReceived += 1;
-            dock.unitsReceived += unitsAdded;
+            dock.unitsReceived += state.manualOperations ? 240 + unitsAdded : unitsAdded;
           }
           state.inboundTrucksReceived += 1;
           truck.awaitingAction = null;
@@ -345,7 +379,7 @@ export function stepTrucks(
           appendEvent(
             state,
             'INBOUND_RECEIVED',
-            `${truck.label} unloaded +${unitsAdded} units at ${truck.dockId}`,
+            `${truck.label} ${state.manualOperations ? 'discharged 240u to EPJ receiving' : `unloaded +${unitsAdded} units`} at ${truck.dockId}`,
             truck.id
           );
         }

@@ -44,7 +44,10 @@ function matchesFilter(type: SimEventType, filter: EventFilter): boolean {
     type === 'DLQ_RECOVERED' ||
     type === 'AISLE_BLOCKED' ||
     type === 'AISLE_CLEARED' ||
-    type === 'BACKPRESSURE_THROTTLE'
+    type === 'BACKPRESSURE_THROTTLE' ||
+    type === 'INCIDENT_TRIGGERED' ||
+    type === 'INCIDENT_RESOLVING' ||
+    type === 'INCIDENT_RESOLVED'
   );
 }
 
@@ -52,14 +55,17 @@ function eventBadgeClass(type: SimEventType): string {
   switch (type) {
     case 'ORDER_SHIPPED':
     case 'AISLE_CLEARED':
+    case 'INCIDENT_RESOLVED':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'SHORT_PICK_EXCEPTION':
     case 'AISLE_BLOCKED':
     case 'CHAOS_INJECTED':
+    case 'INCIDENT_TRIGGERED':
       return 'bg-rose-50 text-rose-700 border-rose-200';
     case 'DLQ_RECOVERED':
     case 'DLQ_RETRY':
     case 'SLOTTING_OPTIMIZED':
+    case 'INCIDENT_RESOLVING':
       return 'bg-blue-50 text-blue-700 border-blue-200';
     case 'WAVE_RELEASED':
     case 'BACKPRESSURE_THROTTLE':

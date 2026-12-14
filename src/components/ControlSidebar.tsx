@@ -92,7 +92,15 @@ function stateBadgeStyle(state: Worker['state']): string {
     case 'IDLE':
       return 'bg-slate-100 text-slate-600';
     case 'PICKING':
+    case 'RESTOCKING':
       return 'bg-amber-50 text-amber-700';
+    case 'RECEIVING':
+    case 'STAGING_PALLET':
+    case 'TRAVELING_TO_RECEIVING':
+      return 'bg-indigo-50 text-indigo-700';
+    case 'TRAVELING_TO_STAGING':
+    case 'PUTAWAY_TRAVEL':
+      return 'bg-amber-50 text-amber-800';
     case 'TRAVELING_TO_PICK':
     case 'TRAVELING_TO_PACK':
       return 'bg-blue-50 text-blue-700';
@@ -109,6 +117,14 @@ function shortStateLabel(state: Worker['state']): string {
       return 'TO PICK';
     case 'TRAVELING_TO_PACK':
       return 'TO PACK';
+    case 'TRAVELING_TO_RECEIVING':
+      return 'TO DOCK';
+    case 'STAGING_PALLET':
+      return 'STAGING';
+    case 'TRAVELING_TO_STAGING':
+      return 'TO STAGE';
+    case 'PUTAWAY_TRAVEL':
+      return 'PUTAWAY';
     default:
       return state;
   }
@@ -1386,11 +1402,18 @@ export function ControlSidebar({
                   className={`flex h-9 w-9 items-center justify-center rounded-lg text-white ${
                     selectedWorker.kind === 'AMR'
                       ? 'bg-teal-600'
-                      : 'bg-blue-600'
+                      : selectedWorker.kind === 'PALLET_JACK'
+                        ? 'bg-indigo-600'
+                        : selectedWorker.kind === 'FORKLIFT'
+                          ? 'bg-amber-600'
+                          : 'bg-blue-600'
                   }`}
                 >
                   {selectedWorker.kind === 'AMR' ? (
                     <Bot className="h-5 w-5" />
+                  ) : selectedWorker.kind === 'PALLET_JACK' ||
+                    selectedWorker.kind === 'FORKLIFT' ? (
+                    <Truck className="h-5 w-5" />
                   ) : (
                     <User className="h-5 w-5" />
                   )}
@@ -1400,9 +1423,12 @@ export function ControlSidebar({
                     {selectedWorker.label}
                   </h2>
                   <div className="font-mono text-[11px] text-slate-500">
-                    {selectedWorker.kind} ·{' '}
-                    {selectedWorker.assignedZone.replace('ZONE_', 'Zone ')} ·{' '}
-                    {(selectedWorker.speedCellsPerSec * 2).toFixed(1)} m/s
+                    {selectedWorker.kind === 'PALLET_JACK'
+                      ? 'Receiving · EPJ'
+                      : selectedWorker.kind === 'FORKLIFT'
+                        ? 'Putaway · Reach Truck'
+                        : `${selectedWorker.kind} · ${selectedWorker.assignedZone.replace('ZONE_', 'Zone ')}`}{' '}
+                    · {(selectedWorker.speedCellsPerSec * 2).toFixed(1)} m/s
                   </div>
                 </div>
               </div>
@@ -1410,10 +1436,16 @@ export function ControlSidebar({
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
                   <div className="text-[10px] font-medium uppercase text-slate-500">
-                    Units Picked
+                    {selectedWorker.kind === 'PALLET_JACK' ||
+                    selectedWorker.kind === 'FORKLIFT'
+                      ? 'Pallets Moved'
+                      : 'Units Picked'}
                   </div>
                   <div className="mt-0.5 font-mono text-base font-semibold text-slate-900 tabular-nums">
-                    {selectedWorker.unitsPicked}
+                    {selectedWorker.kind === 'PALLET_JACK' ||
+                    selectedWorker.kind === 'FORKLIFT'
+                      ? (selectedWorker.palletsMoved ?? 0)
+                      : selectedWorker.unitsPicked}
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5">
@@ -1497,6 +1529,10 @@ export function ControlSidebar({
                     <div className="flex items-center gap-2">
                       {w.kind === 'AMR' ? (
                         <Bot className="h-3.5 w-3.5 text-teal-600" />
+                      ) : w.kind === 'PALLET_JACK' ? (
+                        <Truck className="h-3.5 w-3.5 text-indigo-600" />
+                      ) : w.kind === 'FORKLIFT' ? (
+                        <Truck className="h-3.5 w-3.5 text-amber-600" />
                       ) : (
                         <User className="h-3.5 w-3.5 text-blue-600" />
                       )}
@@ -1504,13 +1540,19 @@ export function ControlSidebar({
                         {w.id}
                       </span>
                       <span className="rounded bg-slate-200/70 px-1 py-0.5 font-mono text-[9px] text-slate-600">
-                        {w.assignedZone.replace('ZONE_', 'Z')}
+                        {w.kind === 'PALLET_JACK'
+                          ? 'RCV'
+                          : w.kind === 'FORKLIFT'
+                            ? 'PUT'
+                            : w.assignedZone.replace('ZONE_', 'Z')}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        {w.unitsPicked}u
+                        {w.kind === 'PALLET_JACK' || w.kind === 'FORKLIFT'
+                          ? `${w.palletsMoved ?? 0}p`
+                          : `${w.unitsPicked}u`}
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${stateBadgeStyle(w.state)}`}

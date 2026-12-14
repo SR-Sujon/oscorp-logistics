@@ -30,6 +30,7 @@ import {
   toggleGhostStock,
   toggleResilience,
   toggleScannerLatency,
+  triggerIncident,
 } from '../engine/simulation';
 
 describe('10-Mission Progressive Campaign & Manual Operations', () => {
@@ -104,23 +105,25 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
       true
     );
 
-    // 1. RESTOCK_BIN
+    // 1. RESTOCK_BIN (dispatches Reach Forklift from Temporary Staging to bin)
     const restockPrompt = state.manualPrompts.find(
       (p) => p.kind === 'RESTOCK_BIN'
     )!;
-    const beforeQty = state.bins[restockPrompt.targetId].totalQty;
+    const targetBin = state.bins[restockPrompt.targetId];
+    const beforeQty = targetBin.totalQty;
     expect(
       executeManualAction(state, 'RESTOCK_BIN', restockPrompt.targetId)
     ).toBe(true);
-    expect(state.bins[restockPrompt.targetId].totalQty).toBeGreaterThan(
-      beforeQty
-    );
+    expect(targetBin.restockInProgress).toBe(true);
     expect(state.manualRestocksCompleted).toBe(1);
 
-    // 2. UNLOAD_TRUCK
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 120; i++) {
       stepSimulation(state, 0.1);
     }
+    expect(targetBin.totalQty).toBeGreaterThan(beforeQty);
+    expect(targetBin.restockInProgress).toBe(false);
+
+    // 2. UNLOAD_TRUCK
     const unloadPrompt = state.manualPrompts.find(
       (p) => p.kind === 'UNLOAD_TRUCK'
     );
@@ -341,5 +344,97 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
     expect(verifyUnlockCode('srs49')).toBe(false);
     expect(verifyUnlockCode('SRS49')).toBe(true);
     expect(verifyUnlockCode(' SRS49 ')).toBe(true);
+  });
+
+  it('physically moves pallets from Inbound Dock (EPJ) -> Temporary Staging -> Rack Bin (FORKLIFT)', () => {
+    const { state } = createMissionSimulation(2);
+    // Drain staging slots first to verify EPJ receiving refills them physically
+    for (const slot of state.stagingSlots) {
+      slot.units = 0;
+    }
+    state.putawayBufferUnits = 0;
+
+    for (let i = 0; i < 40; i++) {
+      stepSimulation(state, 0.1);
+    }
+    const unloadPrompt = state.manualPrompts.find(
+      (p) => p.kind === 'UNLOAD_TRUCK'
+    );
+    expect(unloadPrompt).toBeDefined();
+    expect(
+      executeManualAction(state, 'UNLOAD_TRUCK', unloadPrompt!.targetId)
+    ).toBe(true);
+
+    // Step 10s while EPJ operators haul pallets from dock to STG-1..8
+    for (let i = 0; i < 100; i++) {
+      stepSimulation(state, 0.1);
+    }
+    const stagedTotal = state.stagingSlots.reduce((s, slot) => s + slot.units, 0);
+    expect(stagedTotal).toBeGreaterThan(0);
+    expect(state.putawayBufferUnits).toBeGreaterThan(0);
+    const epjMoved = state.workers
+      .filter((w) => w.kind === 'PALLET_JACK')
+      .reduce((s, w) => s + (w.palletsMoved ?? 0), 0);
+    expect(epjMoved).toBeGreaterThanOrEqual(2);
+
+    // Now click RESTOCK on a low bin and watch a Forklift pull from staging & restock it
+    const restockPrompt = state.manualPrompts.find(
+      (p) => p.kind === 'RESTOCK_BIN'
+    )!;
+    const bin = state.bins[restockPrompt.targetId];
+    const qtyBefore = bin.totalQty;
+    expect(executeManualAction(state, 'RESTOCK_BIN', bin.id)).toBe(true);
+    for (let i = 0; i < 140; i++) {
+      stepSimulation(state, 0.1);
+    }
+    expect(bin.totalQty).toBeGreaterThan(qtyBefore);
+    const fltMoved = state.workers
+      .filter((w) => w.kind === 'FORKLIFT')
+      .reduce((s, w) => s + (w.palletsMoved ?? 0), 0);
+    expect(fltMoved).toBeGreaterThanOrEqual(1);
+  });
+
+  it('triggers real-world incidents (PRINT_ERROR, NETWORK_OUTAGE) and resolves them after 6s-9s cooldowns', () => {
+    const { state } = createMissionSimulation(6);
+
+    // 1. Label Printer Error (6s cooldown)
+    const printInc = triggerIncident(state, 'PRINT_ERROR', {
+      packStationId: 'PACK-1',
+    })!;
+    expect(printInc.kind).toBe('PRINT_ERROR');
+    expect(state.packStations[0].printerError).toBe(true);
+    expect(
+      executeManualAction(state, 'RESOLVE_INCIDENT', printInc.id)
+    ).toBe(true);
+    expect(printInc.status).toBe('RESOLVING');
+    // Double-click during cooldown is rejected cleanly
+    expect(
+      executeManualAction(state, 'RESOLVE_INCIDENT', printInc.id)
+    ).toBe(false);
+
+    // After 3s still resolving
+    for (let i = 0; i < 30; i++) stepSimulation(state, 0.1);
+    expect(state.packStations[0].printerError).toBe(true);
+    const resolvingPrompt = state.manualPrompts.find(
+      (p) => p.targetId === printInc.id
+    );
+    expect(resolvingPrompt?.resolving).toBe(true);
+
+    // After 3.5s more (total 6.5s > 6s cooldown) printer error is resolved
+    for (let i = 0; i < 35; i++) stepSimulation(state, 0.1);
+    expect(state.packStations[0].printerError).toBe(false);
+    expect(state.incidentsResolvedCount).toBe(1);
+
+    // 2. Network Outage / CALL INFRA (9s cooldown)
+    const netInc = triggerIncident(state, 'NETWORK_OUTAGE')!;
+    expect(state.networkHub.status).toBe('OUTAGE');
+    expect(
+      executeManualAction(state, 'RESOLVE_INCIDENT', netInc.id)
+    ).toBe(true);
+    expect(state.networkHub.status).toBe('RESOLVING');
+
+    for (let i = 0; i < 95; i++) stepSimulation(state, 0.1);
+    expect(state.networkHub.status).toBe('ONLINE');
+    expect(state.incidentsResolvedCount).toBe(2);
   });
 });
