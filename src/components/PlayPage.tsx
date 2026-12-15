@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  PanelRightClose,
+  PanelRightOpen,
+  Sliders,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TOUR_STORAGE_KEY } from '../data/helpContent';
 import { MISSION_DEMO_STORAGE_KEY } from '../engine/campaignProgress';
 import {
@@ -62,15 +68,15 @@ import type {
 } from '../engine/types';
 import { ArchitectureModal } from './ArchitectureModal';
 import { ControlSidebar, type SidebarTab } from './ControlSidebar';
-import { EventStreamBar } from './EventStreamBar';
 import { KpiStrip } from './KpiStrip';
+import { LeftHudDrawer } from './LeftHudDrawer';
 import { MissionDebriefModal } from './MissionDebriefModal';
 import { MissionDemoModal } from './MissionDemoModal';
 import { MissionHudBar } from './MissionHudBar';
 import { OnboardingTour } from './OnboardingTour';
 import { OperationalGuideModal } from './OperationalGuideModal';
 import { TopBar, type SimSpeed } from './TopBar';
-import { WarehouseCanvas } from './WarehouseCanvas';
+import { WarehouseCanvas, type CanvasSafeInsets } from './WarehouseCanvas';
 
 interface PlayPageProps {
   missionId: number | null;
@@ -195,9 +201,19 @@ export function PlayPage({
     heatmap: false,
     abcSlotting: false,
     pathTrails: true,
+    conveyors: true,
   });
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntity>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>('OPERATIONS');
+  const [topHudOpen, setTopHudOpen] = useState(true);
+  const [topHudHeight, setTopHudHeight] = useState<number>(() =>
+    missionId !== null ? 114 : 60
+  );
+  const topHudContentRef = useRef<HTMLDivElement | null>(null);
+  const [leftHudOpen, setLeftHudOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+  const [rightHudOpen, setRightHudOpen] = useState(true);
   const [blockAisleMode, setBlockAisleMode] = useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -299,8 +315,26 @@ export function PlayPage({
       heatmap: missionId === 4 || missionId === 7,
       abcSlotting: false,
       pathTrails: true,
+      conveyors: true,
     });
     setUiSnapshot(takeUiSnapshot(bundle.state, null, bundle.mission));
+  }, [missionId]);
+
+  useEffect(() => {
+    const el = topHudContentRef.current;
+    if (!el) return;
+    const measure = () => {
+      const h = el.offsetHeight;
+      if (h > 0) setTopHudHeight(h);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => measure());
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
   }, [missionId]);
 
   useEffect(() => {
@@ -318,9 +352,17 @@ export function PlayPage({
         stepAccumulator += rawDt * speedRef.current;
         let subSteps = 0;
         while (stepAccumulator >= FIXED_STEP && subSteps < 10) {
-          stepSimulation(simRef.current, FIXED_STEP);
-
           const activeMission = missionRef.current;
+          const isLastSubStep =
+            stepAccumulator - FIXED_STEP < FIXED_STEP || subSteps === 9;
+          const finishesThisStep = Boolean(
+            activeMission &&
+              simRef.current.simSeconds + FIXED_STEP >= activeMission.durationSec
+          );
+          stepSimulation(simRef.current, FIXED_STEP, {
+            skipMetrics: !isLastSubStep && !finishesThisStep,
+          });
+
           if (activeMission) {
             const alert = processMissionTick(
               simRef.current,
@@ -346,7 +388,7 @@ export function PlayPage({
         }
 
         uiSyncAccumulator += rawDt;
-        if (uiSyncAccumulator >= 0.12) {
+        if (uiSyncAccumulator >= 0.25) {
           uiSyncAccumulator = 0;
           setUiSnapshot(
             takeUiSnapshot(
@@ -436,6 +478,7 @@ export function PlayPage({
     selectedRef.current = entity;
     if (entity) {
       setActiveTab('INSPECTOR');
+      setRightHudOpen(true);
     }
     setUiSnapshot(
       takeUiSnapshot(simRef.current, entity, missionRef.current)
@@ -573,10 +616,33 @@ export function PlayPage({
     [syncUi]
   );
 
+  const handleEnsureTourTargetVisible = useCallback((target: string) => {
+    if (target === 'kpis') {
+      setTopHudOpen(true);
+    } else if (target === 'sidebar') {
+      setRightHudOpen(true);
+    }
+  }, []);
+
+  const safeInsets = useMemo<CanvasSafeInsets>(
+    () => ({
+      top: topHudOpen ? topHudHeight + 18 : 44,
+      left: leftHudOpen ? 256 : 16,
+      right: rightHudOpen ? 304 : 16,
+      bottom: 48,
+    }),
+    [topHudOpen, topHudHeight, leftHudOpen, rightHudOpen]
+  );
+
+  const handleToggleAisleBlockCallback = useCallback(
+    (x: number, y: number) => handleToggleAisleBlock(x, y),
+    [handleToggleAisleBlock]
+  );
+
   const activeMission = missionRef.current;
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-900">
       <TopBar
         isPlaying={isPlaying}
         speed={speed}
@@ -596,107 +662,215 @@ export function PlayPage({
           setTourOpen(true);
         }}
         onOpenArchitecture={() => setArchitectureOpen(true)}
+        topHudOpen={topHudOpen}
+        onToggleTopHud={() => setTopHudOpen((v) => !v)}
       />
 
-      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-3 p-3 sm:p-4 lg:p-5">
-        {activeMission && (
-          <MissionHudBar
-            mission={activeMission}
-            remainingSec={Math.max(
-              0,
-              activeMission.durationSec - uiSnapshot.simSeconds
-            )}
-            objectives={uiSnapshot.objectives}
-            latestAlert={latestAlert}
-            manualPrompts={uiSnapshot.manualPrompts}
-            putawayBufferUnits={uiSnapshot.putawayBufferUnits}
-            manualRestocksCompleted={uiSnapshot.manualRestocksCompleted}
-            onFinishEarly={handleFinishMissionEarly}
-            onOpenDemo={
-              activeMission.id === 1
-                ? () => {
-                    setIsPlaying(false);
-                    setMissionDemoOpen(true);
-                  }
-                : undefined
-            }
-          />
-        )}
-
-        <KpiStrip
-          metrics={uiSnapshot.metrics}
-          routingAlgorithm={uiSnapshot.wms.routingAlgorithm}
-          telemetry={uiSnapshot.telemetry}
-        />
-
-        <div className="flex flex-1 flex-col gap-3 xl:flex-row">
+      {/* Fixed Full-Viewport Control Tower Canvas + Collapsible Floating HUDs */}
+      <div className="relative flex-1 overflow-hidden">
+        {/* Background Layer: Fixed Full-Bleed Floorplan */}
+        <div className="absolute inset-0 z-0">
           <WarehouseCanvas
             simRef={simRef}
             overlays={overlays}
-            onToggleOverlay={handleToggleOverlay}
             selectedEntity={selectedEntity}
             onSelectEntity={handleSelectEntity}
             blockAisleMode={blockAisleMode}
-            isCampaignMode={Boolean(activeMission)}
-            onToggleBlockAisleMode={() => setBlockAisleMode((b) => !b)}
-            onToggleAisleBlock={handleToggleAisleBlock}
+            safeInsets={safeInsets}
+            onToggleAisleBlock={handleToggleAisleBlockCallback}
             onExecuteManualAction={handleExecuteManualAction}
-          />
-
-          <ControlSidebar
-            activeTab={activeTab}
-            onChangeTab={setActiveTab}
-            activeScenario={uiSnapshot.activeScenario}
-            layoutId={uiSnapshot.layoutId}
-            isCampaignMode={Boolean(activeMission)}
-            missionRules={uiSnapshot.missionRules}
-            reslotsUsed={uiSnapshot.reslotsUsed}
-            supplyDispatchesUsed={uiSnapshot.supplyDispatchesUsed}
-            onChangeLayout={handleChangeLayout}
-            onDispatchSupplyTruck={handleDispatchSupplyTruck}
-            metrics={uiSnapshot.metrics}
-            orderRatePerMin={uiSnapshot.orderRatePerMin}
-            onChangeOrderRate={handleChangeOrderRate}
-            wms={uiSnapshot.wms}
-            waveBufferCount={uiSnapshot.waveBufferCount}
-            onChangePickingStrategy={handleChangePickingStrategy}
-            onChangeAllocationStrategy={handleChangeAllocationStrategy}
-            onChangeRoutingAlgorithm={handleChangeRoutingAlgorithm}
-            onReleaseWave={handleReleaseWave}
-            isReslotted={uiSnapshot.isReslotted}
-            reslotReport={uiSnapshot.reslotReport}
-            onAutoReslot={handleAutoReslot}
-            onSimulateDrift={handleSimulateDrift}
-            chaos={uiSnapshot.chaos}
-            resilience={uiSnapshot.resilience}
-            dlq={uiSnapshot.dlq}
-            blockAisleMode={blockAisleMode}
-            onToggleBlockAisleMode={() => setBlockAisleMode((b) => !b)}
-            onDropRandomHazard={handleDropRandomHazard}
-            onClearAllHazards={handleClearAllHazards}
-            onToggleScannerLatency={handleToggleScannerLatency}
-            onToggleGhostStock={handleToggleGhostStock}
-            onTriggerGhostStockNow={handleTriggerGhostStockNow}
-            onToggleFlashSale={handleToggleFlashSale}
-            onToggleDockDelay={handleToggleDockDelay}
-            onToggleResilience={handleToggleResilience}
-            onSetAllResilience={handleSetAllResilience}
-            onRetryDlq={handleRetryDlq}
-            workers={uiSnapshot.workers}
-            selectedEntity={selectedEntity}
-            selectedBin={uiSnapshot.selectedBin}
-            selectedWorker={uiSnapshot.selectedWorker}
-            onSelectEntity={handleSelectEntity}
           />
         </div>
 
-        <EventStreamBar
-          events={uiSnapshot.events}
-          dlqPending={uiSnapshot.metrics.dlqPending}
-          dlqRecovered={uiSnapshot.metrics.dlqRecovered}
-          activeExceptions={uiSnapshot.metrics.activeExceptions}
-        />
-      </main>
+        {/* Top HUD (GPU transform slide, zero height reflow) */}
+        <div
+          className={`pointer-events-none absolute top-2 right-2.5 left-2.5 z-20 will-change-transform transition-all duration-250 ease-out ${
+            topHudOpen
+              ? 'translate-y-0 opacity-100'
+              : '-translate-y-[115%] opacity-0'
+          }`}
+        >
+          <div
+            ref={topHudContentRef}
+            className={`mx-auto w-full max-w-[1440px] space-y-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-md ${
+              topHudOpen ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+          >
+            {activeMission && (
+              <MissionHudBar
+                compact
+                mission={activeMission}
+                remainingSec={Math.max(
+                  0,
+                  activeMission.durationSec - uiSnapshot.simSeconds
+                )}
+                objectives={uiSnapshot.objectives}
+                latestAlert={latestAlert}
+                manualPrompts={uiSnapshot.manualPrompts}
+                putawayBufferUnits={uiSnapshot.putawayBufferUnits}
+                manualRestocksCompleted={uiSnapshot.manualRestocksCompleted}
+                onFinishEarly={handleFinishMissionEarly}
+                onOpenDemo={
+                  activeMission.id === 1
+                    ? () => {
+                        setIsPlaying(false);
+                        setMissionDemoOpen(true);
+                      }
+                    : undefined
+                }
+              />
+            )}
+
+            <KpiStrip
+              compact
+              metrics={uiSnapshot.metrics}
+              routingAlgorithm={uiSnapshot.wms.routingAlgorithm}
+              telemetry={uiSnapshot.telemetry}
+              dispatchReadyCount={
+                uiSnapshot.manualPrompts.filter(
+                  (p) => p.kind === 'DISPATCH_TRUCK'
+                ).length
+              }
+            />
+          </div>
+        </div>
+
+        {/* Retrieve Top HUD Pill when collapsed */}
+        <div
+          className={`pointer-events-none absolute top-2 left-1/2 z-20 -translate-x-1/2 will-change-transform transition-all duration-250 ease-out ${
+            topHudOpen ? '-translate-y-4 opacity-0' : 'translate-y-0 opacity-100'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setTopHudOpen(true)}
+            title="Retrieve Top Telemetry HUD"
+            className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-700 shadow-md transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 ${
+              topHudOpen ? 'pointer-events-none' : 'pointer-events-auto'
+            }`}
+          >
+            <ChevronDown className="h-3.5 w-3.5 text-blue-600" />
+            <span>Show Telemetry HUD</span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.2 font-mono text-[10px] text-slate-600 tabular-nums">
+              SLA {uiSnapshot.metrics.slaCompliancePct.toFixed(0)}% ·{' '}
+              {uiSnapshot.metrics.uph} UPH
+            </span>
+          </button>
+        </div>
+
+        {/* Left & Right HUD Side Drawers */}
+        <div
+          className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-20 flex items-stretch justify-between transition-[top] duration-250 ease-out"
+          style={{ top: topHudOpen ? topHudHeight + 14 : 40 }}
+        >
+          <LeftHudDrawer
+            open={leftHudOpen}
+            onToggle={() => setLeftHudOpen((v) => !v)}
+            overlays={overlays}
+            onToggleOverlay={handleToggleOverlay}
+            blockAisleMode={blockAisleMode}
+            onToggleBlockAisleMode={() => setBlockAisleMode((b) => !b)}
+            isCampaignMode={Boolean(activeMission)}
+            metrics={uiSnapshot.metrics}
+            manualPrompts={uiSnapshot.manualPrompts}
+            events={uiSnapshot.events}
+          />
+
+          {/* Right Collapsible HUD (fixed w-72, GPU transform-only slide) */}
+          <div className="relative flex h-full shrink-0 items-start">
+            {/* Retrieve Right HUD Tab */}
+            <div
+              className={`absolute top-0 right-0 will-change-transform transition-all duration-250 ease-out ${
+                rightHudOpen
+                  ? 'pointer-events-none translate-x-4 opacity-0'
+                  : 'pointer-events-auto translate-x-0 opacity-100'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setRightHudOpen(true)}
+                title="Retrieve Operations & Chaos HUD"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 shadow-md transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+              >
+                <Sliders className="h-3.5 w-3.5 text-blue-600" />
+                <span>Controls</span>
+                <PanelRightOpen className="h-3.5 w-3.5 text-slate-500" />
+              </button>
+            </div>
+
+            {/* Expanded Right HUD Panel */}
+            <div
+              className={`flex h-full w-72 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md will-change-transform transition-all duration-250 ease-out ${
+                rightHudOpen
+                  ? 'pointer-events-auto translate-x-0 opacity-100'
+                  : 'pointer-events-none translate-x-[112%] opacity-0'
+              }`}
+            >
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-2.5 py-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRightHudOpen(false)}
+                  title="Collapse Operations & Chaos HUD"
+                  className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                </button>
+                <span className="text-[11px] font-semibold tracking-tight text-slate-800">
+                  Operations &amp; Chaos
+                </span>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <ControlSidebar
+                  activeTab={activeTab}
+                  onChangeTab={setActiveTab}
+                  activeScenario={uiSnapshot.activeScenario}
+                  layoutId={uiSnapshot.layoutId}
+                  isCampaignMode={Boolean(activeMission)}
+                  missionRules={uiSnapshot.missionRules}
+                  reslotsUsed={uiSnapshot.reslotsUsed}
+                  supplyDispatchesUsed={uiSnapshot.supplyDispatchesUsed}
+                  onChangeLayout={handleChangeLayout}
+                  onDispatchSupplyTruck={handleDispatchSupplyTruck}
+                  metrics={uiSnapshot.metrics}
+                  orderRatePerMin={uiSnapshot.orderRatePerMin}
+                  onChangeOrderRate={handleChangeOrderRate}
+                  wms={uiSnapshot.wms}
+                  waveBufferCount={uiSnapshot.waveBufferCount}
+                  onChangePickingStrategy={handleChangePickingStrategy}
+                  onChangeAllocationStrategy={handleChangeAllocationStrategy}
+                  onChangeRoutingAlgorithm={handleChangeRoutingAlgorithm}
+                  onReleaseWave={handleReleaseWave}
+                  isReslotted={uiSnapshot.isReslotted}
+                  reslotReport={uiSnapshot.reslotReport}
+                  onAutoReslot={handleAutoReslot}
+                  onSimulateDrift={handleSimulateDrift}
+                  chaos={uiSnapshot.chaos}
+                  resilience={uiSnapshot.resilience}
+                  dlq={uiSnapshot.dlq}
+                  blockAisleMode={blockAisleMode}
+                  onToggleBlockAisleMode={() => setBlockAisleMode((b) => !b)}
+                  onDropRandomHazard={handleDropRandomHazard}
+                  onClearAllHazards={handleClearAllHazards}
+                  onToggleScannerLatency={handleToggleScannerLatency}
+                  onToggleGhostStock={handleToggleGhostStock}
+                  onTriggerGhostStockNow={handleTriggerGhostStockNow}
+                  onToggleFlashSale={handleToggleFlashSale}
+                  onToggleDockDelay={handleToggleDockDelay}
+                  onToggleResilience={handleToggleResilience}
+                  onSetAllResilience={handleSetAllResilience}
+                  onRetryDlq={handleRetryDlq}
+                  workers={uiSnapshot.workers}
+                  selectedEntity={selectedEntity}
+                  selectedBin={uiSnapshot.selectedBin}
+                  selectedWorker={uiSnapshot.selectedWorker}
+                  onSelectEntity={handleSelectEntity}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <OperationalGuideModal
         open={guideOpen}
@@ -722,7 +896,11 @@ export function PlayPage({
         onSkip={handleCloseMissionDemo}
       />
 
-      <OnboardingTour open={tourOpen} onClose={handleCloseTour} />
+      <OnboardingTour
+        open={tourOpen}
+        onClose={handleCloseTour}
+        onEnsureTargetVisible={handleEnsureTourTargetVisible}
+      />
     </div>
   );
 }

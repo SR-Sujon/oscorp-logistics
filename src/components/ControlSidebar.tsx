@@ -101,6 +101,11 @@ function stateBadgeStyle(state: Worker['state']): string {
     case 'TRAVELING_TO_STAGING':
     case 'PUTAWAY_TRAVEL':
       return 'bg-amber-50 text-amber-800';
+    case 'TRAVELING_TO_CONVEYOR':
+    case 'PICKING_PARCEL':
+    case 'LOADING_TRAVEL':
+    case 'LOADING_TRUCK':
+      return 'bg-emerald-50 text-emerald-700';
     case 'TRAVELING_TO_PICK':
     case 'TRAVELING_TO_PACK':
       return 'bg-blue-50 text-blue-700';
@@ -125,6 +130,14 @@ function shortStateLabel(state: Worker['state']): string {
       return 'TO STAGE';
     case 'PUTAWAY_TRAVEL':
       return 'PUTAWAY';
+    case 'TRAVELING_TO_CONVEYOR':
+      return 'TO BELT';
+    case 'PICKING_PARCEL':
+      return 'PICKING';
+    case 'LOADING_TRAVEL':
+      return 'TO TRUCK';
+    case 'LOADING_TRUCK':
+      return 'LOADING';
     default:
       return state;
   }
@@ -304,20 +317,20 @@ export function ControlSidebar({
   return (
     <aside
       data-tour="sidebar"
-      className="flex w-full shrink-0 flex-col gap-3 xl:w-88"
+      className="flex w-full flex-col gap-2"
     >
       {/* 3-Tab Segmented Switcher */}
-      <div className="grid grid-cols-3 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+      <div className="grid grid-cols-3 rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
         <button
           type="button"
           onClick={() => onChangeTab('OPERATIONS')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'OPERATIONS'
               ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Sliders className="h-3.5 w-3.5" />
+          <Sliders className="h-3 w-3" />
           Ops
         </button>
 
@@ -330,7 +343,7 @@ export function ControlSidebar({
               : 'Chaos Engineering & Resilience Guardrails'
           }
           onClick={() => onChangeTab('CHAOS')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${
             chaosLocked
               ? 'cursor-not-allowed text-slate-400 opacity-65'
               : activeTab === 'CHAOS'
@@ -341,7 +354,7 @@ export function ControlSidebar({
           {chaosLocked ? (
             <Lock className="h-3 w-3" />
           ) : (
-            <ShieldAlert className="h-3.5 w-3.5" />
+            <ShieldAlert className="h-3 w-3" />
           )}
           Chaos
           {chaosLocked ? (
@@ -359,13 +372,13 @@ export function ControlSidebar({
         <button
           type="button"
           onClick={() => onChangeTab('INSPECTOR')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${
             activeTab === 'INSPECTOR'
               ? 'bg-slate-900 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Box className="h-3.5 w-3.5" />
+          <Box className="h-3 w-3" />
           Inspect
           {selectedEntity && (
             <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
@@ -376,7 +389,7 @@ export function ControlSidebar({
       {activeTab === 'OPERATIONS' && (
         <>
           {/* Order Pipeline & Intake */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <Layers className="h-3.5 w-3.5 text-blue-600" />
@@ -460,7 +473,7 @@ export function ControlSidebar({
           </div>
 
           {/* WMS Operational Levers */}
-          <div className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-700">
               WMS Operational Levers
             </div>
@@ -651,7 +664,7 @@ export function ControlSidebar({
           </div>
 
           {/* ABC Slotting Optimizer */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 ABC Slotting Optimizer
@@ -724,7 +737,7 @@ export function ControlSidebar({
           </div>
 
           {/* Inbound Supply & Outbound Fleet + Optional Sandbox Layout Selector */}
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <Truck className="h-3.5 w-3.5 text-indigo-600" />
@@ -830,7 +843,7 @@ export function ControlSidebar({
           )}
 
           {/* Resilience Guardrails */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <ShieldCheck className="h-4 w-4 text-emerald-600" />
@@ -942,7 +955,7 @@ export function ControlSidebar({
 
           {/* 5 Fault Injectors (Sandbox) OR Mission Incident Monitor (Campaign) */}
           {missionRules && !missionRules.allowManualFaultInjection ? (
-            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
                   <Lock className="h-3.5 w-3.5 text-slate-400" />
@@ -1025,7 +1038,7 @@ export function ControlSidebar({
               )}
             </div>
           ) : (
-            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-700">
                 Fault Injectors (Chaos Mode)
               </div>
@@ -1186,7 +1199,7 @@ export function ControlSidebar({
           )}
 
           {/* Dead-Letter Queue (DLQ) Card */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 Dead-Letter Queue (DLQ)
@@ -1265,7 +1278,7 @@ export function ControlSidebar({
       {activeTab === 'INSPECTOR' && (
         <div className="flex flex-1 flex-col gap-3">
           {selectedBin ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
@@ -1380,7 +1393,7 @@ export function ControlSidebar({
               </div>
             </div>
           ) : selectedWorker ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
@@ -1406,13 +1419,16 @@ export function ControlSidebar({
                         ? 'bg-indigo-600'
                         : selectedWorker.kind === 'FORKLIFT'
                           ? 'bg-amber-600'
-                          : 'bg-blue-600'
+                          : selectedWorker.kind === 'DOCK_LOADER'
+                            ? 'bg-emerald-600'
+                            : 'bg-blue-600'
                   }`}
                 >
                   {selectedWorker.kind === 'AMR' ? (
                     <Bot className="h-5 w-5" />
                   ) : selectedWorker.kind === 'PALLET_JACK' ||
-                    selectedWorker.kind === 'FORKLIFT' ? (
+                    selectedWorker.kind === 'FORKLIFT' ||
+                    selectedWorker.kind === 'DOCK_LOADER' ? (
                     <Truck className="h-5 w-5" />
                   ) : (
                     <User className="h-5 w-5" />
@@ -1427,7 +1443,9 @@ export function ControlSidebar({
                       ? 'Receiving · EPJ'
                       : selectedWorker.kind === 'FORKLIFT'
                         ? 'Putaway · Reach Truck'
-                        : `${selectedWorker.kind} · ${selectedWorker.assignedZone.replace('ZONE_', 'Zone ')}`}{' '}
+                        : selectedWorker.kind === 'DOCK_LOADER'
+                          ? 'Outbound · Dock Loader'
+                          : `${selectedWorker.kind} · ${selectedWorker.assignedZone.replace('ZONE_', 'Zone ')}`}{' '}
                     · {(selectedWorker.speedCellsPerSec * 2).toFixed(1)} m/s
                   </div>
                 </div>
@@ -1439,11 +1457,14 @@ export function ControlSidebar({
                     {selectedWorker.kind === 'PALLET_JACK' ||
                     selectedWorker.kind === 'FORKLIFT'
                       ? 'Pallets Moved'
-                      : 'Units Picked'}
+                      : selectedWorker.kind === 'DOCK_LOADER'
+                        ? 'Loads Moved'
+                        : 'Units Picked'}
                   </div>
                   <div className="mt-0.5 font-mono text-base font-semibold text-slate-900 tabular-nums">
                     {selectedWorker.kind === 'PALLET_JACK' ||
-                    selectedWorker.kind === 'FORKLIFT'
+                    selectedWorker.kind === 'FORKLIFT' ||
+                    selectedWorker.kind === 'DOCK_LOADER'
                       ? (selectedWorker.palletsMoved ?? 0)
                       : selectedWorker.unitsPicked}
                   </div>
@@ -1508,7 +1529,7 @@ export function ControlSidebar({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
                   Active Fleet Roster
@@ -1533,6 +1554,8 @@ export function ControlSidebar({
                         <Truck className="h-3.5 w-3.5 text-indigo-600" />
                       ) : w.kind === 'FORKLIFT' ? (
                         <Truck className="h-3.5 w-3.5 text-amber-600" />
+                      ) : w.kind === 'DOCK_LOADER' ? (
+                        <Truck className="h-3.5 w-3.5 text-emerald-600" />
                       ) : (
                         <User className="h-3.5 w-3.5 text-blue-600" />
                       )}
@@ -1544,13 +1567,17 @@ export function ControlSidebar({
                           ? 'RCV'
                           : w.kind === 'FORKLIFT'
                             ? 'PUT'
-                            : w.assignedZone.replace('ZONE_', 'Z')}
+                            : w.kind === 'DOCK_LOADER'
+                              ? 'OUT'
+                              : w.assignedZone.replace('ZONE_', 'Z')}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        {w.kind === 'PALLET_JACK' || w.kind === 'FORKLIFT'
+                        {w.kind === 'PALLET_JACK' ||
+                        w.kind === 'FORKLIFT' ||
+                        w.kind === 'DOCK_LOADER'
                           ? `${w.palletsMoved ?? 0}p`
                           : `${w.unitsPicked}u`}
                       </span>

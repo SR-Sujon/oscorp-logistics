@@ -122,6 +122,14 @@ export function rerouteWorker(
       goal = worker.activePutawayTask.stagingPoint;
       targetState = 'TRAVELING_TO_STAGING';
     }
+  } else if (worker.activeOutboundTask) {
+    if (worker.carryingPallet) {
+      goal = worker.activeOutboundTask.dockApronPoint;
+      targetState = 'LOADING_TRAVEL';
+    } else {
+      goal = worker.activeOutboundTask.pickupPoint;
+      targetState = 'TRAVELING_TO_CONVEYOR';
+    }
   } else if (worker.pickQueue.length > 0) {
     goal = worker.pickQueue[0].accessPoint;
     targetState = 'TRAVELING_TO_PICK';

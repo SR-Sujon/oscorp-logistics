@@ -152,7 +152,12 @@ export interface ZonePickTask {
   stops: PickStop[];
 }
 
-export type WorkerKind = 'PICKER' | 'AMR' | 'PALLET_JACK' | 'FORKLIFT';
+export type WorkerKind =
+  | 'PICKER'
+  | 'AMR'
+  | 'PALLET_JACK'
+  | 'FORKLIFT'
+  | 'DOCK_LOADER';
 
 export type WorkerState =
   | 'IDLE'
@@ -166,6 +171,10 @@ export type WorkerState =
   | 'TRAVELING_TO_STAGING'
   | 'PUTAWAY_TRAVEL'
   | 'RESTOCKING'
+  | 'TRAVELING_TO_CONVEYOR'
+  | 'PICKING_PARCEL'
+  | 'LOADING_TRAVEL'
+  | 'LOADING_TRUCK'
   | 'RETURNING'
   | 'BLOCKED';
 
@@ -185,6 +194,27 @@ export interface PutawayTask {
   stagingSlotId: string | null;
   stagingPoint: Point;
   units: number;
+}
+
+export interface OutboundLoadTask {
+  id: string;
+  orderId: string;
+  dockId: string;
+  pickupPoint: Point;
+  dockApronPoint: Point;
+}
+
+export interface ConveyorParcel {
+  id: string;
+  orderId: string;
+  packStationId: string;
+  dockId: string;
+  priority: OrderPriority;
+  waypoints: Point[];
+  progress: number;
+  durationSec: number;
+  x: number;
+  y: number;
 }
 
 export interface Worker {
@@ -210,6 +240,7 @@ export interface Worker {
   carryingPallet?: boolean;
   activeReceivingTask?: ReceivingTask | null;
   activePutawayTask?: PutawayTask | null;
+  activeOutboundTask?: OutboundLoadTask | null;
   palletsMoved?: number;
 }
 
@@ -408,6 +439,7 @@ export interface VisualOverlays {
   heatmap: boolean;
   abcSlotting: boolean;
   pathTrails: boolean;
+  conveyors?: boolean;
 }
 
 export type SelectedEntity =
@@ -440,6 +472,7 @@ export interface MetricsSnapshot {
   manualRestocksCompleted: number;
   pendingManualActions: number;
   putawayBufferUnits: number;
+  conveyorParcelsInTransit: number;
 }
 
 export type SimEventType =
@@ -508,6 +541,8 @@ export interface SimulationState {
   networkHub: NetworkHubNode;
   receivingTasks: ReceivingTask[];
   putawayTasks: PutawayTask[];
+  conveyorParcels: ConveyorParcel[];
+  outboundLoadTasks: OutboundLoadTask[];
   nextChoreSeq: number;
   incidents: ActiveIncident[];
   nextIncidentSeq: number;

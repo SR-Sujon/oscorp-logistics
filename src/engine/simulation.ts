@@ -21,6 +21,7 @@ import {
 import type {
   ActiveIncident,
   AllocationStrategy,
+  ConveyorParcel,
   DlqEntry,
   IncidentKind,
   LayoutId,
@@ -30,6 +31,7 @@ import type {
   Order,
   OrderLine,
   OrderPriority,
+  OutboundDock,
   PackStation,
   PickingStrategy,
   PickStop,
@@ -417,6 +419,20 @@ function assignOrdersToIdleWorkers(state: SimulationState): void {
 
   if (state.queuedOrderIds.length === 0) return;
 
+  // Hold Batch dispatch briefly until batchSize orders accumulate (or max wait expires)
+  // so Batch picking genuinely groups multi-order trips and amortizes pick travel.
+  if (
+    state.wms.pickingStrategy === 'BATCH' &&
+    state.queuedOrderIds.length < state.wms.batchSize
+  ) {
+    const oldest = state.orders[state.queuedOrderIds[0]];
+    const waitSec = oldest ? state.simSeconds - oldest.createdAtSec : 0;
+    const maxWait = oldest?.priority === 'EXPRESS' ? 1.8 : 3.0;
+    if (waitSec < maxWait) {
+      return;
+    }
+  }
+
   const isBatchMode =
     state.wms.pickingStrategy === 'BATCH' ||
     state.wms.pickingStrategy === 'WAVE';
@@ -564,6 +580,47 @@ function assignMachineChores(state: SimulationState): void {
     worker.path = path;
     worker.pathIndex = 0;
     worker.state = 'TRAVELING_TO_STAGING';
+  }
+
+  // 4. Outbound Dock Loaders (DOCK_LOADER): Conveyor Spur -> Docked Delivery Truck
+  for (const worker of state.workers) {
+    if (worker.kind !== 'DOCK_LOADER' || worker.state !== 'IDLE') continue;
+    if (state.outboundLoadTasks.length === 0) break;
+
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < state.outboundLoadTasks.length; i++) {
+      const candidate = state.outboundLoadTasks[i];
+      const d =
+        Math.abs(candidate.pickupPoint.x - worker.x) +
+        Math.abs(candidate.pickupPoint.y - worker.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+
+    const [task] = state.outboundLoadTasks.splice(bestIdx, 1);
+    if (!task) continue;
+
+    const workerPos = { x: Math.round(worker.x), y: Math.round(worker.y) };
+    const path = findRoute(
+      state.grid,
+      workerPos,
+      task.pickupPoint,
+      state.wms.routingAlgorithm,
+      state.heatmap
+    );
+    if (path.length === 0) {
+      worker.state = 'BLOCKED';
+      worker.activeOutboundTask = task;
+      continue;
+    }
+    worker.activeOutboundTask = task;
+    worker.carryingPallet = false;
+    worker.path = path;
+    worker.pathIndex = 0;
+    worker.state = 'TRAVELING_TO_CONVEYOR';
   }
 }
 
@@ -1227,14 +1284,101 @@ function stepWorkers(state: SimulationState, dtSeconds: number): void {
         break;
       }
 
+      case 'TRAVELING_TO_CONVEYOR': {
+        const arrived = advanceWorkerAlongPath(state, worker, dtSeconds);
+        if (arrived) {
+          worker.state = 'PICKING_PARCEL';
+          worker.dwellTimerSec = 0.14;
+        }
+        break;
+      }
+
+      case 'PICKING_PARCEL': {
+        worker.dwellTimerSec -= dtSeconds;
+        if (worker.dwellTimerSec > 0) break;
+        const task = worker.activeOutboundTask;
+        if (!task) {
+          worker.state = 'IDLE';
+          break;
+        }
+        worker.carryingPallet = true;
+        const dockPath = findRoute(
+          state.grid,
+          { x: Math.round(worker.x), y: Math.round(worker.y) },
+          task.dockApronPoint,
+          state.wms.routingAlgorithm,
+          state.heatmap
+        );
+        if (dockPath.length > 0) {
+          worker.path = dockPath;
+          worker.pathIndex = 0;
+          worker.state = 'LOADING_TRAVEL';
+        } else {
+          worker.state = 'BLOCKED';
+        }
+        break;
+      }
+
+      case 'LOADING_TRAVEL': {
+        const arrived = advanceWorkerAlongPath(state, worker, dtSeconds);
+        if (arrived) {
+          worker.state = 'LOADING_TRUCK';
+          worker.dwellTimerSec = 0.18;
+        }
+        break;
+      }
+
+      case 'LOADING_TRUCK': {
+        worker.dwellTimerSec -= dtSeconds;
+        if (worker.dwellTimerSec > 0) break;
+        const task = worker.activeOutboundTask;
+        if (task) {
+          const order = state.orders[task.orderId];
+          const dock = state.outboundDocks.find((d) => d.id === task.dockId);
+          if (order && dock) {
+            completeOutboundLoad(state, order, dock, worker.label);
+          }
+          worker.palletsMoved = (worker.palletsMoved ?? 0) + 1;
+        }
+        worker.carryingPallet = false;
+        worker.activeOutboundTask = null;
+
+        if (state.outboundLoadTasks.length > 0) {
+          worker.path = [];
+          worker.pathIndex = 0;
+          worker.state = 'IDLE';
+          break;
+        }
+
+        const homePath = findRoute(
+          state.grid,
+          { x: Math.round(worker.x), y: Math.round(worker.y) },
+          worker.homePoint,
+          state.wms.routingAlgorithm,
+          state.heatmap
+        );
+        if (homePath.length > 1) {
+          worker.path = homePath;
+          worker.pathIndex = 0;
+          worker.state = 'RETURNING';
+        } else {
+          worker.path = [];
+          worker.pathIndex = 0;
+          worker.state = 'IDLE';
+        }
+        break;
+      }
+
       case 'RETURNING': {
         const hasWork =
           worker.kind === 'PALLET_JACK'
             ? state.receivingTasks.length > 0
             : worker.kind === 'FORKLIFT'
               ? state.putawayTasks.length > 0
-              : state.queuedOrderIds.length > 0 ||
-                state.zoneTaskQueues[worker.assignedZone].length > 0;
+              : worker.kind === 'DOCK_LOADER'
+                ? state.outboundLoadTasks.length > 0
+                : state.queuedOrderIds.length > 0 ||
+                  state.zoneTaskQueues[worker.assignedZone].length > 0;
         if (hasWork) {
           worker.state = 'IDLE';
           worker.path = [];
@@ -1277,6 +1421,95 @@ function getTargetDockForOrder(
   return freightDocks[0] ?? state.outboundDocks[state.outboundDocks.length - 1];
 }
 
+function interpolatePolyline(waypoints: Point[], progress: number): Point {
+  if (waypoints.length === 0) return { x: 0, y: 0 };
+  if (waypoints.length === 1 || progress <= 0) return waypoints[0];
+  if (progress >= 1) return waypoints[waypoints.length - 1];
+
+  let totalLen = 0;
+  const segLens: number[] = [];
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const len = Math.hypot(
+      waypoints[i + 1].x - waypoints[i].x,
+      waypoints[i + 1].y - waypoints[i].y
+    );
+    segLens.push(len);
+    totalLen += len;
+  }
+  if (totalLen <= 0) return waypoints[waypoints.length - 1];
+
+  let targetDist = progress * totalLen;
+  for (let i = 0; i < segLens.length; i++) {
+    const segLen = segLens[i];
+    if (targetDist <= segLen || i === segLens.length - 1) {
+      const t = segLen > 0 ? Math.min(1, Math.max(0, targetDist / segLen)) : 1;
+      return {
+        x: waypoints[i].x + (waypoints[i + 1].x - waypoints[i].x) * t,
+        y: waypoints[i].y + (waypoints[i + 1].y - waypoints[i].y) * t,
+      };
+    }
+    targetDist -= segLen;
+  }
+  return waypoints[waypoints.length - 1];
+}
+
+function completeOutboundLoad(
+  state: SimulationState,
+  order: Order,
+  dock: OutboundDock,
+  loaderLabel: string
+): void {
+  if (order.status === 'SHIPPED') return;
+
+  if (state.manualOperations) {
+    if (!dock.delayed) {
+      const loadedTruck = loadOrderIntoDockedTruck(state, dock.id, order.id);
+      if (loadedTruck) {
+        order.status = 'STAGED';
+        appendEvent(
+          state,
+          'PACK_COMPLETED',
+          `${loaderLabel} loaded ${order.id} onto ${loadedTruck.label} at ${dock.label}`,
+          order.id
+        );
+        return;
+      }
+    }
+
+    order.status = 'STAGED';
+    if (!dock.stagedOrderIds.includes(order.id)) {
+      dock.stagedOrderIds.push(order.id);
+    }
+    return;
+  }
+
+  // Free Sandbox auto-dispatch flow
+  const fullWaitingTruck = state.trucks.some(
+    (t) =>
+      t.direction === 'OUTBOUND' &&
+      t.dockId === dock.id &&
+      t.phase === 'DOCKED' &&
+      t.awaitingAction === 'DISPATCH' &&
+      t.cargoCount >= t.cargoCapacity
+  );
+
+  if (dock.delayed || fullWaitingTruck) {
+    order.status = 'STAGED';
+    if (!dock.stagedOrderIds.includes(order.id)) {
+      dock.stagedOrderIds.push(order.id);
+    }
+    return;
+  }
+
+  const { cycleTime, slaMet } = finalizeOrderShipment(state, order, dock);
+  appendEvent(
+    state,
+    'ORDER_SHIPPED',
+    `${loaderLabel} loaded & shipped ${order.id} via ${dock.label} (${cycleTime.toFixed(1)}s${slaMet ? '' : ' · SLA Late'})`,
+    order.id
+  );
+}
+
 function stepPackStations(state: SimulationState, dtSeconds: number): void {
   const scannerLag = getScannerLagSec(state);
 
@@ -1309,41 +1542,10 @@ function stepPackStations(state: SimulationState, dtSeconds: number): void {
         : getTargetDockForOrder(state, order);
     order.dockId = dock.id;
 
-    if (state.manualOperations) {
-      if (!dock.delayed) {
-        const loadedTruck = loadOrderIntoDockedTruck(state, dock.id, order.id);
-        if (loadedTruck) {
-          order.status = 'STAGED';
-          ps.activeOrderId = undefined;
-          ps.packTimerSec = 0;
-          ps.ordersPacked += 1;
-          appendEvent(
-            state,
-            'PACK_COMPLETED',
-            `${order.id} loaded onto ${loadedTruck.label} at ${dock.label}`,
-            order.id
-          );
-          continue;
-        }
-      }
-
-      if (dock.stagedOrderIds.length < dock.stagingCapacity) {
-        order.status = 'STAGED';
-        dock.stagedOrderIds.push(order.id);
-        ps.activeOrderId = undefined;
-        ps.packTimerSec = 0;
-        ps.ordersPacked += 1;
-      } else {
-        // Outbound staging full: apply backpressure stall at Pack Station
-        ps.packTimerSec = 0;
-      }
-      continue;
-    }
-
-    // Free Sandbox auto-dispatch flow
-    // Check if outbound truck at this dock is full & awaiting manual dispatch
+    // Backpressure stall if target dock cannot accept more staged orders
     const fullWaitingTruck =
       state.manualOperations &&
+      !dock.delayed &&
       state.trucks.some(
         (t) =>
           t.direction === 'OUTBOUND' &&
@@ -1353,32 +1555,80 @@ function stepPackStations(state: SimulationState, dtSeconds: number): void {
           t.cargoCount >= t.cargoCapacity
       );
 
-    if (dock.delayed || fullWaitingTruck) {
-      if (dock.stagedOrderIds.length < dock.stagingCapacity) {
-        dock.stagedOrderIds.push(order.id);
-        ps.activeOrderId = undefined;
-        ps.packTimerSec = 0;
-        ps.ordersPacked += 1;
-      } else {
-        // Outbound staging full: apply backpressure stall at Pack Station
-        ps.packTimerSec = 0;
-      }
+    if (
+      (dock.delayed || fullWaitingTruck) &&
+      dock.stagedOrderIds.length >= dock.stagingCapacity
+    ) {
+      ps.packTimerSec = 0;
       continue;
     }
 
+    // Release pack station and induct carton onto motorized outfeed conveyor
+    order.status = 'STAGED';
     ps.activeOrderId = undefined;
     ps.packTimerSec = 0;
     ps.ordersPacked += 1;
 
-    const { cycleTime, slaMet } = finalizeOrderShipment(state, order, dock);
-
-    appendEvent(
-      state,
-      'ORDER_SHIPPED',
-      `${order.id} shipped via ${dock.label} (${cycleTime.toFixed(1)}s${slaMet ? '' : ' · SLA Late'})`,
-      order.id
-    );
+    const dockMidY = Math.round((dock.yStart + dock.yEnd) / 2);
+    const waypoints: Point[] = [
+      { x: ps.x + ps.width, y: ps.y },
+      { x: 39, y: ps.y },
+      { x: 39, y: dockMidY },
+    ];
+    state.nextChoreSeq += 1;
+    const parcel: ConveyorParcel = {
+      id: `PCL-${state.nextChoreSeq}`,
+      orderId: order.id,
+      packStationId: ps.id,
+      dockId: dock.id,
+      priority: order.priority,
+      waypoints,
+      progress: 0,
+      durationSec: 0.75,
+      x: waypoints[0].x,
+      y: waypoints[0].y,
+    };
+    state.conveyorParcels.push(parcel);
   }
+}
+
+function stepConveyors(state: SimulationState, dtSeconds: number): void {
+  if (state.conveyorParcels.length === 0) return;
+
+  const stillInTransit: ConveyorParcel[] = [];
+  for (const parcel of state.conveyorParcels) {
+    const srcPack = state.packStations.find(
+      (p) => p.id === parcel.packStationId
+    );
+    if ((srcPack?.jammed || srcPack?.printerError) && parcel.progress < 0.25) {
+      stillInTransit.push(parcel);
+      continue;
+    }
+
+    parcel.progress = Math.min(
+      1,
+      parcel.progress + dtSeconds / Math.max(0.2, parcel.durationSec)
+    );
+    const pos = interpolatePolyline(parcel.waypoints, parcel.progress);
+    parcel.x = pos.x;
+    parcel.y = pos.y;
+
+    if (parcel.progress >= 1) {
+      const dock = state.outboundDocks.find((d) => d.id === parcel.dockId);
+      const dockMidY = dock ? Math.round((dock.yStart + dock.yEnd) / 2) : Math.round(pos.y);
+      state.nextChoreSeq += 1;
+      state.outboundLoadTasks.push({
+        id: `OUT-${state.nextChoreSeq}`,
+        orderId: parcel.orderId,
+        dockId: parcel.dockId,
+        pickupPoint: { x: 39, y: dockMidY },
+        dockApronPoint: { x: 40, y: dockMidY },
+      });
+    } else {
+      stillInTransit.push(parcel);
+    }
+  }
+  state.conveyorParcels = stillInTransit;
 }
 
 function updateHeatmap(state: SimulationState, dtSeconds: number): void {
@@ -1386,9 +1636,10 @@ function updateHeatmap(state: SimulationState, dtSeconds: number): void {
   for (let y = 0; y < state.height; y++) {
     const row = state.heatmap[y];
     for (let x = 0; x < state.width; x++) {
-      if (row[x] > 0.01) {
-        row[x] *= decay;
-      } else {
+      const val = row[x];
+      if (val > 0.01) {
+        row[x] = val * decay;
+      } else if (val !== 0) {
         row[x] = 0;
       }
     }
@@ -1506,6 +1757,7 @@ function computeMetrics(state: SimulationState): MetricsSnapshot {
     manualRestocksCompleted: state.manualRestocksCompleted,
     pendingManualActions: state.manualPrompts.length,
     putawayBufferUnits: state.putawayBufferUnits,
+    conveyorParcelsInTransit: state.conveyorParcels.length,
   };
 }
 
@@ -2260,6 +2512,8 @@ export function createInitialSimulation(
     networkHub: blueprint.networkHub,
     receivingTasks: [],
     putawayTasks: [],
+    conveyorParcels: [],
+    outboundLoadTasks: [],
     nextChoreSeq: 0,
     incidents: [],
     nextIncidentSeq: 0,
@@ -2343,6 +2597,7 @@ export function createInitialSimulation(
       manualRestocksCompleted: 0,
       pendingManualActions: 0,
       putawayBufferUnits: 120,
+      conveyorParcelsInTransit: 0,
     },
   };
 
@@ -2363,9 +2618,15 @@ export function createInitialSimulation(
   return state;
 }
 
+export function refreshSimulationMetrics(state: SimulationState): void {
+  rebuildManualPrompts(state);
+  state.metrics = computeMetrics(state);
+}
+
 export function stepSimulation(
   state: SimulationState,
-  dtSeconds: number
+  dtSeconds: number,
+  options?: { skipMetrics?: boolean }
 ): void {
   if (dtSeconds <= 0) return;
 
@@ -2393,11 +2654,14 @@ export function stepSimulation(
   assignMachineChores(state);
   stepWorkers(state, dtSeconds);
   stepPackStations(state, dtSeconds);
+  stepConveyors(state, dtSeconds);
   stepTrucks(state, dtSeconds, appendEvent);
   stepIncidents(state, dtSeconds);
   updateHeatmap(state, dtSeconds);
-  rebuildManualPrompts(state);
-  state.metrics = computeMetrics(state);
+  if (!options?.skipMetrics) {
+    rebuildManualPrompts(state);
+    state.metrics = computeMetrics(state);
+  }
 
   state.telemetryAccumulatorSec += dtSeconds;
   if (state.telemetryAccumulatorSec >= TELEMETRY_INTERVAL_SEC) {

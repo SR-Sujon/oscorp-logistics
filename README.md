@@ -1,22 +1,23 @@
 # Oscorp Logistics — Warehouse Operations Simulator & Chaos Fulfillment Digital Twin
 
-> An interactive **Logistics Operations Simulator & Real-Time Warehouse Digital Twin** built with a **Clean Light Enterprise SaaS** UI—featuring an executive **Homepage (`/`)**, a **10-Mission Progressive Campaign & Free Sandbox (`/play`)**, **5 Warehouse Topologies (`48 × 28`)**, **Physical Pallet Jack & Forklift Operations**, and **Animated Inbound & Outbound Delivery Trucks**. Runs **100% client-side** at 60fps with zero backend setup.
+> An interactive **Logistics Operations Simulator & Real-Time Warehouse Digital Twin** built with a **Clean Light Enterprise SaaS** UI—featuring an executive **Homepage (`/`)**, a **Fixed-Viewport Control Tower (`/play`) with Smooth Collapsible Top / Left / Right HUDs**, **10-Mission Progressive Campaign & Free Sandbox**, **5 Warehouse Topologies (`48 × 28`)**, **Motorized Sortation Conveyor Belts**, and **Physical Pallet Jack, Reach Forklift & Outbound Dock Loader Operations**. Runs **100% client-side** at 60fps with zero backend setup.
 
-[![Version 1.1.0](https://img.shields.io/badge/Version-1.1.0-2563EB?style=flat-square)](package.json)
+[![Version 1.2.0](https://img.shields.io/badge/Version-1.2.0-2563EB?style=flat-square)](package.json)
 [![React 19](https://img.shields.io/badge/React-19-2563EB?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-32_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-34_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
 
 **Live Demo:** [`oscorp-logistics.vercel.app`](https://oscorp-logistics.vercel.app) · **Author:** Saidur Rahman Sujon ([sr-sujon.com](https://sr-sujon.com)) · Author of [*Architecting for Scale & Chaos*](https://sujoncyb.gumroad.com/l/the-solution-architects-handbook)
 
 ### At a Glance
-* **Two-Page Simulator & Control Tower (`/` + `/play`):** Executive Homepage introducing the fulfillment loop, a **10-Mission Campaign** (`90s → 300s`, `S/A/B/C` Architect ranks + passcode-gated **Unlock All**), and an unrestricted **Free Sandbox**.
-* **Map-Only Clickable Floor Actions & Repair Cooldowns:** In Campaign Mode, shifts cannot be won AFK—players actively click pulsing popups directly on the warehouse floorplan (the top HUD Active Floor Alerts strip is a read-only ticker) to **`UNLOAD`** inbound supply semis, **`RESTOCK`** low bins, **`DISPATCH`** `100%`-full outbound carriers (with an automatic `≤15s` amber **`CUTOFF`** override near SLA expiry), and resolve real-world operational incidents with live **`5s–9s` repair cooldowns**: **`FIX PRINTER` (`6s`)**, **`CALL INFRA` (`9s`)**, **`REBOOT RF` (`6s`)**, **`FIX JAM` (`5s`)**, and **`CLEAR SPILL` (`5s`)**.
-* **Animated Pre-Mission 1 Operations Demo:** Before Shift 1 begins (with the timer paused), an interactive 4-slide animated SVG demo (`MissionDemoModal`) walks players through `Auto-Reslot (ABC)`, `RESTOCK` via staging & forklifts, `UNLOAD`/`DISPATCH`, and `5s–9s` incident repair cooldowns.
-* **Homepage Reset Progress & Anti-Cheat Shift Flow:** Reset all campaign progress back to Mission 1 directly from the Homepage **Reset Progress** control (mid-shift `Reset` is hidden in Campaign Mode so shifts cannot be aborted mid-run to cheat). Displays **`v1.1.0`** in the Homepage footer.
-* **48 × 28 Multi-Layout Digital Twin:** Switch across **5 distinct warehouse floorplans** (`Classic`, `Narrow Aisle`, `Split-Wing`, `Cross-Dock`, `Mega Hub`) scaling from `120` to `192` lot-tracked bins, **`8` Temporary Putaway Staging Slots (`STG-1..8`)**, a Facility **IT / Network Hub (`NET-HUB`)**, and **`14–18` operator & machine units** (`6–8` Pickers, `4–6` AMRs, `2` Receiving Electric Pallet Jacks `EPJ`, `2` Putaway Reach Forklifts `FLT`).
+* **Fixed-Background Control Tower & Smooth Collapsible HUDs (`/play`):** The `48 × 28` floorplan stays locked in a full-viewport (`h-screen overflow-hidden`) canvas with accidental wheel-zoom disabled, surrounded by independently collapsible **Top HUD** (`MissionHudBar` + `KpiStrip`), **Left HUD** (`LeftHudDrawer` with Overlays, Legend, Flow Counters, Read-Only Alerts & `EventStreamBar`), and **Right HUD** (`ControlSidebar`: `Ops`, `Chaos`, `Inspect`) with docked retrieve handles.
+* **Motorized Conveyor Belts & Outbound Dock Loaders:** Packed orders exit `Pack 1..5` onto animated roller **Outfeed & Sortation Conveyor Belts** (`x = 39` spine → dock spurs) where **Outbound Dock Loader (`LDR`)** operator machines physically carry parcels to docked trailers along the outbound apron (`x = 40`).
+* **Map-Only Clickable Floor Actions & Repair Cooldowns:** In Campaign Mode, shifts cannot be won AFK—players actively click pulsing popups directly on the warehouse floorplan (the HUD alert list is a read-only ticker) to **`UNLOAD`** inbound supply semis, **`RESTOCK`** low bins, **`DISPATCH`** `100%`-full outbound carriers (with an automatic `≤15s` amber **`CUTOFF`** override near SLA expiry), and resolve real-world operational incidents with live **`5s–9s` repair cooldowns**: **`FIX PRINTER` (`6s`)**, **`CALL INFRA` (`9s`)**, **`REBOOT RF` (`6s`)**, **`FIX JAM` (`5s`)**, and **`CLEAR SPILL` (`5s`)**.
+* **Animated Pre-Mission 1 Operations Demo:** Before Shift 1 begins (with the timer paused), an interactive 4-slide animated SVG demo (`MissionDemoModal`) walks players through `Auto-Reslot (ABC)`, `RESTOCK` via staging & forklifts, `UNLOAD`/Conveyor/Dock Loader/`DISPATCH`, and `5s–9s` incident repair cooldowns.
+* **Homepage Reset Progress & Anti-Cheat Shift Flow:** Reset all campaign progress back to Mission 1 directly from the Homepage **Reset Progress** control (mid-shift `Reset` is hidden in Campaign Mode so shifts cannot be aborted mid-run to cheat). Displays **`v1.2.0`** in the Homepage footer.
+* **48 × 28 Multi-Layout Digital Twin:** Switch across **5 distinct warehouse floorplans** (`Classic`, `Narrow Aisle`, `Split-Wing`, `Cross-Dock`, `Mega Hub`) scaling from `120` to `192` lot-tracked bins, **`8` Temporary Putaway Staging Slots (`STG-1..8`)**, a Facility **IT / Network Hub (`NET-HUB`)**, and **`16–21` operator & machine units** (`6–8` Pickers, `4–6` AMRs, `2` Receiving Electric Pallet Jacks `EPJ`, `2` Putaway Reach Forklifts `FLT`, `2–3` Outbound Dock Loaders `LDR`).
 * **Physical Inbound Receiving, Staging & Outbound Trucks:** West Yard `SUPPLY_SEMI` trucks unload onto dock aprons where **Receiving `EPJ` Operators** haul pallets into **Temporary Staging (`STG-1..8`)**, and **Putaway `FORKLIFT` Operators** physically drive stock into low rack bins on **`RESTOCK`**; East Yard Express Vans, Ground Box Trucks, and Freight Semis load packed orders and depart.
 * **Enterprise WMS + Chaos Resilience:** Live **Single / Batch / Wave / Zone** picking, **FIFO / FEFO / Nearest** allocation, **A\* / Congestion A\* / S-Shape** routing, **ABC Auto-Reslot**, **5 live Chaos faults**, and **3 self-healing guardrails** (**Dynamic Re-routing**, **Idempotent Retry + DLQ**, **Wave Backpressure**).
 * **Guided Onboarding:** Auto-launching **Animated Pre-Mission 1 Operations Demo**, **5-step Interactive Spotlight Tour** (`Skip Tour` & replay), hover `(i)` tooltips across every lever/KPI, and an in-app **Ops Guide** with Scenario Playbooks & searchable Glossary.
@@ -41,9 +42,10 @@
 
 Most logistics portfolio projects stop at static CRUD dashboards. **Oscorp Logistics** turns enterprise fulfillment into an interactive operational simulator that teaches both **Warehouse Management (WMS)** and **Fault-Tolerant Distributed Systems**:
 
-* **Homepage (`/` — `HomePage.tsx`):** Presents the end-to-end fulfillment pipeline, an interactive **10-Mission Campaign Map** (with saved `S/A/B/C` ranks & stars in `localStorage`, **Reset Progress** back to Mission 1, a passcode-gated **Unlock All** control, and a `v1.1.0` footer), and a dual-audience **"Behind the Operations"** section (`Operations Impact` ↔ `Technical View`).
+* **Homepage (`/` — `HomePage.tsx`):** Presents the end-to-end fulfillment pipeline, an interactive **10-Mission Campaign Map** (with saved `S/A/B/C` ranks & stars in `localStorage`, **Reset Progress** back to Mission 1, a passcode-gated **Unlock All** control, and a `v1.2.0` footer), and a dual-audience **"Behind the Operations"** section (`Operations Impact` ↔ `Technical View`).
 * **Play Page (`/play` — `PlayPage.tsx`):**
-  * **Campaign Mode (`/play?mission=1..10`):** Play escalating timed shifts (`90s → 300s`) starting with an **Animated Operations Demo** before Mission 1, progressive level-by-level **Ops & Chaos unlocks**, strict simulator upper limits (fixed order rate, reslot/supply/restock caps, full-capacity outbound dispatch with `≤15s` SLA cutoff override, locked manual fault injection, no mid-shift reset), map-only clickable floor popups (with a read-only HUD alert strip) & `5s–9s` incident repair cooldowns, and an end-of-shift `MissionDebriefModal` scorecard.
+  * **Fixed Background + Collapsible HUDs:** Full-viewport fixed floorplan canvas with wheel-zoom lock (button zoom/fit + drag pan), paired with smooth collapsible **Top HUD**, **Left HUD** (`LeftHudDrawer`), and **Right HUD** (`ControlSidebar`) with docked retrieve handles.
+  * **Campaign Mode (`/play?mission=1..10`):** Play escalating timed shifts (`90s → 300s`) starting with an **Animated Operations Demo** before Mission 1, progressive level-by-level **Ops & Chaos unlocks**, strict simulator upper limits (fixed order rate, reslot/supply/restock caps, full-capacity outbound dispatch with `≤15s` SLA cutoff override, locked manual fault injection, no mid-shift reset), map-only clickable floor popups & `5s–9s` incident repair cooldowns, and an end-of-shift `MissionDebriefModal` scorecard.
   * **Free Sandbox (`/play?mode=sandbox`):** Unrestricted control tower with 3 Scenario Presets (`Baseline`, `Black Friday 3x`, `Chaos Drill`), a 5-Layout Floorplan switcher, manual Supply Truck dispatch, and full Chaos injectors.
 
 ---
@@ -53,17 +55,17 @@ Most logistics portfolio projects stop at static CRUD dashboards. **Oscorp Logis
 The simulation expands across a **`48 × 28` logical grid** (`2.0m / cell` = `96m × 56m`) built in [`src/engine/layout.ts`](src/engine/layout.ts):
 
 * **West Truck Yard (`x: 0..4`) & Inbound Bays (`x: 5..6`):** Animated `SUPPLY_SEMI` trucks drive in and dock at `INB-1..3`; clicking **`UNLOAD`** dispatches **Receiving Electric Pallet Jack (`EPJ`)** operators to haul `4 × 60u` pallets (`240u`) onto the staging floor before trucks pull away.
-* **Temporary Putaway Staging (`x: 7..11`) & Interior Fulfillment Floor (`x: 12..39`):** **`8` Temporary Staging Slots (`STG-1..8` at `x: 8, 10`)** buffer inbound inventory until **Putaway Reach Forklift (`FORKLIFT`)** operators drive pallets to rack bins on **`RESTOCK`**, alongside storage racks (`Zones C / B / A` across `x: 12..34`), `4–5` Pack & Sort stations (`x: 35..36`), a Facility **IT / Network Hub (`NET-HUB` at `x: 36..37, y: 1..2`)**, and a `14–18` unit mixed operator & MHE fleet (`6–8` Human Pickers at `6.8 m/s`, `4–6` AMRs at `9.6 m/s`, `2` Receiving `EPJ`s, `2` Putaway `FORKLIFT`s).
-* **East Dispatch Yard (`x: 43..47`) & Outbound Bays (`x: 40..42`):** `EXPRESS_VAN` (cap `6`), `GROUND_BOX` (cap `10`), and `FREIGHT_SEMI` (cap `12`) trucks dock, display live cargo fill bars, and depart when full (or via `≤15s` amber carrier `CUTOFF`).
+* **Temporary Putaway Staging (`x: 7..11`) & Interior Fulfillment Floor (`x: 12..40`):** **`8` Temporary Staging Slots (`STG-1..8` at `x: 8, 10`)** buffer inbound inventory until **Putaway Reach Forklift (`FORKLIFT`)** operators drive pallets to rack bins on **`RESTOCK`**, alongside storage racks (`Zones C / B / A` across `x: 12..34`), `4–5` Pack & Sort stations (`x: 36..37`), motorized **Pack Outfeed & Sortation Conveyor Belts (`x: 38..39`)**, Facility **IT / Network Hub (`NET-HUB` at `x: 36..37, y: 1..2`)**, and a `16–21` unit mixed operator & MHE fleet (`6–8` Human Pickers at `7.6 m/s`, `4–6` AMRs at `10.4 m/s`, `2` Receiving `EPJ`s, `2` Putaway `FORKLIFT`s, and `2–3` Outbound `DOCK_LOADER`s at `x: 40`).
+* **East Dispatch Yard (`x: 43..47`) & Outbound Bays (`x: 41..42`):** `EXPRESS_VAN` (cap `6`), `GROUND_BOX` (cap `10`), and `FREIGHT_SEMI` (cap `12`) trucks dock, receive packed cartons carried off the conveyor spurs by **Dock Loader (`LDR`)** machines, display live cargo fill bars, and depart when full (or via `≤15s` amber carrier `CUTOFF`).
 
 ### The 5 Warehouse Topologies
 | Layout ID | Rack Bins | Inbound / Pack / Outbound | Fleet | Architectural Challenge |
 | :--- | :---: | :---: | :---: | :--- |
-| **`CLASSIC`** | `120` | `2 / 4 / 3` | `14` (`6` Pickers, `4` AMRs, `2` EPJ, `2` Forklifts) | Open linear cross-aisles for core slotting, staging & truck flow |
-| **`NARROW_AISLE`** | `168` | `2 / 4 / 3` | `14` (`6` Pickers, `4` AMRs, `2` EPJ, `2` Forklifts) | Tight 1-cell vertical corridors → rewards `Batch` & `Congestion A*` |
-| **`SPLIT_WING`** | `120` | `2 / 4 / 3` | `16` (`7` Pickers, `5` AMRs, `2` EPJ, `2` Forklifts) | Central structural wall with 2 bridge passes → rewards `Zone` & `Wave` |
-| **`CROSS_DOCK`** | `120` | `3 / 4 / 4` | `16` (`7` Pickers, `5` AMRs, `2` EPJ, `2` Forklifts) | Wide 6-row Express highway for rapid truck turnaround |
-| **`MEGA_HUB`** | `192` | `3 / 5 / 4` | `18` (`8` Pickers, `6` AMRs, `2` EPJ, `2` Forklifts) | 3-tier high-bay mega hub under multi-fault stress |
+| **`CLASSIC`** | `120` | `2 / 4 / 3` | `16` (`6` Pickers, `4` AMRs, `2` EPJ, `2` Forklifts, `2` Loaders) | Open linear cross-aisles for core slotting, staging, conveyor & truck flow |
+| **`NARROW_AISLE`** | `168` | `2 / 4 / 3` | `16` (`6` Pickers, `4` AMRs, `2` EPJ, `2` Forklifts, `2` Loaders) | Tight 1-cell vertical corridors → rewards `Batch` & `Congestion A*` |
+| **`SPLIT_WING`** | `120` | `2 / 4 / 3` | `18` (`7` Pickers, `5` AMRs, `2` EPJ, `2` Forklifts, `2` Loaders) | Central structural wall with 2 bridge passes → rewards `Zone` & `Wave` |
+| **`CROSS_DOCK`** | `120` | `3 / 4 / 4` | `19` (`7` Pickers, `5` AMRs, `2` EPJ, `2` Forklifts, `3` Loaders) | Wide 6-row Express highway for rapid conveyor sortation & truck turnaround |
+| **`MEGA_HUB`** | `192` | `3 / 5 / 4` | `21` (`8` Pickers, `6` AMRs, `2` EPJ, `2` Forklifts, `3` Loaders) | 3-tier high-bay mega hub under multi-fault stress |
 
 ---
 
@@ -76,7 +78,7 @@ Each mission scales shift duration (`90s → 300s`, playable faster at `2x / 5x`
 | **1** | **Morning Opening** | Easy | `90s` | `CLASSIC` | Ship `10` orders, run `Auto-Reslot (ABC)`, restock `2` low bins, SLA `≥ 92%` |
 | **2** | **Receiving Rush** | Easy | `110s` | `CLASSIC` | Low starting stock + auto-refill OFF + Label `Print Error` (`6s`); ship `15` orders, unload `2` semis to staging, restock `3` bins via forklift, SLA `≥ 92%` |
 | **3** | **Freshness First** | Easy+ | `130s` | `NARROW_AISLE` | `Print Error` (`6s`); ship `20` orders using `FEFO` & `Batch`, dispatch `2` outbound trucks, SLA `≥ 90%` |
-| **4** | **Congestion Control** | Medium | `150s` | `NARROW_AISLE` | `Pack 2 Jam` (`5s`) + `RF Scanner Fault` (`6s`); ship `28` orders using `Congestion A*`, Avg Travel `≤ 48m`, SLA `≥ 90%` |
+| **4** | **Congestion Control** | Medium | `150s` | `NARROW_AISLE` | `Pack 2 Jam` (`5s`) + `RF Scanner Fault` (`6s`); ship `28` orders using `Congestion A*`, Avg Travel `≤ 80m`, SLA `≥ 90%` |
 | **5** | **Split-Wing Sync** | Medium | `170s` | `SPLIT_WING` | `Print Error` (`6s`) + `RF Scanner Fault` (`6s`); ship `34` orders using `Zone` picking, restock `3` bins, dispatch `3` trucks, SLA `≥ 88%` |
 | **6** | **Carrier Cutoffs** | Medium+ | `190s` | `SPLIT_WING` | `Network Outage / CALL INFRA` (`9s`); ship `42` orders using `Wave` picking, dispatch `4` outbound trucks, SLA `≥ 88%` |
 | **7** | **Black Friday 3x** | Hard | `210s` | `CROSS_DOCK` | `3x` Flash Sale + `Pack 3 Jam` (`5s`) + `Print Error` (`6s`); ship `58` orders, enable `Wave Backpressure`, clear jams, SLA `≥ 85%` |
@@ -106,7 +108,7 @@ In Campaign missions (`M1`–`M10`), `Ops` and `Chaos` capabilities unlock progr
 * **Routing Engine:** **`A*`** (shortest path), **`Congestion A*`** (`4.8×` live heatmap penalty), **`S-Shape`** (aisle-end snake traversal).
 * **ABC Slotting Optimizer:** **`Auto-Reslot (ABC)`** re-indexes all `120–192` bins by proximity to the Pack corridor and reports exact travel savings (`%`), with **`Drift`** to reset.
 * **Truck Yard & Receiving Card:** Shows live `Supply Recv` / `Outbound Sent` counts, low-stock bin alerts, **`Dispatch Inbound Supply Truck`**, and Sandbox **Floorplan Layout** selector.
-* **Visual Overlays & Inspector:** Toggle **`Heatmap`**, **`ABC Slotting`**, **`Path Trails`**, and **`Block Aisle`**; click any rack bin or worker to inspect live inventory lots (`NEXT` highlight) and pick queues.
+* **Visual Overlays & Inspector:** Toggle **`Heatmap`**, **`ABC Slotting`**, **`Path Trails`**, **`Conveyors`**, and **`Block Aisle`** inside the collapsible Left HUD (`LeftHudDrawer`); click any rack bin, picker, AMR, Pallet Jack, Forklift, or Dock Loader to inspect live lots and chores in the collapsible Right HUD.
 
 ---
 
@@ -129,8 +131,8 @@ flowchart TD
   Router["Client Router (App.tsx): / Homepage & /play Campaign/Sandbox"] --> Home["HomePage.tsx (10-Mission Map + Process Showcase)"]
   Router --> Play["PlayPage.tsx (Mission HUD + Control Tower)"]
   Engine["Pure TS Engine (src/engine/) - 30Hz Fixed Step"] -->|Mutates| SimRef["Mutable SimulationState Ref"]
-  SimRef -->|Reads at 60fps| Canvas["HiDPI Canvas (48x28 Yards, Staging, MHE Fleet, Incidents)"]
-  SimRef -->|Throttled 8Hz Snapshot| Hud["React 19 HUD (MissionHudBar, KpiStrip, ControlSidebar, EventStreamBar)"]
+  SimRef -->|Reads at 60fps| Canvas["HiDPI Canvas (48x28 Yards, Staging, Conveyors, MHE Fleet)"]
+  SimRef -->|Throttled 8Hz Snapshot| Hud["Collapsible Control Tower HUDs (Top HUD, LeftHudDrawer, ControlSidebar)"]
   Hud -->|WMS, Truck Dispatch & Chaos Actions| Engine
 ```
 
@@ -147,7 +149,7 @@ flowchart TD
 ## 7. Tech Stack & Project Structure
 
 * **Frontend:** React 19, TypeScript 5.8 (Strict), Tailwind CSS v4, Lucide Icons
-* **Simulation & Testing:** Pure TypeScript (`src/engine/`) + Vitest 3 (`32` tests across `7` suites)
+* **Simulation & Testing:** Pure TypeScript (`src/engine/`) + Vitest 3 (`34` tests across `7` suites)
 * **Build Tooling:** Vite 7
 
 ```text
@@ -163,7 +165,7 @@ oscorp-logistics/
     ├── App.tsx                         # History router (/ HomePage ↔ /play PlayPage) + progress
     ├── index.css
     ├── engine/                         # Framework-agnostic simulation core
-    │   ├── types.ts                    # 48x28 grid, staging, MHE, incidents, DLQ, metrics types
+    │   ├── types.ts                    # 48x28 grid, staging, conveyors, MHE, incidents, DLQ types
     │   ├── layout.ts                   # 5 warehouse floorplans (CLASSIC .. MEGA_HUB)
     │   ├── pathfinding.ts              # A*, Congestion-Aware A*, S-Shape traversal
     │   ├── wms.ts                      # FIFO/FEFO/Nearest allocation & ABC Auto-Reslot
@@ -172,27 +174,28 @@ oscorp-logistics/
     │   ├── scenarios.ts                # Sandbox scenario presets
     │   ├── missions.ts                 # 10 progressive missions, scripted incidents & S/A/B/C grading
     │   ├── campaignProgress.ts         # localStorage persistence & Unlock-All passcode gate
-    │   └── simulation.ts               # 30Hz fixed-step loop, EPJ/Forklift FSM, cooldowns & KPIs
+    │   └── simulation.ts               # 30Hz loop, EPJ/Forklift/Dock Loader FSM, conveyors & KPIs
     ├── data/
     │   └── helpContent.ts              # Tour steps, (i) tooltips, glossary & playbooks
     ├── components/
     │   ├── HomePage.tsx                # Executive landing page & 10-Mission Campaign Map
     │   ├── HeroLogisticsPreview.tsx    # Animated SVG warehouse blueprint in Hero
-    │   ├── PlayPage.tsx                # Campaign & Sandbox Control Tower workspace
-    │   ├── MissionHudBar.tsx           # Live countdown, objectives & read-only alert ticker
+    │   ├── PlayPage.tsx                # Fixed-viewport Control Tower with collapsible Top/Left/Right HUDs
+    │   ├── LeftHudDrawer.tsx           # Collapsible Left HUD (Overlays, Legend, Flow, Alerts & Event Bus)
+    │   ├── MissionHudBar.tsx           # Live countdown, objectives & compact HUD strip
     │   ├── MissionDebriefModal.tsx     # End-of-shift S/A/B/C scorecard & takeaways
     │   ├── MissionDemoModal.tsx        # Animated 4-slide pre-Mission 1 operations demo
-    │   ├── TopBar.tsx                  # Home nav, mode badge, scenarios/playback, guides
+    │   ├── TopBar.tsx                  # Home nav, HUD toggle, scenarios/playback, guides
     │   ├── KpiStrip.tsx                # 5 live KPI cards with sparklines & alert chips
     │   ├── Sparkline.tsx               # Lightweight SVG trend sparkline
-    │   ├── WarehouseCanvas.tsx         # 60fps 48x28 floorplan, MHE fleet, popups & cooldowns
+    │   ├── WarehouseCanvas.tsx         # 60fps 48x28 fixed floorplan, conveyors, MHE fleet & popups
     │   ├── ControlSidebar.tsx          # Ops (with Truck & Layout), Chaos, Inspector tabs
-    │   ├── EventStreamBar.tsx          # Collapsible filterable Domain Event Bus
+    │   ├── EventStreamBar.tsx          # Collapsible filterable Domain Event Bus (bar & drawer variants)
     │   ├── InfoTooltip.tsx             # Viewport-safe portal hover (i) popover
     │   ├── OnboardingTour.tsx          # 5-step first-visit spotlight walkthrough
     │   ├── OperationalGuideModal.tsx   # Scenario Playbooks, Glossary & Controls Guide
     │   └── ArchitectureModal.tsx       # System Design & Tradeoffs dialog
-    └── tests/                          # Vitest suite (7 files, 32 tests)
+    └── tests/                          # Vitest suite (7 files, 34 tests)
         ├── pathfinding.test.ts
         ├── simulation.test.ts
         ├── wms.test.ts
@@ -211,7 +214,7 @@ oscorp-logistics/
 npm install
 npm run dev
 
-# Run all 7 Vitest suites (32 tests)
+# Run all 7 Vitest suites (34 tests)
 npm test
 
 # Strict TypeScript check & production Vite build
@@ -222,7 +225,7 @@ npm run preview
 
 ### Automated Test Coverage
 * [`src/tests/pathfinding.test.ts`](src/tests/pathfinding.test.ts) — Shortest-path routing, unreachable-cell handling, and congestion weights.
-* [`src/tests/simulation.test.ts`](src/tests/simulation.test.ts) — Verifies **all 5 layouts** (`CLASSIC`, `NARROW_AISLE`, `SPLIT_WING`, `CROSS_DOCK`, `MEGA_HUB`) have 100% reachable bins/pack stations/staging slots/`NET-HUB`, valid `48 × 28` worker bounds, and full physical `UNLOAD → EPJ → Staging → Forklift → Bin` replenishment plus `5s–9s` incident resolution cooldowns.
+* [`src/tests/simulation.test.ts`](src/tests/simulation.test.ts) — Verifies **all 5 layouts** (`CLASSIC`, `NARROW_AISLE`, `SPLIT_WING`, `CROSS_DOCK`, `MEGA_HUB`) have 100% reachable bins/pack stations/staging slots/`NET-HUB`, valid `48 × 28` worker/MHE bounds (`EPJ`, `Forklift`, `Dock Loader`), motorized pack-to-dock conveyor belt parcel transport, full physical `UNLOAD → EPJ → Staging → Forklift → Bin` replenishment, and `5s–9s` incident resolution cooldowns.
 * [`src/tests/wms.test.ts`](src/tests/wms.test.ts) — `FIFO` vs `FEFO` vs `NEAREST`, `Auto-Reslot (ABC)` & `Drift`, all 4 picking strategies (`SINGLE`, `BATCH`, `WAVE`, `ZONE`), and `S-Shape` / `Congestion A*`.
 * [`src/tests/chaos.test.ts`](src/tests/chaos.test.ts) — Aisle blockage + `dynamicRerouting`, Ghost Stock + `idempotentRetryDlq`, `DOCK-1` staging & flush, and scenario stability.
 * [`src/tests/trucks.test.ts`](src/tests/trucks.test.ts) — Inbound Supply Truck replenishment of low bins and Outbound Distribution Truck loading & departure.

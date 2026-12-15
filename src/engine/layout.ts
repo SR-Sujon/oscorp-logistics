@@ -28,31 +28,31 @@ export const LAYOUT_META: Record<LayoutId, LayoutMeta> = {
   CLASSIC: {
     id: 'CLASSIC',
     name: 'Classic Linear',
-    subtitle: 'Wide aisles · 2 inbound · 4 pack · 3 outbound · 14 fleet',
+    subtitle: 'Wide aisles · 2 inbound · 4 pack · 3 outbound · 16 fleet',
     binsHint: '120 bins',
   },
   NARROW_AISLE: {
     id: 'NARROW_AISLE',
     name: 'Narrow Aisle',
-    subtitle: 'High-density 1-cell corridors · 168 bins · 14 fleet',
+    subtitle: 'High-density 1-cell corridors · 168 bins · 16 fleet',
     binsHint: '168 bins',
   },
   SPLIT_WING: {
     id: 'SPLIT_WING',
     name: 'Split-Wing Dual Core',
-    subtitle: 'North/South structural divider with bridge passes · 16 fleet',
+    subtitle: 'North/South structural divider with bridge passes · 18 fleet',
     binsHint: '120 bins',
   },
   CROSS_DOCK: {
     id: 'CROSS_DOCK',
     name: 'Cross-Dock Express',
-    subtitle: '6-row Express highway · 3 inbound · 4 outbound · 16 fleet',
+    subtitle: '6-row Express highway · 3 inbound · 4 outbound · 19 fleet',
     binsHint: '120 bins',
   },
   MEGA_HUB: {
     id: 'MEGA_HUB',
     name: 'Mega Fulfillment Hub',
-    subtitle: '3-tier high-bay · 3 inbound · 5 pack · 4 outbound · 18 fleet',
+    subtitle: '3-tier high-bay · 3 inbound · 5 pack · 4 outbound · 21 fleet',
     binsHint: '192 bins',
   },
 };
@@ -651,6 +651,39 @@ export function buildWarehouseBlueprint(
       carryingPallet: false,
       activeReceivingTask: null,
       activePutawayTask: null,
+      palletsMoved: 0,
+    });
+  }
+
+  // Outbound Dock Loader Machines with Operators (LDR-01..) along outbound apron x = 40
+  const loaderRows =
+    spec.outboundBays.length >= 4 ? [6, 14, 21] : [9, 18];
+  for (let i = 0; i < loaderRows.length; i++) {
+    const y = loaderRows[i];
+    const id = `LDR-${String(i + 1).padStart(2, '0')}`;
+    workers.push({
+      id,
+      label: `Dock Loader ${String(i + 1).padStart(2, '0')}`,
+      kind: 'DOCK_LOADER',
+      assignedZone: 'ZONE_A',
+      x: 40,
+      y,
+      homePoint: { x: 40, y },
+      speedCellsPerSec: 5.5,
+      state: 'IDLE',
+      path: [],
+      pathIndex: 0,
+      pickQueue: [],
+      activeOrderIds: [],
+      dwellTimerSec: 0,
+      currentOrderTravelCells: 0,
+      totalDistanceCells: 0,
+      unitsPicked: 0,
+      busySec: 0,
+      carryingPallet: false,
+      activeReceivingTask: null,
+      activePutawayTask: null,
+      activeOutboundTask: null,
       palletsMoved: 0,
     });
   }

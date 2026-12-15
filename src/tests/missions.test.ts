@@ -437,4 +437,29 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
     expect(state.networkHub.status).toBe('ONLINE');
     expect(state.incidentsResolvedCount).toBe(2);
   });
+
+  it('passes Mission 4 (Avg Pick Travel <= 80m) with Batch, Nearest, Congestion A*, and Auto-Reslot', () => {
+    const { state, mission } = createMissionSimulation(4);
+    setPickingStrategy(state, 'BATCH');
+    setAllocationStrategy(state, 'NEAREST');
+    setRoutingAlgorithm(state, 'CONGESTION_ASTAR');
+    expect(runAutoReslot(state)).not.toBeNull();
+
+    const fired = new Set<string>();
+    const totalTicks = mission.durationSec * 10;
+    for (let t = 0; t < totalTicks; t++) {
+      stepSimulation(state, 0.1);
+      processMissionTick(state, mission, fired);
+      for (const p of [...state.manualPrompts]) {
+        if (!p.resolving) {
+          executeManualAction(state, p.kind, p.targetId);
+        }
+      }
+    }
+
+    const result = gradeMissionResult(state, mission);
+    expect(result.passed).toBe(true);
+    expect(state.metrics.avgTravelDistanceM).toBeLessThanOrEqual(80);
+    expect(state.metrics.slaCompliancePct).toBeGreaterThanOrEqual(90);
+  });
 });

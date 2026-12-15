@@ -52,7 +52,7 @@ const DEMO_SLIDES: DemoSlideMeta[] = [
     title: 'UNLOAD Supply Semis & DISPATCH Full Carriers',
     actionLabel: 'Fill Outbound Trucks to 100% Before Dispatch',
     actionHint:
-      'Click UNLOAD on West Yard Supply Semis so Receiving Operators (EPJ) stage incoming pallets into STG-1..8. East Yard outbound trucks lock until 100% full (e.g. 4/4)—or unlock an amber CUTOFF dispatch if an order is ≤ 15s from SLA breach.',
+      'Click UNLOAD on West Yard Supply Semis so Receiving Operators (EPJ) stage incoming pallets into STG-1..8. At Packing, orders ride motorized Conveyor Belts to Dock Loaders that load East Yard outbound carriers—which lock until 100% full or ≤ 15s SLA cutoff.',
     ruleNote: 'Full Truckload rule prevents spamming partial dispatches.',
   },
   {

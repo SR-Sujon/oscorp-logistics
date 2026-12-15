@@ -732,7 +732,7 @@ export function HomePage({
             </a>
           </span>
           <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-            v1.1.0
+            v1.2.0
           </span>
         </footer>
       </main>

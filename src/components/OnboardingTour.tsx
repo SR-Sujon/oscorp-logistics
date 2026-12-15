@@ -11,6 +11,7 @@ import { TOUR_STEPS, type TourPlacement } from '../data/helpContent';
 interface OnboardingTourProps {
   open: boolean;
   onClose: () => void;
+  onEnsureTargetVisible?: (target: string) => void;
 }
 
 interface TargetRect {
@@ -92,7 +93,11 @@ function computeCardPosition(
   };
 }
 
-export function OnboardingTour({ open, onClose }: OnboardingTourProps) {
+export function OnboardingTour({
+  open,
+  onClose,
+  onEnsureTargetVisible,
+}: OnboardingTourProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
 
@@ -124,21 +129,26 @@ export function OnboardingTour({ open, onClose }: OnboardingTourProps) {
 
   useEffect(() => {
     if (!open) return;
+    if (onEnsureTargetVisible && step) {
+      onEnsureTargetVisible(step.target);
+    }
     const el = document.querySelector(`[data-tour="${step.target}"]`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     const timer = window.setTimeout(measureTarget, 80);
+    const drawerTimer = window.setTimeout(measureTarget, 340);
     measureTarget();
 
     window.addEventListener('resize', measureTarget);
     window.addEventListener('scroll', measureTarget, true);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(drawerTimer);
       window.removeEventListener('resize', measureTarget);
       window.removeEventListener('scroll', measureTarget, true);
     };
-  }, [open, step, measureTarget]);
+  }, [open, step, measureTarget, onEnsureTargetVisible]);
 
   useEffect(() => {
     if (!open) return;

@@ -25,6 +25,7 @@ interface MissionHudBarProps {
   manualRestocksCompleted: number;
   onFinishEarly: () => void;
   onOpenDemo?: () => void;
+  compact?: boolean;
 }
 
 function formatCountdown(sec: number): string {
@@ -57,6 +58,7 @@ export function MissionHudBar({
   manualRestocksCompleted,
   onFinishEarly,
   onOpenDemo,
+  compact = false,
 }: MissionHudBarProps) {
   const allMet = objectives.every((o) => o.met);
   const urgent = remainingSec <= 15 && !allMet;
@@ -67,6 +69,129 @@ export function MissionHudBar({
       : mission.difficulty === 'Hard'
         ? 'border-amber-200 bg-amber-50 text-amber-800'
         : 'border-blue-200 bg-blue-50 text-blue-700';
+
+  if (compact) {
+    return (
+      <section aria-label="Mission Objectives" className="px-0.5 py-0.2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-full border px-2 py-0.2 font-mono text-[10px] font-semibold ${diffBadge}`}
+            >
+              M{mission.id}/10 · {mission.difficulty}
+            </span>
+            <h2 className="text-xs font-semibold text-slate-900">
+              {mission.title}
+            </h2>
+            <span className="hidden rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[9px] font-medium text-slate-600 sm:inline-flex">
+              {LAYOUT_META[mission.layoutId].name}
+            </span>
+            {latestAlert && (
+              <span
+                title={latestAlert}
+                className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.2 text-[10px] font-medium text-rose-700"
+              >
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span className="max-w-xl truncate">{latestAlert}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
+                putawayBufferUnits <= 24
+                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              Buf <strong>{putawayBufferUnits}u</strong>
+            </span>
+
+            <span
+              className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
+                manualRestocksCompleted >= mission.rules.maxManualRestocksPerShift
+                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+              title="Maximum manual bin restocks allowed by this mission's rules"
+            >
+              Restock{' '}
+              <strong>
+                {manualRestocksCompleted}/
+                {mission.rules.maxManualRestocksPerShift}
+              </strong>
+            </span>
+
+            <div
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                urgent
+                  ? 'border-rose-300 bg-rose-50 text-rose-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-800'
+              }`}
+            >
+              <Timer className="h-3 w-3" />
+              <span>{formatCountdown(remainingSec)}</span>
+            </div>
+
+            {onOpenDemo && (
+              <button
+                type="button"
+                onClick={onOpenDemo}
+                className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700 transition-colors hover:bg-blue-100"
+              >
+                <PlayCircle className="h-3 w-3" />
+                Demo
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onFinishEarly}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                allMet
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Flag className="h-3 w-3" />
+              {allMet ? 'Complete Shift' : 'End Shift'}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
+            {objectives.map((obj) => (
+              <div
+                key={obj.id}
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                  obj.met
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-700'
+                }`}
+              >
+                {obj.met ? (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                ) : (
+                  <Circle className="h-3 w-3 shrink-0 text-slate-400" />
+                )}
+                <span>{obj.label}</span>
+                <span className="font-mono text-[9px] opacity-80">
+                  ({obj.progressText})
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden items-center gap-1 text-[10px] text-slate-500 2xl:inline-flex">
+            <Lightbulb className="h-3 w-3 shrink-0 text-amber-600" />
+            <span className="max-w-md truncate">{mission.recommendedHint}</span>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -175,7 +300,7 @@ export function MissionHudBar({
       </div>
 
       {/* Read-Only Active Floor Alerts (operators must click actual on-map popups) */}
-      {manualPrompts.length > 0 && (
+      {!compact && manualPrompts.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -215,7 +340,7 @@ export function MissionHudBar({
       )}
 
       {/* Hint / Latest Scripted Event Banner */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className={`${compact ? 'mt-1.5' : 'mt-2'} flex flex-wrap items-center justify-between gap-2 text-[11px]`}>
         <div className="inline-flex items-center gap-1.5 text-slate-600">
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-amber-600" />
           <span>{mission.recommendedHint}</span>

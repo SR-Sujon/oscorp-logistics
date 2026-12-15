@@ -325,14 +325,14 @@ export const MISSIONS: MissionDefinition[] = [
       maxManualRestocksPerShift: 10,
     },
     recommendedHint:
-      'Use Congestion A* + Batch, and click FIX JAM immediately when Pack 2 jams.',
+      'Use Batch + Nearest + Congestion A* + Auto-Reslot to bring Avg Pick Travel under 80m, and click FIX JAM on Pack 2.',
     realWorldLesson:
       'Static shortest paths create aisle deadlocks, while unaddressed pack station jams quickly back up upstream totes across the floor.',
     objectives: [
       { id: 'm4-ship', label: 'Ship 28 orders', type: 'SHIP_ORDERS', targetNumber: 28 },
       { id: 'm4-route', label: 'Use Congestion A* routing', type: 'USE_ROUTING', targetRouting: 'CONGESTION_ASTAR' },
       { id: 'm4-jam', label: 'Clear Pack Station jams', type: 'CLEAR_JAMS' },
-      { id: 'm4-travel', label: 'Avg Pick Travel ≤ 48m', type: 'MAX_AVG_TRAVEL', targetNumber: 48 },
+      { id: 'm4-travel', label: 'Avg Pick Travel ≤ 80m', type: 'MAX_AVG_TRAVEL', targetNumber: 80 },
       { id: 'm4-sla', label: 'Maintain SLA ≥ 90%', type: 'MIN_SLA', targetNumber: 90 },
     ],
     scriptedEvents: [
@@ -997,7 +997,7 @@ export function evaluateMissionObjectives(
         };
       }
       case 'MAX_AVG_TRAVEL': {
-        const target = obj.targetNumber ?? 44;
+        const target = obj.targetNumber ?? 80;
         const curr = state.metrics.avgTravelDistanceM;
         const met = curr > 0 && curr <= target;
         return {

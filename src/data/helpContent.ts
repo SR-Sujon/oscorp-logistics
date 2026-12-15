@@ -131,7 +131,12 @@ export const TOOLTIPS = {
     pathTrails: {
       title: 'Active Path Trails',
       description:
-        'Draws dashed navigation paths ahead of every active Picker and AMR to visualize A*, Congestion A*, or S-Shape routing.',
+        'Draws dashed navigation paths ahead of every active Picker, AMR, and warehouse machine to visualize routing.',
+    },
+    conveyors: {
+      title: 'Motorized Conveyor Belts',
+      description:
+        'Visualizes animated pack outfeed and sortation conveyor lanes transporting packed orders to Outbound Dock Loaders.',
     },
     blockAisle: {
       title: 'Interactive Block Aisle Mode',

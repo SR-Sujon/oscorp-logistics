@@ -9,6 +9,7 @@ interface EventStreamBarProps {
   dlqPending: number;
   dlqRecovered: number;
   activeExceptions: number;
+  variant?: 'bar' | 'drawer';
 }
 
 function formatTime(sec: number): string {
@@ -80,11 +81,89 @@ export function EventStreamBar({
   dlqPending,
   dlqRecovered,
   activeExceptions,
+  variant = 'bar',
 }: EventStreamBarProps) {
   const [expanded, setExpanded] = useState(true);
   const [filter, setFilter] = useState<EventFilter>('ALL');
 
   const filtered = events.filter((ev) => matchesFilter(ev.type, filter));
+
+  if (variant === 'drawer') {
+    return (
+      <section
+        aria-label="Domain Event Bus"
+        className="rounded-xl border border-slate-200 bg-white shadow-2xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-700">
+            <Terminal className="h-3.5 w-3.5 text-blue-600" />
+            <span>Event Bus</span>
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-medium text-slate-600 tabular-nums">
+              {events.length}
+            </span>
+          </div>
+
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.2 font-mono text-[10px] text-slate-600">
+            DLQ <strong className="text-rose-600">{dlqPending}</strong>/
+            <strong className="text-emerald-600">{dlqRecovered}</strong>
+          </span>
+        </div>
+
+        <div className="border-t border-slate-100 px-2.5 py-1.5">
+          <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {(
+              [
+                { id: 'ALL', label: 'All' },
+                { id: 'ORDERS', label: 'Orders' },
+                { id: 'WMS', label: 'WMS' },
+                { id: 'CHAOS', label: 'Chaos' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`rounded-md px-1 py-0.5 text-[10px] font-medium transition-colors ${
+                  filter === tab.id
+                    ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="max-h-[420px] space-y-1 overflow-y-auto border-t border-slate-100 p-2">
+          {filtered.length === 0 ? (
+            <div className="py-3 text-center text-[11px] text-slate-400">
+              No events matching filter.
+            </div>
+          ) : (
+            filtered.slice(0, 24).map((ev) => (
+              <div
+                key={ev.id}
+                className="flex flex-col gap-0.5 rounded-md border border-slate-100 bg-slate-50/70 px-2 py-1 text-[10px]"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`rounded border px-1 py-0.2 font-mono text-[9px] font-semibold ${eventBadgeClass(ev.type)}`}
+                  >
+                    {ev.type}
+                  </span>
+                  <span className="font-mono text-[9px] text-slate-400 tabular-nums">
+                    {formatTime(ev.simSec)}
+                  </span>
+                </div>
+                <span className="leading-snug text-slate-700">{ev.message}</span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

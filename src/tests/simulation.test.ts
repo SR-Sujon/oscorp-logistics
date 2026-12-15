@@ -26,9 +26,10 @@ describe('warehouse simulation across all 5 layouts (48x28)', () => {
       expect(state.outboundDocks.length).toBeGreaterThanOrEqual(3);
       expect(state.stagingSlots.length).toBe(8);
       expect(state.networkHub.status).toBe('ONLINE');
-      expect(state.workers.length).toBeGreaterThanOrEqual(14);
+      expect(state.workers.length).toBeGreaterThanOrEqual(16);
       expect(state.workers.some((w) => w.kind === 'PALLET_JACK')).toBe(true);
       expect(state.workers.some((w) => w.kind === 'FORKLIFT')).toBe(true);
+      expect(state.workers.some((w) => w.kind === 'DOCK_LOADER')).toBe(true);
 
       const origin = { x: 34, y: 3 };
       expect(isWalkable(state.grid, origin.x, origin.y)).toBe(true);
@@ -81,5 +82,30 @@ describe('warehouse simulation across all 5 layouts (48x28)', () => {
       expect(worker.y).toBeGreaterThanOrEqual(0);
       expect(worker.y).toBeLessThan(state.height);
     }
+
+    const totalDockLoads = state.workers
+      .filter((w) => w.kind === 'DOCK_LOADER')
+      .reduce((sum, w) => sum + (w.palletsMoved ?? 0), 0);
+    expect(totalDockLoads).toBeGreaterThan(0);
+  });
+
+  it('transports packed orders along conveyor belts before dock loaders stage or ship them', () => {
+    const state = createInitialSimulation('CLASSIC');
+    state.orderRatePerMin = 30;
+    let sawConveyorParcel = false;
+
+    for (let i = 0; i < 600; i++) {
+      stepSimulation(state, 0.1);
+      if (state.conveyorParcels.length > 0) {
+        sawConveyorParcel = true;
+      }
+    }
+
+    expect(sawConveyorParcel).toBe(true);
+    const totalDockLoads = state.workers
+      .filter((w) => w.kind === 'DOCK_LOADER')
+      .reduce((sum, w) => sum + (w.palletsMoved ?? 0), 0);
+    expect(totalDockLoads).toBeGreaterThan(0);
+    expect(state.metrics.ordersShipped).toBeGreaterThan(0);
   });
 });

@@ -1,15 +1,10 @@
 import {
-  Ban,
-  Flame,
-  Grid3X3,
   Maximize2,
   Minus,
   Plus,
-  Route,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import { TOOLTIPS } from '../data/helpContent';
 import type {
   DeliveryTruck,
   ManualActionKind,
@@ -20,17 +15,28 @@ import type {
   VisualOverlays,
   Worker,
 } from '../engine/types';
-import { InfoTooltip } from './InfoTooltip';
+
+export interface CanvasSafeInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+const DEFAULT_INSETS: CanvasSafeInsets = {
+  top: 16,
+  right: 16,
+  bottom: 48,
+  left: 16,
+};
 
 interface WarehouseCanvasProps {
   simRef: MutableRefObject<SimulationState>;
   overlays: VisualOverlays;
-  onToggleOverlay: (key: keyof VisualOverlays) => void;
   selectedEntity: SelectedEntity;
   onSelectEntity: (entity: SelectedEntity) => void;
   blockAisleMode: boolean;
-  isCampaignMode?: boolean;
-  onToggleBlockAisleMode: () => void;
+  safeInsets?: CanvasSafeInsets;
   onToggleAisleBlock: (x: number, y: number) => void;
   onExecuteManualAction?: (kind: ManualActionKind, targetId: string) => void;
 }
@@ -145,20 +151,27 @@ function drawTruck(
   }
 }
 
-export function WarehouseCanvas({
+export const WarehouseCanvas = memo(function WarehouseCanvas({
   simRef,
   overlays,
-  onToggleOverlay,
   selectedEntity,
   onSelectEntity,
   blockAisleMode,
-  isCampaignMode = false,
-  onToggleBlockAisleMode,
+  safeInsets = DEFAULT_INSETS,
   onToggleAisleBlock,
   onExecuteManualAction,
 }: WarehouseCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const staticKeyRef = useRef<string>('');
+  const sizeRef = useRef<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const targetInsetsRef = useRef<CanvasSafeInsets>({ ...safeInsets });
+  const currInsetsRef = useRef<CanvasSafeInsets>({ ...safeInsets });
+  const pillWidthCacheRef = useRef<Map<string, number>>(new Map());
 
   const overlaysRef = useRef(overlays);
   const selectedRef = useRef(selectedEntity);
@@ -166,6 +179,7 @@ export function WarehouseCanvas({
   overlaysRef.current = overlays;
   selectedRef.current = selectedEntity;
   blockModeRef.current = blockAisleMode;
+  targetInsetsRef.current = safeInsets;
 
   const viewRef = useRef({
     zoom: 1,
@@ -182,19 +196,46 @@ export function WarehouseCanvas({
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [hoverPrompt, setHoverPrompt] = useState(false);
 
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const measure = () => {
+      const rect = container.getBoundingClientRect();
+      sizeRef.current = { width: rect.width, height: rect.height };
+    };
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          sizeRef.current = {
+            width: entry.contentRect.width,
+            height: entry.contentRect.height,
+          };
+        }
+      });
+      ro.observe(container);
+      return () => ro.disconnect();
+    }
+
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
   const getTransform = useCallback(
     (width: number, height: number) => {
       const state = simRef.current;
-      const padX = 20;
-      const padY = 40;
-      const availW = Math.max(220, width - padX * 2);
-      const availH = Math.max(160, height - padY * 2);
+      const ins = currInsetsRef.current;
+      const availW = Math.max(220, width - ins.left - ins.right);
+      const availH = Math.max(160, height - ins.top - ins.bottom);
       const baseCell = Math.min(availW / state.width, availH / state.height);
       const cellSize = baseCell * viewRef.current.zoom;
       const boardW = cellSize * state.width;
       const boardH = cellSize * state.height;
-      const originX = (width - boardW) / 2 + viewRef.current.panX;
-      const originY = (height - boardH) / 2 + viewRef.current.panY + 12;
+      const originX = ins.left + (availW - boardW) / 2 + viewRef.current.panX;
+      const originY = ins.top + (availH - boardH) / 2 + viewRef.current.panY;
       return { cellSize, originX, originY, boardW, boardH };
     },
     [simRef]
@@ -202,15 +243,25 @@ export function WarehouseCanvas({
 
   const drawFrame = useCallback(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas) return;
 
-    const rect = container.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    const w = sizeRef.current.width;
+    const h = sizeRef.current.height;
+    if (w <= 0 || h <= 0) return;
 
-    const dpr = window.devicePixelRatio || 1;
-    const targetW = Math.round(rect.width * dpr);
-    const targetH = Math.round(rect.height * dpr);
+    // Smoothly lerp safe insets so collapsing/retrieving HUDs glides cleanly
+    const target = targetInsetsRef.current;
+    const curr = currInsetsRef.current;
+    const lerp = (a: number, b: number) =>
+      Math.abs(a - b) < 0.4 ? b : a + (b - a) * 0.24;
+    curr.top = lerp(curr.top, target.top);
+    curr.right = lerp(curr.right, target.right);
+    curr.bottom = lerp(curr.bottom, target.bottom);
+    curr.left = lerp(curr.left, target.left);
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
@@ -219,126 +270,172 @@ export function WarehouseCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.save();
-    ctx.scale(dpr, dpr);
-
-    const w = rect.width;
-    const h = rect.height;
     const state = simRef.current;
     const activeOverlays = overlaysRef.current;
     const activeSelected = selectedRef.current;
     const { cellSize, originX, originY, boardW, boardH } = getTransform(w, h);
 
-    // Background
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, w, h);
-
-    // Outer site boundary
-    ctx.fillStyle = '#F8FAFC';
-    ctx.strokeStyle = '#CBD5E1';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(originX, originY, boardW, boardH, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // West & East Truck Yards asphalt tint + dashed road stripe
-    ctx.fillStyle = '#EEF2F6';
-    ctx.fillRect(originX, originY, 5 * cellSize, boardH);
-    ctx.fillRect(originX + 43 * cellSize, originY, 5 * cellSize, boardH);
-
-    ctx.save();
-    ctx.strokeStyle = '#CBD5E1';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.moveTo(originX + 2.5 * cellSize, originY + cellSize);
-    ctx.lineTo(originX + 2.5 * cellSize, originY + boardH - cellSize);
-    ctx.moveTo(originX + 45.5 * cellSize, originY + cellSize);
-    ctx.lineTo(originX + 45.5 * cellSize, originY + boardH - cellSize);
-    ctx.stroke();
-    ctx.restore();
-
-    // Inner Warehouse envelope (x: 5..43)
-    ctx.fillStyle = '#F8FAFC';
-    ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(
-      originX + 5 * cellSize,
-      originY + 0.5 * cellSize,
-      38 * cellSize,
-      boardH - cellSize
-    );
-
-    // Zone background bands + headers
-    ctx.font = '600 9px Inter, sans-serif';
-    ctx.textBaseline = 'middle';
-    for (const band of ZONE_BANDS) {
-      const bx = originX + band.x * cellSize;
-      const bw = band.w * cellSize;
-      ctx.fillStyle = band.tint;
-      ctx.fillRect(bx, originY + cellSize * 0.8, bw, boardH - cellSize * 1.6);
-
-      ctx.fillStyle = '#64748B';
-      ctx.textAlign = 'center';
-      ctx.fillText(band.label, bx + bw / 2, originY + cellSize * 0.42);
+    // Offscreen cache for static background, truck yards, zone bands, and grid tiles
+    const staticKey = `${state.layoutId}|${w.toFixed(0)}|${h.toFixed(0)}|${dpr.toFixed(2)}|${cellSize.toFixed(2)}|${originX.toFixed(1)}|${originY.toFixed(1)}`;
+    if (!staticCanvasRef.current) {
+      staticCanvasRef.current = document.createElement('canvas');
     }
+    const staticCanvas = staticCanvasRef.current;
+    if (staticKeyRef.current !== staticKey) {
+      staticCanvas.width = targetW;
+      staticCanvas.height = targetH;
+      const sctx = staticCanvas.getContext('2d');
+      if (sctx) {
+        sctx.save();
+        sctx.scale(dpr, dpr);
 
-    // Subtle grid hairlines, interior structural walls, heatmap, and BLOCKED cells
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
-    ctx.lineWidth = 0.65;
-    for (let y = 1; y < state.height - 1; y++) {
-      for (let x = 6; x < 42; x++) {
-        const cell = state.grid[y][x];
-        const cx = originX + x * cellSize;
-        const cy = originY + y * cellSize;
+        // Backdrop
+        sctx.fillStyle = '#F1F5F9';
+        sctx.fillRect(0, 0, w, h);
 
-        if (
-          cell.type === 'AISLE' ||
-          cell.type === 'FLOOR' ||
-          cell.type === 'PUTAWAY'
-        ) {
-          ctx.fillStyle =
-            cell.type === 'PUTAWAY'
-              ? '#EFF6FF'
-              : cell.type === 'AISLE'
-                ? '#F1F5F9'
-                : '#F8FAFC';
-          ctx.fillRect(cx, cy, cellSize, cellSize);
-          ctx.strokeRect(cx, cy, cellSize, cellSize);
+        // Outer site boundary
+        sctx.fillStyle = '#F8FAFC';
+        sctx.strokeStyle = '#CBD5E1';
+        sctx.lineWidth = 1;
+        sctx.beginPath();
+        sctx.roundRect(originX, originY, boardW, boardH, 10);
+        sctx.fill();
+        sctx.stroke();
 
-          if (activeOverlays.heatmap) {
-            const hColor = heatColor(state.heatmap[y][x]);
-            if (hColor) {
-              ctx.fillStyle = hColor;
-              ctx.fillRect(cx + 0.5, cy + 0.5, cellSize - 1, cellSize - 1);
+        // West & East Truck Yards asphalt tint + dashed road stripe
+        sctx.fillStyle = '#EEF2F6';
+        sctx.fillRect(originX, originY, 5 * cellSize, boardH);
+        sctx.fillRect(originX + 43 * cellSize, originY, 5 * cellSize, boardH);
+
+        sctx.save();
+        sctx.strokeStyle = '#CBD5E1';
+        sctx.lineWidth = 1;
+        sctx.setLineDash([5, 5]);
+        sctx.beginPath();
+        sctx.moveTo(originX + 2.5 * cellSize, originY + cellSize);
+        sctx.lineTo(originX + 2.5 * cellSize, originY + boardH - cellSize);
+        sctx.moveTo(originX + 45.5 * cellSize, originY + cellSize);
+        sctx.lineTo(originX + 45.5 * cellSize, originY + boardH - cellSize);
+        sctx.stroke();
+        sctx.restore();
+
+        // Inner Warehouse envelope (x: 5..43), starting cleanly below zone header row
+        sctx.fillStyle = '#F8FAFC';
+        sctx.strokeStyle = '#94A3B8';
+        sctx.lineWidth = 1.2;
+        sctx.strokeRect(
+          originX + 5 * cellSize,
+          originY + 0.92 * cellSize,
+          38 * cellSize,
+          boardH - 1.42 * cellSize
+        );
+
+        // Zone background bands + headers above the wall line
+        sctx.font = `600 ${Math.max(7, Math.min(9, Math.round(cellSize * 0.36)))}px Inter, sans-serif`;
+        sctx.textBaseline = 'middle';
+        for (const band of ZONE_BANDS) {
+          const bx = originX + band.x * cellSize;
+          const bw = band.w * cellSize;
+          sctx.fillStyle = band.tint;
+          sctx.fillRect(
+            bx,
+            originY + cellSize * 0.95,
+            bw,
+            boardH - cellSize * 1.48
+          );
+
+          sctx.fillStyle = '#475569';
+          sctx.textAlign = 'center';
+          sctx.fillText(band.label, bx + bw / 2, originY + cellSize * 0.44);
+        }
+
+        // Static grid cells (FLOOR / AISLE / PUTAWAY / WALL)
+        sctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
+        sctx.lineWidth = 0.65;
+        for (let y = 1; y < state.height - 1; y++) {
+          for (let x = 6; x < 42; x++) {
+            const cell = state.grid[y][x];
+            const cx = originX + x * cellSize;
+            const cy = originY + y * cellSize;
+
+            if (cell.type === 'WALL') {
+              sctx.fillStyle = '#CBD5E1';
+              sctx.fillRect(cx + 0.5, cy + 0.5, cellSize - 1, cellSize - 1);
+              sctx.fillStyle = '#94A3B8';
+              sctx.fillRect(cx + 2, cy + 2, cellSize - 4, cellSize - 4);
+            } else if (
+              cell.type === 'AISLE' ||
+              cell.type === 'FLOOR' ||
+              cell.type === 'PUTAWAY' ||
+              cell.type === 'BLOCKED'
+            ) {
+              sctx.fillStyle =
+                cell.type === 'PUTAWAY'
+                  ? '#EFF6FF'
+                  : cell.type === 'AISLE'
+                    ? '#F1F5F9'
+                    : '#F8FAFC';
+              sctx.fillRect(cx, cy, cellSize, cellSize);
+              sctx.strokeRect(cx, cy, cellSize, cellSize);
             }
           }
-        } else if (cell.type === 'WALL') {
-          ctx.fillStyle = '#CBD5E1';
-          ctx.fillRect(cx + 0.5, cy + 0.5, cellSize - 1, cellSize - 1);
-          ctx.fillStyle = '#94A3B8';
-          ctx.fillRect(cx + 2, cy + 2, cellSize - 4, cellSize - 4);
-        } else if (cell.type === 'BLOCKED') {
-          ctx.fillStyle = '#FFE4E6';
-          ctx.strokeStyle = '#E11D48';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.roundRect(cx + 1.5, cy + 1.5, cellSize - 3, cellSize - 3, 3.5);
-          ctx.fill();
-          ctx.stroke();
+        }
 
-          ctx.beginPath();
-          ctx.moveTo(cx + 4, cy + 4);
-          ctx.lineTo(cx + cellSize - 4, cy + cellSize - 4);
-          ctx.moveTo(cx + cellSize - 4, cy + 4);
-          ctx.lineTo(cx + 4, cy + cellSize - 4);
-          ctx.stroke();
+        sctx.restore();
+        staticKeyRef.current = staticKey;
+      }
+    }
 
-          ctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
-          ctx.lineWidth = 0.65;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // Blit cached static warehouse layer in a single drawImage call
+    ctx.drawImage(staticCanvas, 0, 0, w, h);
+
+    // Dynamic overlays: live traffic heatmap (when enabled) + blocked aisle hazards
+    if (activeOverlays.heatmap) {
+      for (let y = 1; y < state.height - 1; y++) {
+        const heatRow = state.heatmap[y];
+        const cy = originY + y * cellSize;
+        for (let x = 6; x < 42; x++) {
+          if (heatRow[x] <= 0.12) continue;
+          const cell = state.grid[y][x];
+          if (
+            cell.type !== 'AISLE' &&
+            cell.type !== 'FLOOR' &&
+            cell.type !== 'PUTAWAY'
+          ) {
+            continue;
+          }
+          const hColor = heatColor(heatRow[x]);
+          if (hColor) {
+            ctx.fillStyle = hColor;
+            ctx.fillRect(
+              originX + x * cellSize + 0.5,
+              cy + 0.5,
+              cellSize - 1,
+              cellSize - 1
+            );
+          }
         }
       }
+    }
+
+    for (const pt of state.chaos.blockedCells) {
+      const cx = originX + pt.x * cellSize;
+      const cy = originY + pt.y * cellSize;
+      ctx.fillStyle = '#FFE4E6';
+      ctx.strokeStyle = '#E11D48';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(cx + 1.5, cy + 1.5, cellSize - 3, cellSize - 3);
+      ctx.strokeRect(cx + 1.5, cy + 1.5, cellSize - 3, cellSize - 3);
+
+      ctx.beginPath();
+      ctx.moveTo(cx + 4, cy + 4);
+      ctx.lineTo(cx + cellSize - 4, cy + cellSize - 4);
+      ctx.moveTo(cx + cellSize - 4, cy + 4);
+      ctx.lineTo(cx + 4, cy + cellSize - 4);
+      ctx.stroke();
     }
 
     // Inbound Receiving Docks (dynamic)
@@ -361,8 +458,13 @@ export function WarehouseCanvas({
       ctx.fillText(dock.id, dx + dw / 2, dy + dh * 0.38);
 
       ctx.fillStyle = '#4F46E5';
-      ctx.font = '600 8px "JetBrains Mono", monospace';
+      ctx.font = `600 ${Math.max(6.5, Math.min(8, Math.round(cellSize * 0.32)))}px "JetBrains Mono", monospace`;
       ctx.fillText(`${dock.trucksReceived} trk`, dx + dw / 2, dy + dh * 0.68);
+
+      // Exterior dock bay bumper cushions (West apron edge at x = 5)
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(dx - 2.5, dy + dh * 0.16, 2.5, 4);
+      ctx.fillRect(dx - 2.5, dy + dh * 0.84 - 4, 2.5, 4);
     }
 
     // Temporary Putaway Staging Pallet Slots (STG-1..8)
@@ -452,10 +554,8 @@ export function WarehouseCanvas({
         ctx.lineWidth = isSelected ? 2 : 0.8;
       }
 
-      ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, 3);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
 
       if (activeOverlays.abcSlotting) {
         ctx.fillStyle =
@@ -465,9 +565,7 @@ export function WarehouseCanvas({
         ctx.fillText(abc, bx + bw / 2, by + bh / 2);
       } else {
         ctx.fillStyle = accentColor;
-        ctx.beginPath();
-        ctx.roundRect(bx + 1, by + 1, bw - 2, Math.max(2, bh * 0.2), 1.5);
-        ctx.fill();
+        ctx.fillRect(bx + 1, by + 1, bw - 2, Math.max(2, bh * 0.2));
 
         const fillRatio = Math.max(0, Math.min(1, bin.totalQty / bin.capacity));
         ctx.fillStyle = '#E2E8F0';
@@ -479,8 +577,123 @@ export function WarehouseCanvas({
       if (isSelected) {
         ctx.strokeStyle = 'rgba(37, 99, 235, 0.35)';
         ctx.lineWidth = 3.5;
+        ctx.strokeRect(bx - 1.5, by - 1.5, bw + 3, bh + 3);
+      }
+    }
+
+    // Motorized Outfeed & Sortation Conveyor Belts (Pack Stations -> x:39 Spine -> Outbound Docks)
+    if (activeOverlays.conveyors !== false && state.packStations.length > 0 && state.outboundDocks.length > 0) {
+      const packYs = state.packStations.map((p) => p.y);
+      const dockYs = state.outboundDocks.map((d) =>
+        Math.round((d.yStart + d.yEnd) / 2)
+      );
+      const minBeltY = Math.min(...packYs, ...dockYs);
+      const maxBeltY = Math.max(...packYs, ...dockYs);
+      const beltWidth = Math.max(5, cellSize * 0.46);
+      const spineCenterX = originX + 39.5 * cellSize;
+      const beltPhase = ((performance.now() * 0.018) % 8);
+      const outage = state.networkHub.status === 'OUTAGE';
+
+      // Vertical main sortation spine at x = 39
+      const spineTop = originY + (minBeltY + 0.15) * cellSize;
+      const spineBottom = originY + (maxBeltY + 0.85) * cellSize;
+      const spineH = Math.max(beltWidth, spineBottom - spineTop);
+
+      ctx.fillStyle = '#CBD5E1';
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(
+        spineCenterX - beltWidth / 2,
+        spineTop,
+        beltWidth,
+        spineH,
+        3
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Horizontal pack outfeed roller spurs (x: 38 -> 39.5)
+      for (const ps of state.packStations) {
+        const yMid = originY + (ps.y + 0.5) * cellSize;
+        const startX = originX + (ps.x + ps.width) * cellSize - 1;
+        const endX = spineCenterX;
+        const spurJammed = Boolean(ps.jammed || ps.printerError);
+
+        ctx.fillStyle = spurJammed ? '#FECDD3' : '#E2E8F0';
+        ctx.strokeStyle = spurJammed ? '#E11D48' : '#64748B';
+        ctx.lineWidth = 0.9;
+        ctx.fillRect(startX, yMid - beltWidth * 0.42, endX - startX, beltWidth * 0.84);
+        ctx.strokeRect(startX, yMid - beltWidth * 0.42, endX - startX, beltWidth * 0.84);
+
+        // Moving roller ticks + directional chevrons along horizontal spur
+        ctx.strokeStyle = spurJammed ? '#E11D48' : outage ? '#D97706' : '#475569';
+        ctx.lineWidth = 0.9;
+        const tickOffset = spurJammed || outage ? 0 : beltPhase;
+        for (let tx = startX + 3 + tickOffset; tx < endX - 2; tx += 8) {
+          ctx.beginPath();
+          ctx.moveTo(tx - 1.4, yMid - beltWidth * 0.25);
+          ctx.lineTo(tx + 1.2, yMid);
+          ctx.lineTo(tx - 1.4, yMid + beltWidth * 0.25);
+          ctx.stroke();
+        }
+      }
+
+      // Vertical spine directional chevrons
+      ctx.strokeStyle = outage ? '#D97706' : '#64748B';
+      ctx.lineWidth = 0.85;
+      const spineOffset = outage ? 0 : beltPhase;
+      for (let ty = spineTop + 4 + spineOffset; ty < spineBottom - 3; ty += 8) {
         ctx.beginPath();
-        ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 4.5);
+        ctx.moveTo(spineCenterX - beltWidth * 0.26, ty - 1.2);
+        ctx.lineTo(spineCenterX, ty + 1.2);
+        ctx.lineTo(spineCenterX + beltWidth * 0.26, ty - 1.2);
+        ctx.stroke();
+      }
+
+      // Horizontal dock diverter spurs (x: 39.5 -> 40.35)
+      for (const dock of state.outboundDocks) {
+        const dockMidY = Math.round((dock.yStart + dock.yEnd) / 2);
+        const yMid = originY + (dockMidY + 0.5) * cellSize;
+        const startX = spineCenterX + beltWidth * 0.25;
+        const endX = originX + 40.35 * cellSize;
+
+        ctx.fillStyle = dock.delayed ? '#FFE4E6' : '#E2E8F0';
+        ctx.strokeStyle = dock.delayed ? '#E11D48' : '#64748B';
+        ctx.lineWidth = 0.9;
+        ctx.fillRect(startX, yMid - beltWidth * 0.42, endX - startX, beltWidth * 0.84);
+        ctx.strokeRect(startX, yMid - beltWidth * 0.42, endX - startX, beltWidth * 0.84);
+
+        const spurTick = dock.delayed || outage ? 0 : beltPhase;
+        ctx.strokeStyle = dock.delayed ? '#E11D48' : '#475569';
+        for (let tx = startX + 3 + spurTick; tx < endX - 2; tx += 7) {
+          ctx.beginPath();
+          ctx.moveTo(tx - 1.2, yMid - beltWidth * 0.22);
+          ctx.lineTo(tx + 1, yMid);
+          ctx.lineTo(tx - 1.2, yMid + beltWidth * 0.22);
+          ctx.stroke();
+        }
+      }
+
+      // Moving cartons / parcels riding along the conveyor belt
+      for (const parcel of state.conveyorParcels) {
+        const bx = originX + (parcel.x + 0.5) * cellSize;
+        const by = originY + (parcel.y + 0.5) * cellSize;
+        const boxSize = Math.max(5.5, cellSize * 0.36);
+
+        ctx.fillStyle = parcel.priority === 'EXPRESS' ? '#DBEAFE' : '#FEF3C7';
+        ctx.strokeStyle = parcel.priority === 'EXPRESS' ? '#2563EB' : '#D97706';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(bx - boxSize / 2, by - boxSize / 2, boxSize, boxSize, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(bx - boxSize * 0.3, by);
+        ctx.lineTo(bx + boxSize * 0.3, by);
         ctx.stroke();
       }
     }
@@ -492,35 +705,46 @@ export function WarehouseCanvas({
       const pw = ps.width * cellSize - 3;
       const ph = cellSize - 3;
 
-      const isStalledAtPack =
-        Boolean(ps.jammed) ||
-        Boolean(ps.printerError) ||
-        (Boolean(ps.activeOrderId) && ps.packTimerSec <= 0);
+      const isHardwareFault = Boolean(ps.jammed || ps.printerError);
+      const isDockStall =
+        !isHardwareFault && Boolean(ps.activeOrderId) && ps.packTimerSec <= 0;
 
-      ctx.fillStyle = isStalledAtPack ? '#FFF1F2' : '#FFFFFF';
-      ctx.strokeStyle = isStalledAtPack
+      ctx.fillStyle = isHardwareFault
+        ? '#FFF1F2'
+        : isDockStall
+          ? '#FFFBEB'
+          : '#FFFFFF';
+      ctx.strokeStyle = isHardwareFault
         ? '#E11D48'
-        : ps.activeOrderId
+        : isDockStall || ps.activeOrderId
           ? '#D97706'
           : '#CBD5E1';
-      ctx.lineWidth = isStalledAtPack || ps.activeOrderId ? 1.5 : 1;
+      ctx.lineWidth = isHardwareFault || isDockStall || ps.activeOrderId ? 1.5 : 1;
       ctx.beginPath();
       ctx.roundRect(px, py, pw, ph, 4.5);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = isStalledAtPack ? '#BE123C' : '#0F172A';
-      ctx.font = '600 8.5px Inter, sans-serif';
+      const packFontPx = Math.max(6.2, Math.min(8.5, Math.round(cellSize * 0.33)));
+      ctx.fillStyle = isHardwareFault
+        ? '#BE123C'
+        : isDockStall
+          ? '#92400E'
+          : '#0F172A';
+      ctx.font = `600 ${packFontPx}px Inter, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(
-        ps.printerError
-          ? 'PRINT ERR'
-          : ps.jammed
-            ? 'JAMMED'
-            : ps.label.toUpperCase(),
-        px + pw / 2,
-        py + ph * 0.36
-      );
+      const labelStr = ps.printerError
+        ? pw < 34
+          ? 'PRINTER'
+          : 'PRINT ERR'
+        : ps.jammed
+          ? 'JAMMED'
+          : isDockStall
+            ? pw < 36
+              ? 'WAIT'
+              : 'WAIT DOCK'
+            : ps.label.toUpperCase();
+      ctx.fillText(labelStr, px + pw / 2, py + ph * 0.36);
 
       const progress = ps.activeOrderId
         ? 1 - Math.max(0, ps.packTimerSec / ps.packDurationSec)
@@ -528,18 +752,18 @@ export function WarehouseCanvas({
       ctx.fillStyle = '#E2E8F0';
       ctx.fillRect(px + 3, py + ph - 5, pw - 6, 2.5);
       if (progress > 0) {
-        ctx.fillStyle = isStalledAtPack ? '#E11D48' : '#D97706';
+        ctx.fillStyle = isHardwareFault ? '#E11D48' : '#D97706';
         ctx.fillRect(px + 3, py + ph - 5, (pw - 6) * progress, 2.5);
       }
 
       const qCount = ps.queueOrderIds.length + (ps.activeOrderId ? 1 : 0);
       if (qCount > 0) {
-        ctx.fillStyle = isStalledAtPack ? '#E11D48' : '#D97706';
+        ctx.fillStyle = isHardwareFault ? '#E11D48' : '#D97706';
         ctx.beginPath();
         ctx.arc(px + pw - 2.5, py + 2.5, 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '700 7.5px "JetBrains Mono", monospace';
+        ctx.font = '700 7px "JetBrains Mono", monospace';
         ctx.fillText(String(qCount), px + pw - 2.5, py + 3);
       }
     }
@@ -563,8 +787,14 @@ export function WarehouseCanvas({
       ctx.fill();
       ctx.stroke();
 
+      // Exterior dock bay bumper cushions facing East Yard trailers
+      ctx.fillStyle = dock.delayed ? '#E11D48' : '#475569';
+      ctx.fillRect(dx + dw, dy + dh * 0.16, 2.5, 4);
+      ctx.fillRect(dx + dw, dy + dh * 0.84 - 4, 2.5, 4);
+
+      const dockFontPx = Math.max(6.2, Math.min(8, Math.round(cellSize * 0.32)));
       ctx.fillStyle = dock.delayed ? '#BE123C' : '#0F172A';
-      ctx.font = '600 8px Inter, sans-serif';
+      ctx.font = `600 ${dockFontPx}px Inter, sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillText(
         dock.delayed
@@ -623,7 +853,9 @@ export function WarehouseCanvas({
               ? 'rgba(79, 70, 229, 0.4)'
               : worker.kind === 'FORKLIFT'
                 ? 'rgba(217, 119, 6, 0.42)'
-                : 'rgba(37, 99, 235, 0.32)';
+                : worker.kind === 'DOCK_LOADER'
+                  ? 'rgba(5, 150, 105, 0.45)'
+                  : 'rgba(37, 99, 235, 0.32)';
         ctx.lineWidth = isSelected ? 2.4 : 1.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -678,6 +910,15 @@ export function WarehouseCanvas({
         ctx.beginPath();
         ctx.arc(wx, wy, radius + 2.5 + pulse * 2.5, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (
+        worker.state === 'LOADING_TRUCK' ||
+        worker.state === 'PICKING_PARCEL'
+      ) {
+        ctx.strokeStyle = `rgba(5, 150, 105, ${0.4 + pulse * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx, wy, radius + 2.5 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
       } else if (worker.state === 'BLOCKED') {
         ctx.strokeStyle = `rgba(225, 29, 72, ${0.5 + pulse * 0.45})`;
         ctx.lineWidth = 2;
@@ -686,8 +927,13 @@ export function WarehouseCanvas({
         ctx.stroke();
       }
 
-      if (worker.kind === 'PALLET_JACK' || worker.kind === 'FORKLIFT') {
+      if (
+        worker.kind === 'PALLET_JACK' ||
+        worker.kind === 'FORKLIFT' ||
+        worker.kind === 'DOCK_LOADER'
+      ) {
         const isForklift = worker.kind === 'FORKLIFT';
+        const isLoader = worker.kind === 'DOCK_LOADER';
         const mw = radius * 2.3;
         const mh = radius * 1.9;
         const frameColor =
@@ -697,12 +943,14 @@ export function WarehouseCanvas({
               ? '#94A3B8'
               : isForklift
                 ? '#D97706'
-                : '#4F46E5';
+                : isLoader
+                  ? '#059669'
+                  : '#4F46E5';
 
-        // Twin forks pointing ahead (left on EPJ at receiving, right on Reach Forklift)
+        // Twin forks / clamp ahead (left on EPJ at receiving, right on Forklift & Dock Loader)
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 1.6;
-        const forkDir = isForklift ? 1 : -1;
+        const forkDir = isForklift || isLoader ? 1 : -1;
         const forkStart = wx + forkDir * (mw * 0.35);
         const forkEnd = wx + forkDir * (mw * 0.82);
         ctx.beginPath();
@@ -712,10 +960,14 @@ export function WarehouseCanvas({
         ctx.lineTo(forkEnd, wy + 2.4);
         ctx.stroke();
 
-        // Carried wooden pallet box when transporting load
+        // Carried pallet / outbound carton load
         if (worker.carryingPallet) {
           const px = Math.min(forkStart, forkEnd) + 0.5;
-          ctx.fillStyle = isForklift ? '#FDE68A' : '#C7D2FE';
+          ctx.fillStyle = isForklift
+            ? '#FDE68A'
+            : isLoader
+              ? '#A7F3D0'
+              : '#C7D2FE';
           ctx.strokeStyle = frameColor;
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -794,13 +1046,18 @@ export function WarehouseCanvas({
 
     // Floating Clickable Manual Action Popups & Live Resolving Cooldown Pills
     const bob = Math.sin(performance.now() * 0.006) * 2;
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
+    const pillCache = pillWidthCacheRef.current;
     for (const prompt of state.manualPrompts) {
       const px = originX + prompt.x * cellSize;
       const py =
         originY + prompt.y * cellSize - 8 + (prompt.resolving ? 0 : bob);
 
-      ctx.font = '700 8.5px "JetBrains Mono", monospace';
-      const textW = ctx.measureText(prompt.badgeText).width;
+      let textW = pillCache.get(prompt.badgeText);
+      if (textW === undefined) {
+        textW = ctx.measureText(prompt.badgeText).width;
+        pillCache.set(prompt.badgeText, textW);
+      }
       const pillW = textW + 14;
       const pillH = 16;
       const pillX = px - pillW / 2;
@@ -885,12 +1142,6 @@ export function WarehouseCanvas({
     viewRef.current.panX = 0;
     viewRef.current.panY = 0;
     setZoomDisplay(100);
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.1 : -0.1;
-    adjustZoom(delta);
   };
 
   const hitTestAtClient = (clientX: number, clientY: number) => {
@@ -1036,11 +1287,10 @@ export function WarehouseCanvas({
     <div
       ref={containerRef}
       data-tour="canvas"
-      className="relative min-h-[480px] flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+      className="relative h-full w-full overflow-hidden bg-slate-100"
     >
       <canvas
         ref={canvasRef}
-        onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -1058,177 +1308,49 @@ export function WarehouseCanvas({
         }`}
       />
 
-      {/* Top-left Overlay & Block Aisle Toggle Pill Bar */}
-      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-xs backdrop-blur-xs">
-        <button
-          type="button"
-          onClick={() => onToggleOverlay('heatmap')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            overlays.heatmap
-              ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-300'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Flame className="h-3.5 w-3.5" />
-          Heatmap
-          <InfoTooltip
-            title={TOOLTIPS.overlays.heatmap.title}
-            description={TOOLTIPS.overlays.heatmap.description}
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onToggleOverlay('abcSlotting')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            overlays.abcSlotting
-              ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-300'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Grid3X3 className="h-3.5 w-3.5" />
-          ABC Slotting
-          <InfoTooltip
-            title={TOOLTIPS.overlays.abcSlotting.title}
-            description={TOOLTIPS.overlays.abcSlotting.description}
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onToggleOverlay('pathTrails')}
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-            overlays.pathTrails
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Route className="h-3.5 w-3.5" />
-          Path Trails
-          <InfoTooltip
-            title={TOOLTIPS.overlays.pathTrails.title}
-            description={TOOLTIPS.overlays.pathTrails.description}
-            className={
-              overlays.pathTrails ? 'text-slate-300 hover:text-white' : undefined
-            }
-          />
-        </button>
-
-        {!isCampaignMode && (
-          <>
-            <div className="mx-0.5 h-4 w-px bg-slate-200" />
-
-            <button
-              type="button"
-              onClick={onToggleBlockAisleMode}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                blockAisleMode
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'text-rose-700 hover:bg-rose-50'
-              }`}
-            >
-              <Ban className="h-3.5 w-3.5" />
-              Block Aisle
-              <InfoTooltip
-                title={TOOLTIPS.overlays.blockAisle.title}
-                description={TOOLTIPS.overlays.blockAisle.description}
-                className={
-                  blockAisleMode ? 'text-rose-100 hover:text-white' : undefined
-                }
-              />
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* Top-right subtle inspect or block hint */}
-      <div
-        className={`pointer-events-none absolute top-3 right-3 hidden rounded-md border px-2.5 py-1 text-[11px] shadow-2xs backdrop-blur-xs sm:block ${
-          blockAisleMode
-            ? 'border-rose-200 bg-rose-50/95 font-medium text-rose-700'
-            : 'border-slate-200 bg-white/90 text-slate-500'
-        }`}
-      >
-        {blockAisleMode
-          ? 'Click any aisle cell to drop/clear hazard'
-          : 'Click any rack bin or worker to inspect'}
-      </div>
-
-      {/* Bottom-left Legend Pill */}
-      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2.5 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] font-medium text-slate-600 shadow-xs backdrop-blur-xs">
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
-          Picker
+      {/* Bottom-Center Floating Zoom & Interaction Hint Pill (Wheel zoom disabled) */}
+      <div className="absolute bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-slate-200 bg-white px-2.5 py-1 shadow-md">
+        <span className="hidden pl-1 text-[11px] font-medium text-slate-500 sm:inline">
+          {blockAisleMode
+            ? 'Click any aisle cell to drop/clear hazard'
+            : 'Drag to pan · Click popups, bins, or fleet'}
         </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-xs bg-teal-600" />
-          AMR
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-xs bg-indigo-600" />
-          Pallet Jack
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-xs bg-amber-600" />
-          Forklift
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-3 rounded-xs bg-indigo-600" />
-          Supply Truck
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2.5 rounded-xs bg-blue-600" />
-          A
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2.5 rounded-xs bg-teal-600" />
-          B
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2.5 rounded-xs bg-slate-500" />
-          C
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-xs border border-rose-600 bg-rose-100" />
-          Hazard
-        </span>
-      </div>
-
-      {/* Bottom-right Zoom Controls */}
-      <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-xs backdrop-blur-xs">
-        <button
-          type="button"
-          onClick={() => adjustZoom(-0.15)}
-          title="Zoom Out"
-          className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-        >
-          <Minus className="h-3.5 w-3.5" />
-        </button>
-        <span className="min-w-10 text-center font-mono text-[11px] font-medium text-slate-600 tabular-nums">
-          {zoomDisplay}%
-        </span>
-        <button
-          type="button"
-          onClick={() => adjustZoom(0.15)}
-          title="Zoom In"
-          className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={resetView}
-          title="Fit Floorplan"
-          className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="hidden h-3.5 w-px bg-slate-200 sm:block" />
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => adjustZoom(-0.15)}
+            title="Zoom Out"
+            className="rounded-full p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <span className="min-w-10 text-center font-mono text-[11px] font-medium text-slate-700 tabular-nums">
+            {zoomDisplay}%
+          </span>
+          <button
+            type="button"
+            onClick={() => adjustZoom(0.15)}
+            title="Zoom In"
+            className="rounded-full p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={resetView}
+            title="Fit & Center Floorplan"
+            className="rounded-full p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Hover Tooltip */}
       {hoverInfo && (
         <div
-          className="pointer-events-none absolute z-10 w-56 rounded-lg border border-slate-200 bg-white/95 p-2.5 text-xs shadow-md backdrop-blur-xs"
+          className="pointer-events-none absolute z-10 w-56 rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-md"
           style={{
             left: Math.min(
               hoverInfo.x + 14,
@@ -1274,11 +1396,22 @@ export function WarehouseCanvas({
               </div>
               <div className="flex items-center justify-between font-mono text-[11px] text-slate-500">
                 {hoverInfo.worker.kind === 'PALLET_JACK' ||
-                hoverInfo.worker.kind === 'FORKLIFT' ? (
+                hoverInfo.worker.kind === 'FORKLIFT' ||
+                hoverInfo.worker.kind === 'DOCK_LOADER' ? (
                   <>
-                    <span>Pallets: {hoverInfo.worker.palletsMoved ?? 0}</span>
                     <span>
-                      Load: {hoverInfo.worker.carryingPallet ? 'Pallet' : 'Empty'}
+                      {hoverInfo.worker.kind === 'DOCK_LOADER'
+                        ? 'Loads'
+                        : 'Pallets'}
+                      : {hoverInfo.worker.palletsMoved ?? 0}
+                    </span>
+                    <span>
+                      Load:{' '}
+                      {hoverInfo.worker.carryingPallet
+                        ? hoverInfo.worker.kind === 'DOCK_LOADER'
+                          ? 'Parcel'
+                          : 'Pallet'
+                        : 'Empty'}
                     </span>
                   </>
                 ) : (
@@ -1296,4 +1429,4 @@ export function WarehouseCanvas({
       )}
     </div>
   );
-}
+});

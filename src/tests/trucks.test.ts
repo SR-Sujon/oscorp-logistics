@@ -43,5 +43,9 @@ describe('Inbound Supply & Outbound Distribution Trucks', () => {
 
     expect(state.metrics.ordersShipped).toBeGreaterThan(15);
     expect(state.metrics.outboundTrucksDispatched).toBeGreaterThanOrEqual(2);
+    const dockLoaderMoves = state.workers
+      .filter((w) => w.kind === 'DOCK_LOADER')
+      .reduce((sum, w) => sum + (w.palletsMoved ?? 0), 0);
+    expect(dockLoaderMoves).toBeGreaterThanOrEqual(15);
   });
 });
