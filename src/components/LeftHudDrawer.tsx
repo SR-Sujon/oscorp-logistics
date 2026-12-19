@@ -35,6 +35,8 @@ interface LeftHudDrawerProps {
   metrics: MetricsSnapshot;
   manualPrompts: ManualActionPrompt[];
   events: SimEvent[];
+  onLocatePrompt?: (prompt: ManualActionPrompt) => void;
+  practiceHighlighted?: boolean;
 }
 
 function alertBadgeStyle(severity: ManualActionPrompt['severity']): string {
@@ -76,6 +78,8 @@ export function LeftHudDrawer({
   metrics,
   manualPrompts,
   events,
+  onLocatePrompt,
+  practiceHighlighted = false,
 }: LeftHudDrawerProps) {
   const [drawerTab, setDrawerTab] = useState<'MONITOR' | 'EVENTS'>('MONITOR');
   const badgeTotal = metrics.activeExceptions + manualPrompts.length;
@@ -111,13 +115,23 @@ export function LeftHudDrawer({
 
       {/* Expanded Left HUD Panel (fixed width w-60, GPU transform-only slide) */}
       <aside
+        data-practice="left-hud"
         aria-label="Floor Monitor Left HUD"
-        className={`flex h-full w-60 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md will-change-transform transition-all duration-250 ease-out ${
+        className={`flex h-full w-60 flex-col overflow-hidden rounded-xl border bg-white shadow-md will-change-transform transition-all duration-250 ease-out ${
+          practiceHighlighted
+            ? 'border-indigo-500 ring-2 ring-indigo-400/70'
+            : 'border-slate-200'
+        } ${
           open
             ? 'pointer-events-auto translate-x-0 opacity-100'
             : 'pointer-events-none -translate-x-[112%] opacity-0'
         }`}
       >
+        {practiceHighlighted && (
+          <div className="shrink-0 bg-indigo-600 px-2.5 py-1 text-center font-mono text-[9.5px] font-bold tracking-wide text-white uppercase">
+            Left HUD · Overlays, Alerts &amp; Events
+          </div>
+        )}
         {/* Drawer Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-2.5 py-1.5">
           <div className="flex items-center gap-1.5">
@@ -341,14 +355,17 @@ export function LeftHudDrawer({
                   Alerts ({sortedPrompts.length})
                 </span>
                 <span className="font-mono text-[8.5px] text-slate-400">
-                  Click on map
+                  Locate · Act on map
                 </span>
               </div>
               <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
                 {sortedPrompts.map((p) => (
-                  <div
+                  <button
                     key={p.id}
-                    className={`flex select-none items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${alertBadgeStyle(p.severity)}`}
+                    type="button"
+                    onClick={() => onLocatePrompt?.(p)}
+                    title="Ping this alert on the floorplan — click the popup on the map to act"
+                    className={`flex w-full cursor-pointer select-none items-center gap-1 rounded border px-1.5 py-0.5 text-left font-mono text-[9.5px] font-semibold transition-all hover:brightness-95 active:scale-[0.99] ${alertBadgeStyle(p.severity)}`}
                   >
                     {p.resolving ? (
                       <Clock className="h-2.5 w-2.5 shrink-0" />
@@ -361,7 +378,7 @@ export function LeftHudDrawer({
                       <Wrench className="h-2.5 w-2.5 shrink-0" />
                     )}
                     <span className="truncate">{p.label}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>

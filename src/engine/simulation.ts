@@ -58,6 +58,9 @@ const METERS_PER_CELL = 2.0;
 const MAX_EVENTS = 150;
 const MAX_DLQ_ENTRIES = 100;
 const MAX_TELEMETRY_POINTS = 40;
+const MAX_CONCURRENT_RESTOCK_PROMPTS = 3;
+const RESTOCK_STAGGER_INTERVAL_SEC = 14;
+const RESTOCK_AFTER_COMPLETE_COOLDOWN_SEC = 6;
 const TELEMETRY_INTERVAL_SEC = 2.0;
 const HEATMAP_DECAY_PER_SEC = 0.28;
 const PICKER_DWELL_SEC = 1.2;
@@ -1335,6 +1338,14 @@ function stepWorkers(state: SimulationState, dtSeconds: number): void {
         if (task) {
           const order = state.orders[task.orderId];
           const dock = state.outboundDocks.find((d) => d.id === task.dockId);
+          if (
+            dock &&
+            dock.delayed &&
+            dock.stagedOrderIds.length >= dock.stagingCapacity
+          ) {
+            worker.dwellTimerSec = 0.2;
+            break;
+          }
           if (order && dock) {
             completeOutboundLoad(state, order, dock, worker.label);
           }
@@ -1555,9 +1566,15 @@ function stepPackStations(state: SimulationState, dtSeconds: number): void {
           t.cargoCount >= t.cargoCapacity
       );
 
+    const inFlightToDock =
+      state.conveyorParcels.filter((p) => p.dockId === dock.id).length +
+      state.outboundLoadTasks.filter((t) => t.dockId === dock.id).length +
+      state.workers.filter((w) => w.activeOutboundTask?.dockId === dock.id)
+        .length;
+
     if (
       (dock.delayed || fullWaitingTruck) &&
-      dock.stagedOrderIds.length >= dock.stagingCapacity
+      dock.stagedOrderIds.length + inFlightToDock >= dock.stagingCapacity
     ) {
       ps.packTimerSec = 0;
       continue;
@@ -2234,20 +2251,39 @@ export function rebuildManualPrompts(
     }
   }
 
-  // 4. Low-stock Rack Bins requiring manual RESTOCK (cap at 6 most urgent, unless shift cap reached)
+  // 4. Low-stock Rack Bins requiring manual RESTOCK (staggered over time, capped at 3 concurrent)
   const restockCapReached = Boolean(
     state.missionRules &&
       state.manualRestocksCompleted >=
         state.missionRules.maxManualRestocksPerShift
   );
-  const restockBins = restockCapReached
-    ? []
-    : state.binList
-        .filter((b) => !b.restockInProgress && (b.needsRestock || b.totalQty <= 4))
-        .sort((a, b) => a.totalQty - b.totalQty)
-        .slice(0, 6);
+  let activeRestockIds: string[] = [];
+  if (!restockCapReached) {
+    const eligibleBins = state.binList
+      .filter((b) => !b.restockInProgress && (b.needsRestock || b.totalQty <= 4))
+      .sort((a, b) => a.totalQty - b.totalQty || a.id.localeCompare(b.id));
+    const eligibleSet = new Set(eligibleBins.map((b) => b.id));
+    activeRestockIds = state.activeRestockPromptBinIds
+      .filter((id) => eligibleSet.has(id))
+      .slice(0, MAX_CONCURRENT_RESTOCK_PROMPTS);
 
-  for (const bin of restockBins) {
+    if (
+      activeRestockIds.length < MAX_CONCURRENT_RESTOCK_PROMPTS &&
+      state.simSeconds >= state.nextRestockPromptAtSec
+    ) {
+      const nextBin = eligibleBins.find((b) => !activeRestockIds.includes(b.id));
+      if (nextBin) {
+        activeRestockIds.push(nextBin.id);
+        state.nextRestockPromptAtSec =
+          state.simSeconds + RESTOCK_STAGGER_INTERVAL_SEC;
+      }
+    }
+  }
+  state.activeRestockPromptBinIds = activeRestockIds;
+
+  for (const binId of activeRestockIds) {
+    const bin = state.bins[binId];
+    if (!bin) continue;
     prompts.push({
       id: `PROMPT-RESTOCK-${bin.id}`,
       kind: 'RESTOCK_BIN',
@@ -2299,6 +2335,15 @@ export function executeManualAction(
 
       bin.restockInProgress = true;
       state.manualRestocksCompleted += 1;
+      state.activeRestockPromptBinIds = state.activeRestockPromptBinIds.filter(
+        (id) => id !== targetId
+      );
+      if (state.activeRestockPromptBinIds.length === 0) {
+        state.nextRestockPromptAtSec = Math.min(
+          Math.max(state.nextRestockPromptAtSec, state.simSeconds),
+          state.simSeconds + RESTOCK_AFTER_COMPLETE_COOLDOWN_SEC
+        );
+      }
 
       const fullestSlot = [...state.stagingSlots].sort(
         (a, b) => b.units - a.units
@@ -2527,6 +2572,8 @@ export function createInitialSimulation(
     manualOperations: options?.manualOperations ?? false,
     putawayBufferUnits: 120,
     manualRestocksCompleted: 0,
+    activeRestockPromptBinIds: [],
+    nextRestockPromptAtSec: 0,
     manualJamsCleared: 0,
     manualPrompts: [],
     workers: blueprint.workers,

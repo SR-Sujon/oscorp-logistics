@@ -23,6 +23,13 @@ export interface CanvasSafeInsets {
   left: number;
 }
 
+export interface CanvasLocatePing {
+  x: number;
+  y: number;
+  color: string;
+  triggeredAt: number;
+}
+
 const DEFAULT_INSETS: CanvasSafeInsets = {
   top: 16,
   right: 16,
@@ -39,6 +46,9 @@ interface WarehouseCanvasProps {
   safeInsets?: CanvasSafeInsets;
   onToggleAisleBlock: (x: number, y: number) => void;
   onExecuteManualAction?: (kind: ManualActionKind, targetId: string) => void;
+  practiceHighlightKind?: ManualActionKind | null;
+  locatePing?: CanvasLocatePing | null;
+  resetViewSignal?: number;
 }
 
 interface HoverInfo {
@@ -160,6 +170,9 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
   safeInsets = DEFAULT_INSETS,
   onToggleAisleBlock,
   onExecuteManualAction,
+  practiceHighlightKind = null,
+  locatePing = null,
+  resetViewSignal = 0,
 }: WarehouseCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -176,9 +189,13 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
   const overlaysRef = useRef(overlays);
   const selectedRef = useRef(selectedEntity);
   const blockModeRef = useRef(blockAisleMode);
+  const practiceHighlightRef = useRef<ManualActionKind | null>(practiceHighlightKind);
+  const locatePingRef = useRef<CanvasLocatePing | null>(locatePing);
   overlaysRef.current = overlays;
   selectedRef.current = selectedEntity;
   blockModeRef.current = blockAisleMode;
+  practiceHighlightRef.current = practiceHighlightKind;
+  locatePingRef.current = locatePing;
   targetInsetsRef.current = safeInsets;
 
   const viewRef = useRef({
@@ -1045,10 +1062,22 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
     }
 
     // Floating Clickable Manual Action Popups & Live Resolving Cooldown Pills
-    const bob = Math.sin(performance.now() * 0.006) * 2;
+    const nowMs = performance.now();
+    const bob = Math.sin(nowMs * 0.006) * 2;
+    const highlightKind = practiceHighlightRef.current;
+    const targetPromptId = highlightKind
+      ? state.manualPrompts.find((p) => p.kind === highlightKind && !p.resolving)?.id ??
+        null
+      : null;
+
     ctx.font = '700 8.5px "JetBrains Mono", monospace';
     const pillCache = pillWidthCacheRef.current;
     for (const prompt of state.manualPrompts) {
+      const isSpotlightTarget = Boolean(
+        targetPromptId && prompt.id === targetPromptId
+      );
+      const isDimmedByPractice = Boolean(targetPromptId && !isSpotlightTarget);
+
       const px = originX + prompt.x * cellSize;
       const py =
         originY + prompt.y * cellSize - 8 + (prompt.resolving ? 0 : bob);
@@ -1062,6 +1091,36 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       const pillH = 16;
       const pillX = px - pillW / 2;
       const pillY = py - pillH / 2;
+
+      if (isDimmedByPractice) {
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+      }
+
+      // Spotlight concentric rings for Guided Practice target
+      if (isSpotlightTarget) {
+        const spotlightColor =
+          prompt.severity === 'rose'
+            ? '225, 29, 72'
+            : prompt.severity === 'indigo'
+              ? '79, 70, 229'
+              : prompt.severity === 'emerald'
+                ? '5, 150, 105'
+                : '217, 119, 6';
+
+        for (let ring = 0; ring < 2; ring++) {
+          const phase = ((nowMs + ring * 700) % 1400) / 1400;
+          const r = 16 + phase * 22;
+          const alpha = (1 - phase) * 0.85;
+          ctx.save();
+          ctx.strokeStyle = `rgba(${spotlightColor}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 2.4 - phase * 1.1;
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
 
       // Soft drop shadow
       ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
@@ -1092,6 +1151,9 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(prompt.badgeText, px, py + 0.5);
+        if (isDimmedByPractice) {
+          ctx.restore();
+        }
         continue;
       }
 
@@ -1104,9 +1166,17 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
               ? '#059669'
               : '#D97706';
 
+      if (isSpotlightTarget) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.roundRect(pillX - 1, pillY - 1, pillW + 2, pillH + 2, 999);
+        ctx.stroke();
+      }
+
       ctx.fillStyle = bg;
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = isSpotlightTarget ? 1.8 : 1.4;
       ctx.beginPath();
       ctx.roundRect(pillX, pillY, pillW, pillH, 999);
       ctx.fill();
@@ -1116,10 +1186,99 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(prompt.badgeText, px, py + 0.5);
+
+      if (isSpotlightTarget) {
+        const tagLabel = 'CLICK HERE';
+        const tagW = 68;
+        const tagH = 16;
+        const tagBounce = Math.sin(nowMs * 0.008) * 3;
+        const tagCenterY = Math.max(20, pillY - 16 + tagBounce);
+        const tagX = px - tagW / 2;
+        const tagY = tagCenterY - tagH / 2;
+
+        ctx.save();
+        ctx.fillStyle = '#0F172A';
+        ctx.strokeStyle = bg;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(tagX, tagY, tagW, tagH, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        // Downward pointer triangle toward target pill
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.moveTo(px - 4, tagY + tagH - 0.5);
+        ctx.lineTo(px + 4, tagY + tagH - 0.5);
+        ctx.lineTo(px, tagY + tagH + 4.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 8px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tagLabel, px, tagCenterY + 0.5);
+        ctx.restore();
+
+        // Restore font for any subsequent pills
+        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+      }
+
+      if (isDimmedByPractice) {
+        ctx.restore();
+      }
+    }
+
+    // Locate-on-Map Radar Ping (triggered by clicking an alert in the Left HUD)
+    const activePing = locatePingRef.current;
+    if (activePing) {
+      const elapsed = nowMs - activePing.triggeredAt;
+      if (elapsed >= 0 && elapsed < 1800) {
+        const lx = originX + activePing.x * cellSize;
+        const ly = originY + activePing.y * cellSize;
+        ctx.save();
+        for (let ring = 0; ring < 2; ring++) {
+          const t = ((elapsed + ring * 380) % 1000) / 1000;
+          const r = 14 + t * 38;
+          const fadeOut = Math.min(1, (1800 - elapsed) / 450);
+          const alpha = (1 - t) * 0.9 * fadeOut;
+          ctx.strokeStyle = activePing.color;
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 3 - t * 1.4;
+          ctx.beginPath();
+          ctx.arc(lx, ly, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const reticleAlpha = Math.min(1, (1800 - elapsed) / 450) * 0.9;
+        ctx.globalAlpha = reticleAlpha;
+        ctx.strokeStyle = activePing.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lx - 10, ly);
+        ctx.lineTo(lx - 4, ly);
+        ctx.moveTo(lx + 4, ly);
+        ctx.lineTo(lx + 10, ly);
+        ctx.moveTo(lx, ly - 10);
+        ctx.lineTo(lx, ly - 4);
+        ctx.moveTo(lx, ly + 4);
+        ctx.lineTo(lx, ly + 10);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     ctx.restore();
   }, [getTransform, simRef]);
+
+  useEffect(() => {
+    if (resetViewSignal > 0) {
+      viewRef.current.zoom = 1;
+      viewRef.current.panX = 0;
+      viewRef.current.panY = 0;
+      setZoomDisplay(100);
+    }
+  }, [resetViewSignal]);
 
   useEffect(() => {
     let rafId = 0;
@@ -1131,9 +1290,27 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
     return () => cancelAnimationFrame(rafId);
   }, [drawFrame]);
 
+  const clampPan = () => {
+    const w = sizeRef.current.width;
+    const h = sizeRef.current.height;
+    if (w <= 0 || h <= 0) return;
+    const { boardW, boardH } = getTransform(w, h);
+    const maxPanX = boardW * 0.55;
+    const maxPanY = boardH * 0.55;
+    viewRef.current.panX = Math.max(
+      -maxPanX,
+      Math.min(maxPanX, viewRef.current.panX)
+    );
+    viewRef.current.panY = Math.max(
+      -maxPanY,
+      Math.min(maxPanY, viewRef.current.panY)
+    );
+  };
+
   const adjustZoom = (delta: number) => {
     const next = Math.max(0.65, Math.min(2.2, viewRef.current.zoom + delta));
     viewRef.current.zoom = next;
+    clampPan();
     setZoomDisplay(Math.round(next * 100));
   };
 
@@ -1244,6 +1421,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       const dy = e.clientY - viewRef.current.lastMouseY;
       viewRef.current.panX += dx;
       viewRef.current.panY += dy;
+      clampPan();
       viewRef.current.lastMouseX = e.clientX;
       viewRef.current.lastMouseY = e.clientY;
       setHoverInfo(null);
@@ -1299,7 +1477,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
           setHoverInfo(null);
           setHoverPrompt(false);
         }}
-        className={`block h-full w-full ${
+        className={`block h-full w-full touch-none ${
           blockAisleMode
             ? 'cursor-crosshair'
             : hoverPrompt

@@ -462,4 +462,59 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
     expect(state.metrics.avgTravelDistanceM).toBeLessThanOrEqual(80);
     expect(state.metrics.slaCompliancePct).toBeGreaterThanOrEqual(90);
   });
+
+  it('staggers RESTOCK_BIN popups over time instead of flooding at t=0 and caps concurrent active alerts at 3', () => {
+    const { state } = createMissionSimulation(1);
+
+    const initialRestocks = state.manualPrompts.filter(
+      (p) => p.kind === 'RESTOCK_BIN'
+    );
+    expect(initialRestocks.length).toBe(1);
+
+    // Step 15 seconds forward (> 14s stagger interval) -> 2nd low bin surfaces
+    for (let i = 0; i < 60; i++) {
+      stepSimulation(state, 0.25);
+    }
+    const after15s = state.manualPrompts.filter(
+      (p) => p.kind === 'RESTOCK_BIN'
+    );
+    expect(after15s.length).toBe(2);
+
+    // Step 45 more seconds (total 60s) -> concurrent RESTOCK alerts never exceed 3
+    let maxSeen = after15s.length;
+    for (let i = 0; i < 180; i++) {
+      stepSimulation(state, 0.25);
+      const count = state.manualPrompts.filter(
+        (p) => p.kind === 'RESTOCK_BIN'
+      ).length;
+      if (count > maxSeen) maxSeen = count;
+    }
+    expect(maxSeen).toBe(3);
+  });
+
+  it('passes Mission 7 (SLA >= 85%) with Wave Backpressure, Single, Nearest, and Auto-Reslot', () => {
+    const { state, mission } = createMissionSimulation(7);
+    toggleResilience(state, 'waveBackpressure');
+    setPickingStrategy(state, 'SINGLE');
+    setAllocationStrategy(state, 'NEAREST');
+    setRoutingAlgorithm(state, 'ASTAR');
+    expect(runAutoReslot(state)).not.toBeNull();
+
+    const fired = new Set<string>();
+    const totalTicks = mission.durationSec * 10;
+    for (let t = 0; t < totalTicks; t++) {
+      stepSimulation(state, 0.1);
+      processMissionTick(state, mission, fired);
+      for (const p of [...state.manualPrompts]) {
+        if (!p.resolving) {
+          executeManualAction(state, p.kind, p.targetId);
+        }
+      }
+    }
+
+    const result = gradeMissionResult(state, mission);
+    expect(result.passed).toBe(true);
+    expect(result.summary.ordersShipped).toBeGreaterThanOrEqual(58);
+    expect(result.summary.slaPct).toBeGreaterThanOrEqual(85);
+  });
 });

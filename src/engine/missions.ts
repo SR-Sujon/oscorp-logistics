@@ -509,7 +509,7 @@ export const MISSIONS: MissionDefinition[] = [
       maxManualRestocksPerShift: 14,
     },
     recommendedHint:
-      'Enable Wave Backpressure in Chaos, switch to Batch + Auto-Reslot, and clear Pack 3 jam.',
+      'Enable Wave Backpressure in Chaos, keep Single picking + switch Allocation to Nearest + run Auto-Reslot, and clear Pack jams fast.',
     realWorldLesson:
       'Unbounded queues cause Little’s Law latency explosions. Reactive backpressure buffers excess surges upstream while keeping active floor WIP fast.',
     objectives: [

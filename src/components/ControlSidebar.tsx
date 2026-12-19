@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   AlertOctagon,
   ArrowLeft,
@@ -63,6 +64,8 @@ interface ControlSidebarProps {
   onReleaseWave: () => void;
   isReslotted: boolean;
   reslotReport: ReslotReport | null;
+  highlightReslot?: boolean;
+  highlightBatchPicking?: boolean;
   onAutoReslot: () => void;
   onSimulateDrift: () => void;
   chaos: ChaosConfig;
@@ -232,6 +235,8 @@ export function ControlSidebar({
   onReleaseWave,
   isReslotted,
   reslotReport,
+  highlightReslot = false,
+  highlightBatchPicking = false,
   onAutoReslot,
   onSimulateDrift,
   chaos,
@@ -310,6 +315,29 @@ export function ControlSidebar({
         supplyDispatchesUsed >= missionRules.maxSupplyDispatchesPerShift)
   );
   const retryDlqLocked = Boolean(missionRules && !missionRules.allowRetryDlq);
+
+  const reslotCardRef = useRef<HTMLDivElement | null>(null);
+  const batchPickingRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (highlightReslot && !isReslotted && activeTab === 'OPERATIONS') {
+      reslotCardRef.current?.scrollIntoView?.({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, [highlightReslot, isReslotted, activeTab]);
+  useEffect(() => {
+    if (
+      highlightBatchPicking &&
+      wms.pickingStrategy !== 'BATCH' &&
+      activeTab === 'OPERATIONS'
+    ) {
+      batchPickingRef.current?.scrollIntoView?.({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, [highlightBatchPicking, wms.pickingStrategy, activeTab]);
 
   const isGuardrailAllowed = (key: keyof ResilienceConfig) =>
     !missionRules || missionRules.allowedGuardrails.includes(key);
@@ -479,7 +507,25 @@ export function ControlSidebar({
             </div>
 
             {/* Picking Strategy */}
-            <div>
+            <div
+              ref={batchPickingRef}
+              data-practice="picking-strategy"
+              className={
+                highlightBatchPicking && wms.pickingStrategy !== 'BATCH'
+                  ? 'rounded-lg border border-blue-500 bg-blue-50/50 p-2 ring-2 ring-blue-400/60 transition-all'
+                  : 'transition-all'
+              }
+            >
+              {highlightBatchPicking && wms.pickingStrategy !== 'BATCH' && (
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="inline-flex animate-bounce items-center gap-1 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase shadow-xs">
+                    Click &quot;Batch&quot; ↓
+                  </span>
+                  <span className="text-[10px] font-semibold text-blue-700">
+                    Practice Step 6
+                  </span>
+                </div>
+              )}
               <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-slate-600">
                 <span className="inline-flex items-center gap-1">
                   Picking Strategy
@@ -512,9 +558,13 @@ export function ControlSidebar({
                       className={`inline-flex items-center justify-center gap-0.5 rounded-md py-1 text-[11px] font-medium transition-colors ${
                         !unlocked
                           ? 'cursor-not-allowed text-slate-400 opacity-55'
-                          : wms.pickingStrategy === opt.id
-                            ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
-                            : 'text-slate-600 hover:text-slate-900'
+                          : highlightBatchPicking &&
+                              opt.id === 'BATCH' &&
+                              wms.pickingStrategy !== 'BATCH'
+                            ? 'animate-pulse bg-blue-600 text-white ring-2 ring-blue-400 ring-offset-1 hover:bg-blue-700'
+                            : wms.pickingStrategy === opt.id
+                              ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
+                              : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {!unlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
@@ -664,7 +714,25 @@ export function ControlSidebar({
           </div>
 
           {/* ABC Slotting Optimizer */}
-          <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
+          <div
+            ref={reslotCardRef}
+            data-practice="reslot-card"
+            className={`rounded-xl border p-2.5 shadow-2xs transition-all ${
+              highlightReslot && !isReslotted
+                ? 'border-blue-500 bg-blue-50/40 ring-2 ring-blue-400/60'
+                : 'border-slate-200 bg-white'
+            }`}
+          >
+            {highlightReslot && !isReslotted && (
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="inline-flex animate-bounce items-center gap-1 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase shadow-xs">
+                  Click Here ↓
+                </span>
+                <span className="text-[10px] font-semibold text-blue-700">
+                  Practice Step 5
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-slate-700">
                 ABC Slotting Optimizer
@@ -711,7 +779,9 @@ export function ControlSidebar({
                 className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium shadow-2xs transition-colors ${
                   reslotDisabled
                     ? 'cursor-not-allowed bg-slate-200 text-slate-500'
-                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                    : highlightReslot && !isReslotted
+                      ? 'animate-pulse bg-blue-600 text-white ring-2 ring-blue-400 ring-offset-2 hover:bg-blue-700'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -719,7 +789,9 @@ export function ControlSidebar({
                   ? reslotRemaining! > 0
                     ? `Auto-Reslot (ABC) · ${reslotRemaining}/${reslotCap}`
                     : `Reslot Limit (${reslotsUsed}/${reslotCap})`
-                  : 'Auto-Reslot (ABC)'}
+                  : highlightReslot && !isReslotted
+                    ? 'Auto-Reslot (ABC) · Click!'
+                    : 'Auto-Reslot (ABC)'}
               </button>
 
               {isReslotted && !isCampaignMode && (

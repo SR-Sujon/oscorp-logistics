@@ -17,21 +17,24 @@ import {
   type GlossaryCategory,
 } from '../data/helpContent';
 import type { ScenarioId } from '../engine/types';
+import { LogisticsTutorialsPanel } from './LogisticsTutorialsPanel';
 
-type GuideTab = 'PLAYBOOKS' | 'GLOSSARY' | 'CONTROLS';
+type GuideTab = 'TUTORIALS' | 'PLAYBOOKS' | 'GLOSSARY' | 'CONTROLS';
 
 interface OperationalGuideModalProps {
   open: boolean;
   onClose: () => void;
   onLaunchScenario: (id: ScenarioId) => void;
+  onLaunchMission?: (missionId: number) => void;
 }
 
 export function OperationalGuideModal({
   open,
   onClose,
   onLaunchScenario,
+  onLaunchMission,
 }: OperationalGuideModalProps) {
-  const [tab, setTab] = useState<GuideTab>('PLAYBOOKS');
+  const [tab, setTab] = useState<GuideTab>('TUTORIALS');
   const [glossaryCategory, setGlossaryCategory] = useState<
     'ALL' | GlossaryCategory
   >('ALL');
@@ -107,6 +110,7 @@ export function OperationalGuideModal({
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50 px-6 py-2">
           {(
             [
+              { id: 'TUTORIALS', label: 'Visual Basics (New to Logistics)' },
               { id: 'PLAYBOOKS', label: 'Scenario Playbooks' },
               { id: 'GLOSSARY', label: 'WMS & Chaos Glossary' },
               { id: 'CONTROLS', label: 'Floorplan & Controls' },
@@ -129,6 +133,19 @@ export function OperationalGuideModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 text-xs text-slate-600">
+          {tab === 'TUTORIALS' && (
+            <LogisticsTutorialsPanel
+              onLaunchMission={
+                onLaunchMission
+                  ? (missionId) => {
+                      onClose();
+                      onLaunchMission(missionId);
+                    }
+                  : undefined
+              }
+            />
+          )}
+
           {tab === 'PLAYBOOKS' && (
             <div className="space-y-4">
               {SCENARIO_PLAYBOOKS.map((pb) => {
@@ -363,9 +380,8 @@ export function OperationalGuideModal({
                   </div>
                   <ul className="mt-2.5 list-disc space-y-1.5 pl-4 text-[11px]">
                     <li>
-                      <strong>Zoom & Pan:</strong> Scroll wheel to zoom
-                      (65%–220%), drag anywhere to pan, or click the bottom-right
-                      Fit button.
+                      <strong>Zoom & Pan:</strong> Drag anywhere to pan, or use
+                      the bottom-center Zoom (+/-) and Fit buttons.
                     </li>
                     <li>
                       <strong>Click-to-Inspect:</strong> Click any rack bin or

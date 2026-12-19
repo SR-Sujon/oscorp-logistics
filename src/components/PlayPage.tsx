@@ -4,7 +4,15 @@ import {
   PanelRightOpen,
   Sliders,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { TOUR_STORAGE_KEY } from '../data/helpContent';
 import { MISSION_DEMO_STORAGE_KEY } from '../engine/campaignProgress';
 import {
@@ -16,6 +24,12 @@ import {
   type MissionResult,
   type ObjectiveStatus,
 } from '../engine/missions';
+import {
+  createPracticeSimulation,
+  isPracticeStepComplete,
+  PRACTICE_STEPS,
+  preparePracticeStep,
+} from '../engine/practice';
 import { applyScenario, SCENARIOS } from '../engine/scenarios';
 import {
   createInitialSimulation,
@@ -66,20 +80,41 @@ import type {
   WmsConfig,
   Worker,
 } from '../engine/types';
-import { ArchitectureModal } from './ArchitectureModal';
+import {
+  loadSoundEnabled,
+  playUiTone,
+  saveSoundEnabled,
+} from '../utils/sound';
 import { ControlSidebar, type SidebarTab } from './ControlSidebar';
 import { KpiStrip } from './KpiStrip';
 import { LeftHudDrawer } from './LeftHudDrawer';
 import { MissionDebriefModal } from './MissionDebriefModal';
-import { MissionDemoModal } from './MissionDemoModal';
 import { MissionHudBar } from './MissionHudBar';
 import { OnboardingTour } from './OnboardingTour';
-import { OperationalGuideModal } from './OperationalGuideModal';
+import { PracticeCoachBar, PracticeCompleteModal } from './PracticeCoachBar';
+import { PracticeSpotlightOverlay } from './PracticeSpotlightOverlay';
 import { TopBar, type SimSpeed } from './TopBar';
-import { WarehouseCanvas, type CanvasSafeInsets } from './WarehouseCanvas';
+import {
+  WarehouseCanvas,
+  type CanvasLocatePing,
+  type CanvasSafeInsets,
+} from './WarehouseCanvas';
+
+const ArchitectureModal = lazy(() =>
+  import('./ArchitectureModal').then((m) => ({ default: m.ArchitectureModal }))
+);
+const MissionDemoModal = lazy(() =>
+  import('./MissionDemoModal').then((m) => ({ default: m.MissionDemoModal }))
+);
+const OperationalGuideModal = lazy(() =>
+  import('./OperationalGuideModal').then((m) => ({
+    default: m.OperationalGuideModal,
+  }))
+);
 
 interface PlayPageProps {
   missionId: number | null;
+  practiceMode?: boolean;
   onGoHome: () => void;
   onSelectMission: (missionId: number) => void;
   onSwitchToSandbox: () => void;
@@ -113,10 +148,16 @@ interface UiSnapshot {
   manualRestocksCompleted: number;
 }
 
-function buildInitialState(missionId: number | null): {
+function buildInitialState(
+  missionId: number | null,
+  practiceMode = false
+): {
   state: SimulationState;
   mission: MissionDefinition | null;
 } {
+  if (practiceMode) {
+    return { state: createPracticeSimulation(), mission: null };
+  }
   if (missionId !== null) {
     const { state, mission } = createMissionSimulation(missionId);
     return { state, mission };
@@ -185,12 +226,13 @@ function takeUiSnapshot(
 
 export function PlayPage({
   missionId,
+  practiceMode = false,
   onGoHome,
   onSelectMission,
   onSwitchToSandbox,
   onMissionComplete,
 }: PlayPageProps) {
-  const initialBundle = buildInitialState(missionId);
+  const initialBundle = buildInitialState(missionId, practiceMode);
   const simRef = useRef<SimulationState>(initialBundle.state);
   const missionRef = useRef<MissionDefinition | null>(initialBundle.mission);
   const firedEventsRef = useRef<Set<string>>(new Set());
@@ -213,15 +255,25 @@ export function PlayPage({
   const [leftHudOpen, setLeftHudOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
   );
-  const [rightHudOpen, setRightHudOpen] = useState(true);
+  const [rightHudOpen, setRightHudOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? practiceMode || window.innerWidth >= 1024
+      : true
+  );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    loadSoundEnabled()
+  );
+  const [locatePing, setLocatePing] = useState<CanvasLocatePing | null>(null);
+  const [resetViewSignal, setResetViewSignal] = useState(0);
   const [blockAisleMode, setBlockAisleMode] = useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [latestAlert, setLatestAlert] = useState<string | null>(null);
   const [missionResult, setMissionResult] = useState<MissionResult | null>(null);
+  const [practiceStep, setPracticeStep] = useState(0);
 
   const [missionDemoOpen, setMissionDemoOpen] = useState<boolean>(() => {
-    if (missionId !== 1) return false;
+    if (practiceMode || missionId !== 1) return false;
     try {
       return window.localStorage.getItem(MISSION_DEMO_STORAGE_KEY) !== '1';
     } catch {
@@ -230,6 +282,7 @@ export function PlayPage({
   });
 
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    if (practiceMode) return false;
     if (missionId === 1) {
       try {
         if (window.localStorage.getItem(MISSION_DEMO_STORAGE_KEY) !== '1') {
@@ -271,25 +324,54 @@ export function PlayPage({
   const selectedRef = useRef(selectedEntity);
   const resultRef = useRef(missionResult);
   const onCompleteRef = useRef(onMissionComplete);
+  const practiceModeRef = useRef(practiceMode);
+  const practiceStepRef = useRef(practiceStep);
+  const soundEnabledRef = useRef(soundEnabled);
+  const modalOpenRef = useRef(false);
   isPlayingRef.current = isPlaying;
   speedRef.current = speed;
   selectedRef.current = selectedEntity;
   resultRef.current = missionResult;
   onCompleteRef.current = onMissionComplete;
+  practiceModeRef.current = practiceMode;
+  practiceStepRef.current = practiceStep;
+  soundEnabledRef.current = soundEnabled;
+  modalOpenRef.current = Boolean(
+    guideOpen || architectureOpen || missionDemoOpen || tourOpen || missionResult
+  );
+
+  const advancePracticeIfReady = useCallback(() => {
+    if (!practiceModeRef.current) return;
+    const step = practiceStepRef.current;
+    if (step >= PRACTICE_STEPS.length) return;
+    if (isPracticeStepComplete(simRef.current, step)) {
+      const next = step + 1;
+      practiceStepRef.current = next;
+      setPracticeStep(next);
+      playUiTone(
+        next >= PRACTICE_STEPS.length ? 'success' : 'step',
+        soundEnabledRef.current
+      );
+      if (next < PRACTICE_STEPS.length) {
+        preparePracticeStep(simRef.current, next);
+      }
+    }
+  }, []);
 
   const [uiSnapshot, setUiSnapshot] = useState<UiSnapshot>(() =>
     takeUiSnapshot(simRef.current, null, missionRef.current)
   );
 
   const syncUi = useCallback(() => {
+    advancePracticeIfReady();
     setUiSnapshot(
       takeUiSnapshot(simRef.current, selectedRef.current, missionRef.current)
     );
-  }, []);
+  }, [advancePracticeIfReady]);
 
-  // Reinitialize simulation when switching between missions or Sandbox mode
+  // Reinitialize simulation when switching between missions, Practice, or Sandbox mode
   useEffect(() => {
-    const bundle = buildInitialState(missionId);
+    const bundle = buildInitialState(missionId, practiceMode);
     simRef.current = bundle.state;
     missionRef.current = bundle.mission;
     firedEventsRef.current = new Set();
@@ -300,8 +382,16 @@ export function PlayPage({
     resultRef.current = null;
     setLatestAlert(null);
     setActiveTab('OPERATIONS');
+    setPracticeStep(0);
+    practiceStepRef.current = 0;
+    if (practiceMode) {
+      preparePracticeStep(bundle.state, 0);
+      setTopHudOpen(true);
+      setRightHudOpen(true);
+      setTourOpen(false);
+    }
     let showDemo = false;
-    if (missionId === 1) {
+    if (!practiceMode && missionId === 1) {
       try {
         showDemo =
           window.localStorage.getItem(MISSION_DEMO_STORAGE_KEY) !== '1';
@@ -318,7 +408,28 @@ export function PlayPage({
       conveyors: true,
     });
     setUiSnapshot(takeUiSnapshot(bundle.state, null, bundle.mission));
-  }, [missionId]);
+  }, [missionId, practiceMode]);
+
+  useEffect(() => {
+    if (!practiceMode) return;
+    const step = PRACTICE_STEPS[practiceStep];
+    if (!step) return;
+    if (step.hudTarget === 'TOP_HUD') {
+      setTopHudOpen(true);
+    } else if (step.hudTarget === 'LEFT_HUD') {
+      setLeftHudOpen(true);
+      setTopHudOpen(true);
+    } else if (
+      step.hudTarget === 'RIGHT_HUD' ||
+      step.hudTarget === 'RESLOT' ||
+      step.hudTarget === 'PICKING_BATCH'
+    ) {
+      setRightHudOpen(true);
+      setActiveTab('OPERATIONS');
+    } else if (step.hudTarget === 'INSPECT') {
+      setRightHudOpen(true);
+    }
+  }, [practiceMode, practiceStep]);
 
   useEffect(() => {
     const el = topHudContentRef.current;
@@ -371,6 +482,7 @@ export function PlayPage({
             );
             if (alert) {
               setLatestAlert(alert);
+              playUiTone('alert', soundEnabledRef.current);
             }
 
             if (simRef.current.simSeconds >= activeMission.durationSec) {
@@ -378,6 +490,10 @@ export function PlayPage({
               resultRef.current = graded;
               setMissionResult(graded);
               setIsPlaying(false);
+              playUiTone(
+                graded.passed ? 'success' : 'alert',
+                soundEnabledRef.current
+              );
               onCompleteRef.current(graded);
               break;
             }
@@ -390,6 +506,7 @@ export function PlayPage({
         uiSyncAccumulator += rawDt;
         if (uiSyncAccumulator >= 0.25) {
           uiSyncAccumulator = 0;
+          advancePracticeIfReady();
           setUiSnapshot(
             takeUiSnapshot(
               simRef.current,
@@ -427,6 +544,19 @@ export function PlayPage({
     selectedRef.current = null;
     setBlockAisleMode(false);
     setUiSnapshot(takeUiSnapshot(simRef.current, null, missionRef.current));
+  }, []);
+
+  const handleReplayPractice = useCallback(() => {
+    const sim = createPracticeSimulation();
+    simRef.current = sim;
+    preparePracticeStep(sim, 0);
+    setPracticeStep(0);
+    practiceStepRef.current = 0;
+    setActiveTab('OPERATIONS');
+    setTopHudOpen(true);
+    setRightHudOpen(true);
+    setIsPlaying(true);
+    setUiSnapshot(takeUiSnapshot(sim, null, null));
   }, []);
 
   const handleFinishMissionEarly = useCallback(() => {
@@ -610,11 +740,114 @@ export function PlayPage({
 
   const handleExecuteManualAction = useCallback(
     (kind: ManualActionKind, targetId: string) => {
-      executeManualAction(simRef.current, kind, targetId);
+      const ok = executeManualAction(simRef.current, kind, targetId);
+      if (ok) {
+        playUiTone('action', soundEnabledRef.current);
+      }
       syncUi();
     },
     [syncUi]
   );
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      saveSoundEnabled(next);
+      if (next) playUiTone('action', true);
+      return next;
+    });
+  }, []);
+
+  const handleLocatePrompt = useCallback((prompt: ManualActionPrompt) => {
+    const color =
+      prompt.severity === 'rose'
+        ? '#E11D48'
+        : prompt.severity === 'indigo'
+          ? '#4F46E5'
+          : prompt.severity === 'emerald'
+            ? '#059669'
+            : '#D97706';
+    setLocatePing({
+      x: prompt.x,
+      y: prompt.y,
+      color,
+      triggeredAt: performance.now(),
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setSelectedEntity(null);
+        selectedRef.current = null;
+        setBlockAisleMode(false);
+        return;
+      }
+
+      if (modalOpenRef.current) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      } else if (e.key === '1') {
+        setSpeed(1);
+      } else if (e.key === '2') {
+        setSpeed(2);
+      } else if (e.key === '3') {
+        setSpeed(5);
+      } else if (e.key === '[') {
+        setLeftHudOpen((v) => !v);
+      } else if (e.key === ']') {
+        setRightHudOpen((v) => !v);
+      } else if (e.key === 't' || e.key === 'T') {
+        setTopHudOpen((v) => !v);
+      } else if (e.key === 'r' || e.key === 'R') {
+        setResetViewSignal((n) => n + 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handlePracticeNext = useCallback(() => {
+    if (!practiceModeRef.current) return;
+    const next = Math.min(PRACTICE_STEPS.length, practiceStepRef.current + 1);
+    practiceStepRef.current = next;
+    setPracticeStep(next);
+    playUiTone(
+      next >= PRACTICE_STEPS.length ? 'success' : 'step',
+      soundEnabledRef.current
+    );
+    if (next < PRACTICE_STEPS.length) {
+      preparePracticeStep(simRef.current, next);
+    }
+    setUiSnapshot(
+      takeUiSnapshot(simRef.current, selectedRef.current, missionRef.current)
+    );
+  }, []);
+
+  const handlePracticePrev = useCallback(() => {
+    if (!practiceModeRef.current) return;
+    const prev = Math.max(0, practiceStepRef.current - 1);
+    practiceStepRef.current = prev;
+    setPracticeStep(prev);
+    preparePracticeStep(simRef.current, prev);
+    setUiSnapshot(
+      takeUiSnapshot(simRef.current, selectedRef.current, missionRef.current)
+    );
+  }, []);
 
   const handleEnsureTourTargetVisible = useCallback((target: string) => {
     if (target === 'kpis') {
@@ -640,6 +873,11 @@ export function PlayPage({
   );
 
   const activeMission = missionRef.current;
+  const currentPracticeStep = practiceMode
+    ? PRACTICE_STEPS[practiceStep] ?? null
+    : null;
+  const practiceHighlightKind: ManualActionKind | null =
+    currentPracticeStep?.canvasAction ?? null;
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-slate-100 text-slate-900">
@@ -648,6 +886,7 @@ export function PlayPage({
         speed={speed}
         simSeconds={uiSnapshot.simSeconds}
         isCampaignMode={Boolean(activeMission)}
+        isPracticeMode={practiceMode}
         activeScenario={uiSnapshot.activeScenario}
         onGoHome={onGoHome}
         onSelectScenario={handleSelectScenario}
@@ -664,6 +903,8 @@ export function PlayPage({
         onOpenArchitecture={() => setArchitectureOpen(true)}
         topHudOpen={topHudOpen}
         onToggleTopHud={() => setTopHudOpen((v) => !v)}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
       />
 
       {/* Fixed Full-Viewport Control Tower Canvas + Collapsible Floating HUDs */}
@@ -679,6 +920,9 @@ export function PlayPage({
             safeInsets={safeInsets}
             onToggleAisleBlock={handleToggleAisleBlockCallback}
             onExecuteManualAction={handleExecuteManualAction}
+            practiceHighlightKind={practiceHighlightKind}
+            locatePing={locatePing}
+            resetViewSignal={resetViewSignal}
           />
         </div>
 
@@ -696,6 +940,16 @@ export function PlayPage({
               topHudOpen ? 'pointer-events-auto' : 'pointer-events-none'
             }`}
           >
+            {practiceMode && (
+              <PracticeCoachBar
+                stepIndex={practiceStep}
+                hasInspectedEntity={selectedEntity !== null}
+                onNextStep={handlePracticeNext}
+                onPrevStep={handlePracticePrev}
+                onSkipToMission1={() => onSelectMission(1)}
+              />
+            )}
+
             {activeMission && (
               <MissionHudBar
                 compact
@@ -721,17 +975,32 @@ export function PlayPage({
               />
             )}
 
-            <KpiStrip
-              compact
-              metrics={uiSnapshot.metrics}
-              routingAlgorithm={uiSnapshot.wms.routingAlgorithm}
-              telemetry={uiSnapshot.telemetry}
-              dispatchReadyCount={
-                uiSnapshot.manualPrompts.filter(
-                  (p) => p.kind === 'DISPATCH_TRUCK'
-                ).length
+            <div
+              data-practice="top-hud-kpis"
+              className={
+                currentPracticeStep?.hudTarget === 'TOP_HUD'
+                  ? 'rounded-lg bg-indigo-50/40 p-1 ring-2 ring-indigo-500 transition-all'
+                  : 'transition-all'
               }
-            />
+            >
+              {currentPracticeStep?.hudTarget === 'TOP_HUD' && (
+                <div className="mb-1 flex items-center justify-between px-1 font-mono text-[9.5px] font-bold tracking-wide text-indigo-700 uppercase">
+                  <span>Top HUD · Live Warehouse Scoreboard</span>
+                  <span>5 Real-Time KPIs</span>
+                </div>
+              )}
+              <KpiStrip
+                compact
+                metrics={uiSnapshot.metrics}
+                routingAlgorithm={uiSnapshot.wms.routingAlgorithm}
+                telemetry={uiSnapshot.telemetry}
+                dispatchReadyCount={
+                  uiSnapshot.manualPrompts.filter(
+                    (p) => p.kind === 'DISPATCH_TRUCK'
+                  ).length
+                }
+              />
+            </div>
           </div>
         </div>
 
@@ -774,6 +1043,8 @@ export function PlayPage({
             metrics={uiSnapshot.metrics}
             manualPrompts={uiSnapshot.manualPrompts}
             events={uiSnapshot.events}
+            onLocatePrompt={handleLocatePrompt}
+            practiceHighlighted={currentPracticeStep?.hudTarget === 'LEFT_HUD'}
           />
 
           {/* Right Collapsible HUD (fixed w-72, GPU transform-only slide) */}
@@ -800,12 +1071,31 @@ export function PlayPage({
 
             {/* Expanded Right HUD Panel */}
             <div
-              className={`flex h-full w-72 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-md will-change-transform transition-all duration-250 ease-out ${
+              data-practice="right-hud"
+              className={`flex h-full w-72 flex-col overflow-hidden rounded-xl border bg-white shadow-md will-change-transform transition-all duration-250 ease-out ${
+                currentPracticeStep?.hudTarget === 'RIGHT_HUD'
+                  ? 'border-indigo-500 ring-2 ring-indigo-400/70'
+                  : currentPracticeStep?.hudTarget === 'INSPECT' &&
+                      selectedEntity !== null
+                    ? 'border-emerald-500 ring-2 ring-emerald-400/70'
+                    : 'border-slate-200'
+              } ${
                 rightHudOpen
                   ? 'pointer-events-auto translate-x-0 opacity-100'
                   : 'pointer-events-none translate-x-[112%] opacity-0'
               }`}
             >
+              {currentPracticeStep?.hudTarget === 'RIGHT_HUD' && (
+                <div className="shrink-0 bg-indigo-600 px-2.5 py-1 text-center font-mono text-[9.5px] font-bold tracking-wide text-white uppercase">
+                  Right HUD · Ops, Chaos &amp; Inspect
+                </div>
+              )}
+              {currentPracticeStep?.hudTarget === 'INSPECT' &&
+                selectedEntity !== null && (
+                  <div className="shrink-0 bg-emerald-600 px-2.5 py-1 text-center font-mono text-[9.5px] font-bold tracking-wide text-white uppercase">
+                    Inspector Active · Live Details
+                  </div>
+                )}
               <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-2.5 py-1.5">
                 <button
                   type="button"
@@ -843,6 +1133,10 @@ export function PlayPage({
                   onReleaseWave={handleReleaseWave}
                   isReslotted={uiSnapshot.isReslotted}
                   reslotReport={uiSnapshot.reslotReport}
+                  highlightReslot={currentPracticeStep?.hudTarget === 'RESLOT'}
+                  highlightBatchPicking={
+                    currentPracticeStep?.hudTarget === 'PICKING_BATCH'
+                  }
                   onAutoReslot={handleAutoReslot}
                   onSimulateDrift={handleSimulateDrift}
                   chaos={uiSnapshot.chaos}
@@ -872,16 +1166,28 @@ export function PlayPage({
         </div>
       </div>
 
-      <OperationalGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-        onLaunchScenario={handleSelectScenario}
-      />
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <OperationalGuideModal
+            open={guideOpen}
+            onClose={() => setGuideOpen(false)}
+            onLaunchScenario={handleSelectScenario}
+            onLaunchMission={(mId) => {
+              setGuideOpen(false);
+              onSelectMission(mId);
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ArchitectureModal
-        open={architectureOpen}
-        onClose={() => setArchitectureOpen(false)}
-      />
+      {architectureOpen && (
+        <Suspense fallback={null}>
+          <ArchitectureModal
+            open={architectureOpen}
+            onClose={() => setArchitectureOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <MissionDebriefModal
         result={missionResult}
@@ -890,16 +1196,39 @@ export function PlayPage({
         onGoHome={onGoHome}
       />
 
-      <MissionDemoModal
-        open={missionDemoOpen}
-        onComplete={handleCloseMissionDemo}
-        onSkip={handleCloseMissionDemo}
-      />
+      {missionDemoOpen && (
+        <Suspense fallback={null}>
+          <MissionDemoModal
+            open={missionDemoOpen}
+            onComplete={handleCloseMissionDemo}
+            onSkip={handleCloseMissionDemo}
+          />
+        </Suspense>
+      )}
 
       <OnboardingTour
         open={tourOpen}
         onClose={handleCloseTour}
         onEnsureTargetVisible={handleEnsureTourTargetVisible}
+      />
+
+      <PracticeSpotlightOverlay
+        open={Boolean(practiceMode && practiceStep < PRACTICE_STEPS.length)}
+        stepIndex={practiceStep}
+        hasInspectedEntity={selectedEntity !== null}
+        leftHudOpen={leftHudOpen}
+        rightHudOpen={rightHudOpen}
+        topHudBottom={topHudOpen ? topHudHeight + 56 : 56}
+        onNextStep={handlePracticeNext}
+        onPrevStep={handlePracticePrev}
+        onSkipToMission1={() => onSelectMission(1)}
+      />
+
+      <PracticeCompleteModal
+        open={Boolean(practiceMode && practiceStep >= PRACTICE_STEPS.length)}
+        onStartMission1={() => onSelectMission(1)}
+        onReplayPractice={handleReplayPractice}
+        onGoHome={onGoHome}
       />
     </div>
   );

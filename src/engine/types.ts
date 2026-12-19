@@ -556,6 +556,8 @@ export interface SimulationState {
   manualOperations: boolean;
   putawayBufferUnits: number;
   manualRestocksCompleted: number;
+  activeRestockPromptBinIds: string[];
+  nextRestockPromptAtSec: number;
   manualJamsCleared: number;
   manualPrompts: ManualActionPrompt[];
   workers: Worker[];

@@ -6,6 +6,7 @@ import {
   TOUR_STEPS,
   TOUR_STORAGE_KEY,
 } from '../data/helpContent';
+import { LOGISTICS_LESSONS } from '../data/logisticsTutorials';
 
 describe('Onboarding tour, tooltips, and operational guide content', () => {
   it('defines 5 unique tour steps with non-empty targets and descriptions', () => {
@@ -67,5 +68,26 @@ describe('Onboarding tour, tooltips, and operational guide content', () => {
         expect(entry.description.trim().length).toBeGreaterThan(10);
       }
     }
+  });
+
+  it('defines 7 beginner-friendly visual logistics lessons with 3 steps and valid mission links', () => {
+    expect(LOGISTICS_LESSONS.length).toBe(7);
+    const ids = new Set<string>();
+    for (const lesson of LOGISTICS_LESSONS) {
+      expect(lesson.simpleTitle.trim().length).toBeGreaterThan(0);
+      expect(lesson.industryTerm.trim().length).toBeGreaterThan(0);
+      expect(lesson.plainSummary.trim().length).toBeGreaterThan(15);
+      expect(lesson.everydayAnalogy.trim().length).toBeGreaterThan(10);
+      expect(lesson.whatHappens.trim().length).toBeGreaterThan(10);
+      expect(lesson.ifIgnored.trim().length).toBeGreaterThan(10);
+      expect(lesson.steps.length).toBe(3);
+      for (const s of lesson.steps) {
+        expect(s.trim().length).toBeGreaterThan(10);
+      }
+      expect(lesson.missionId).toBeGreaterThanOrEqual(1);
+      expect(lesson.missionId).toBeLessThanOrEqual(10);
+      ids.add(lesson.id);
+    }
+    expect(ids.size).toBe(7);
   });
 });

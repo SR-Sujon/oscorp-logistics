@@ -5,6 +5,7 @@ import {
   Cpu,
   Database,
   ExternalLink,
+  GraduationCap,
   Layers,
   Lock,
   Play,
@@ -17,7 +18,8 @@ import {
   Unlock,
   Warehouse,
 } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import type { LogisticsLessonId } from '../data/logisticsTutorials';
 import {
   getNextRecommendedMissionId,
   isMissionUnlocked,
@@ -28,11 +30,18 @@ import { LAYOUT_META } from '../engine/layout';
 import { MISSIONS } from '../engine/missions';
 import { HeroLogisticsPreview } from './HeroLogisticsPreview';
 
+const LogisticsTutorialsModal = lazy(() =>
+  import('./LogisticsTutorialsModal').then((m) => ({
+    default: m.LogisticsTutorialsModal,
+  }))
+);
+
 interface HomePageProps {
   progress: CampaignProgress;
   onToggleUnlockAll: () => void;
   onResetProgress: () => void;
   onLaunchMission: (missionId: number) => void;
+  onLaunchPractice: () => void;
   onLaunchSandbox: () => void;
 }
 
@@ -41,6 +50,7 @@ export function HomePage({
   onToggleUnlockAll,
   onResetProgress,
   onLaunchMission,
+  onLaunchPractice,
   onLaunchSandbox,
 }: HomePageProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -50,6 +60,8 @@ export function HomePage({
   const [processView, setProcessView] = useState<'OPERATIONS' | 'TECHNICAL'>(
     'OPERATIONS'
   );
+  const [tutorialLessonId, setTutorialLessonId] =
+    useState<LogisticsLessonId | null>(null);
   const completedCount = Object.keys(progress.completed).length;
   const nextMissionId = getNextRecommendedMissionId(progress, MISSIONS.length);
   const totalStars = Object.values(progress.completed).reduce(
@@ -79,6 +91,14 @@ export function HomePage({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setTutorialLessonId('receiving')}
+              className="hidden items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 sm:inline-flex"
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              Learn Basics
+            </button>
+            <button
+              type="button"
               onClick={onLaunchSandbox}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
@@ -91,8 +111,8 @@ export function HomePage({
             >
               <Play className="h-3.5 w-3.5" />
               {completedCount > 0
-                ? `Continue M${nextMissionId}`
-                : 'Play Mission 1'}
+                ? `Continue Shift ${nextMissionId}`
+                : 'Launch Simulator'}
             </button>
           </div>
         </div>
@@ -124,23 +144,34 @@ export function HomePage({
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => onLaunchMission(nextMissionId)}
+                  onClick={() => setTutorialLessonId('receiving')}
                   className="group inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-blue-700 hover:shadow-md"
                 >
-                  <Play className="h-4 w-4" />
-                  {completedCount > 0
-                    ? `Continue Campaign (Mission ${nextMissionId})`
-                    : 'Play Mission 1 · Morning Opening'}
+                  <GraduationCap className="h-4 w-4" />
+                  Learn the Basics
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </button>
 
                 <button
                   type="button"
+                  onClick={() => {
+                    document
+                      .getElementById('campaign-missions')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-800 shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+                >
+                  <Play className="h-4 w-4 text-blue-600" />
+                  Missions
+                </button>
+
+                <button
+                  type="button"
                   onClick={onLaunchSandbox}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
                 >
                   <Sliders className="h-4 w-4 text-slate-500" />
-                  Open Free Sandbox
+                  Free Sandbox
                 </button>
               </div>
 
@@ -178,10 +209,18 @@ export function HomePage({
                 How Fulfillment Operations Flow End-to-End
               </h2>
               <p className="text-xs text-slate-500">
-                Every shift simulates the complete physical and distributed
-                software lifecycle inside a fulfillment center.
+                New to logistics? Click any step below to watch a plain-English
+                animated tutorial of how the warehouse works.
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setTutorialLessonId('receiving')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 shadow-2xs transition-colors hover:bg-blue-100"
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              Learn Warehouse Basics (7 Lessons)
+            </button>
           </div>
 
           <div className="relative">
@@ -205,66 +244,81 @@ export function HomePage({
             </svg>
 
             <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {[
-              {
-                step: '01 · RECEIVING',
-                title: 'Inbound Supply Trucks',
-                desc: 'Supply semis dock on the West Yard, unload pallets, and replenish depleted rack bins.',
-                icon: Truck,
-                accent: 'text-indigo-600 bg-indigo-50 border-indigo-200',
-              },
-              {
-                step: '02 · SLOTTING',
-                title: 'ABC Velocity & Lots',
-                desc: 'Relocate fast Class A SKUs near Pack Stations and rotate lots via FIFO or FEFO.',
-                icon: Layers,
-                accent: 'text-blue-600 bg-blue-50 border-blue-200',
-              },
-              {
-                step: '03 · PICK & ROUTE',
-                title: 'Pickers & AMRs',
-                desc: 'Run Single, Batch, Wave, or Zone picking steered by A*, Congestion A*, or S-Shape.',
-                icon: Sliders,
-                accent: 'text-teal-600 bg-teal-50 border-teal-200',
-              },
-              {
-                step: '04 · DISPATCH',
-                title: 'Pack & Outbound Fleet',
-                desc: 'Pack stations load Express vans, Ground trucks, and Freight semis on the East Yard.',
-                icon: CheckCircle2,
-                accent: 'text-emerald-600 bg-emerald-50 border-emerald-200',
-              },
-              {
-                step: '05 · RESILIENCE',
-                title: 'Chaos & Recovery',
-                desc: 'Survive spills, Ghost Stock, and 3x surges with Backpressure, Rerouting & DLQs.',
-                icon: ShieldCheck,
-                accent: 'text-rose-600 bg-rose-50 border-rose-200',
-              },
-            ].map((card) => {
+            {(
+              [
+                {
+                  lessonId: 'receiving' as LogisticsLessonId,
+                  step: '01 · RECEIVING',
+                  title: 'Inbound Supply Trucks',
+                  desc: 'Delivery trucks unload boxes into a temporary waiting area before shelves are refilled.',
+                  icon: Truck,
+                  accent: 'text-indigo-600 bg-indigo-50 border-indigo-200',
+                },
+                {
+                  lessonId: 'slotting' as LogisticsLessonId,
+                  step: '02 · SLOTTING',
+                  title: 'Smart Shelf Placement',
+                  desc: 'Keep fast-selling items near packing tables and grab older stock first.',
+                  icon: Layers,
+                  accent: 'text-blue-600 bg-blue-50 border-blue-200',
+                },
+                {
+                  lessonId: 'picking' as LogisticsLessonId,
+                  step: '03 · PICK & ROUTE',
+                  title: 'Collecting Orders',
+                  desc: 'Pickers and helper robots batch orders together and walk around busy aisles.',
+                  icon: Sliders,
+                  accent: 'text-teal-600 bg-teal-50 border-teal-200',
+                },
+                {
+                  lessonId: 'shipping' as LogisticsLessonId,
+                  step: '04 · DISPATCH',
+                  title: 'Pack, Belts & Trucks',
+                  desc: 'Boxes ride conveyor belts to Dock Loaders that fill outbound delivery trucks.',
+                  icon: CheckCircle2,
+                  accent: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+                },
+                {
+                  lessonId: 'charging' as LogisticsLessonId,
+                  step: '05 · RECOVERY',
+                  title: 'Charging & Quick Fixes',
+                  desc: 'Robots rotate through charging bays while you solve printer, Wi-Fi & spill hiccups.',
+                  icon: ShieldCheck,
+                  accent: 'text-rose-600 bg-rose-50 border-rose-200',
+                },
+              ]
+            ).map((card) => {
               const Icon = card.icon;
               return (
-                <div
+                <button
                   key={card.step}
-                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
+                  type="button"
+                  onClick={() => setTutorialLessonId(card.lessonId)}
+                  className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] font-semibold text-slate-400">
-                      {card.step}
-                    </span>
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg border ${card.accent}`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                    </span>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10px] font-semibold text-slate-400">
+                        {card.step}
+                      </span>
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg border ${card.accent}`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                    <h3 className="mt-2.5 text-xs font-semibold text-slate-900">
+                      {card.title}
+                    </h3>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                      {card.desc}
+                    </p>
                   </div>
-                  <h3 className="mt-2.5 text-xs font-semibold text-slate-900">
-                    {card.title}
-                  </h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                    {card.desc}
-                  </p>
-                </div>
+                  <div className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 group-hover:underline">
+                    <span>Watch animated guide</span>
+                    <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </div>
+                </button>
               );
             })}
             </div>
@@ -272,7 +326,7 @@ export function HomePage({
         </section>
 
         {/* 10-Mission Progressive Campaign Map */}
-        <section className="space-y-4">
+        <section id="campaign-missions" className="scroll-mt-20 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold tracking-tight text-slate-900">
@@ -408,6 +462,55 @@ export function HomePage({
                 </button>
               )}
             </div>
+          </div>
+
+          {/* M0 Guided Practice Card */}
+          <div className="flex flex-col gap-4 rounded-xl border border-emerald-200 bg-linear-to-r from-emerald-50/80 via-white to-blue-50/60 p-4 shadow-2xs md:flex-row md:items-center md:justify-between">
+            <div className="flex min-w-0 flex-1 items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[11px] font-bold tracking-wide text-emerald-700">
+                    M0 · GUIDED PRACTICE
+                  </span>
+                  <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    10 Steps · No Timer
+                  </span>
+                </div>
+                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
+                  Tour every Control Tower HUD panel in plain English, then
+                  practice a full warehouse shift step by step.
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/80 px-2.5 py-0.5 text-indigo-800">
+                    <span className="font-semibold">Part 1 · HUD</span>
+                    <span className="text-indigo-400">|</span>
+                    <span className="text-[10.5px] text-indigo-700">
+                      Top KPIs · Left Monitor · Right Ops · Inspector
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/80 px-2.5 py-0.5 text-blue-800">
+                    <span className="font-semibold">Part 2 · Shift</span>
+                    <span className="text-blue-400">|</span>
+                    <span className="text-[10.5px] text-blue-700">
+                      Reslot · Batch · Unload · Restock · Fix Printer · Dispatch
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onLaunchPractice}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 md:self-center"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Start Guided Practice
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           <div className="relative">
@@ -732,10 +835,28 @@ export function HomePage({
             </a>
           </span>
           <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-            v1.2.0
+            v1.3.0
           </span>
         </footer>
       </main>
+
+      {tutorialLessonId !== null && (
+        <Suspense fallback={null}>
+          <LogisticsTutorialsModal
+            open={tutorialLessonId !== null}
+            initialLessonId={tutorialLessonId ?? 'receiving'}
+            onClose={() => setTutorialLessonId(null)}
+            onLaunchPractice={() => {
+              setTutorialLessonId(null);
+              onLaunchPractice();
+            }}
+            onLaunchMission={(missionNum) => {
+              setTutorialLessonId(null);
+              onLaunchMission(missionNum);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

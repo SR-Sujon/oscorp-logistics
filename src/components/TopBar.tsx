@@ -10,6 +10,8 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
+  Volume2,
+  VolumeX,
   Warehouse,
 } from 'lucide-react';
 import { TOOLTIPS } from '../data/helpContent';
@@ -24,6 +26,7 @@ interface TopBarProps {
   speed: SimSpeed;
   simSeconds: number;
   isCampaignMode: boolean;
+  isPracticeMode?: boolean;
   activeScenario: ScenarioId;
   onGoHome: () => void;
   onSelectScenario: (id: ScenarioId) => void;
@@ -36,6 +39,8 @@ interface TopBarProps {
   onOpenArchitecture: () => void;
   topHudOpen?: boolean;
   onToggleTopHud?: () => void;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
 }
 
 function formatShiftTimer(totalSeconds: number): string {
@@ -49,6 +54,7 @@ export function TopBar({
   speed,
   simSeconds,
   isCampaignMode,
+  isPracticeMode = false,
   activeScenario,
   onGoHome,
   onSelectScenario,
@@ -61,6 +67,8 @@ export function TopBar({
   onOpenArchitecture,
   topHudOpen = true,
   onToggleTopHud,
+  soundEnabled = false,
+  onToggleSound,
 }: TopBarProps) {
   const speeds: SimSpeed[] = [1, 2, 5];
 
@@ -88,12 +96,18 @@ export function TopBar({
             </h1>
             <span
               className={`hidden rounded-full border px-1.5 py-0.2 text-[10px] font-medium sm:inline-flex ${
-                isCampaignMode
-                  ? 'border-blue-200 bg-blue-50 text-blue-700'
-                  : 'border-slate-200 bg-slate-50 text-slate-600'
+                isPracticeMode
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : isCampaignMode
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
               }`}
             >
-              {isCampaignMode ? 'Campaign' : 'Sandbox'}
+              {isPracticeMode
+                ? 'Guided Practice'
+                : isCampaignMode
+                  ? 'Campaign'
+                  : 'Sandbox'}
             </span>
           </div>
           <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
@@ -109,8 +123,8 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Mode-dependent Center Bar: Scenarios in Sandbox OR Quick Switch in Campaign */}
-      {isCampaignMode ? (
+      {/* Mode-dependent Center Bar: Scenarios in Sandbox OR Quick Switch in Campaign/Practice */}
+      {isCampaignMode || isPracticeMode ? (
         onSwitchToSandbox ? (
           <div data-tour="scenarios">
             <button
@@ -183,6 +197,7 @@ export function TopBar({
               key={s}
               type="button"
               onClick={() => onChangeSpeed(s)}
+              title={`Set speed ${s}x (Shortcut: ${s === 1 ? '1' : s === 2 ? '2' : '3'})`}
               className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium transition-colors ${
                 speed === s
                   ? 'bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200'
@@ -198,6 +213,11 @@ export function TopBar({
           <button
             type="button"
             onClick={onTogglePlay}
+            title={
+              isPlaying
+                ? 'Pause simulation (Space)'
+                : 'Resume simulation (Space)'
+            }
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium shadow-2xs transition-colors ${
               isPlaying
                 ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -217,7 +237,35 @@ export function TopBar({
             )}
           </button>
 
-          {!isCampaignMode && (
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              title={
+                soundEnabled
+                  ? 'Mute subtle sound cues'
+                  : 'Enable subtle sound cues'
+              }
+              aria-label={
+                soundEnabled
+                  ? 'Mute subtle sound cues'
+                  : 'Enable subtle sound cues'
+              }
+              className={`inline-flex items-center justify-center rounded-lg border p-1 shadow-2xs transition-colors ${
+                soundEnabled
+                  ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                  : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+
+          {!isCampaignMode && !isPracticeMode && (
             <button
               type="button"
               onClick={onReset}
