@@ -1,4 +1,5 @@
 import { findRoute, isWalkable } from './pathfinding';
+import { nextSeededRandom } from './prng';
 import {
   loadOrderIntoDockedTruck,
   loadOrderOntoOutboundTruck,
@@ -257,7 +258,8 @@ export function dropRandomAisleBlock(state: SimulationState): Point | null {
   }
 
   if (candidates.length === 0) return null;
-  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+  const pick =
+    candidates[Math.floor(nextSeededRandom(state) * candidates.length)];
   const result = toggleAisleBlock(state, pick.x, pick.y);
   return result === 'BLOCKED' ? pick : null;
 }

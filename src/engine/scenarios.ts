@@ -56,9 +56,14 @@ export const SCENARIOS: ScenarioMeta[] = [
 
 export function applyScenario(
   scenarioId: ScenarioId,
-  layoutId: LayoutId = 'CLASSIC'
+  layoutId: LayoutId = 'CLASSIC',
+  options?: { manualOperations?: boolean; seed?: number }
 ): SimulationState {
-  const state = createInitialSimulation(layoutId);
+  const state = createInitialSimulation(layoutId, {
+    manualOperations: options?.manualOperations ?? false,
+    seedRestockOpportunities: options?.manualOperations ?? false,
+    seed: options?.seed,
+  });
   state.activeScenario = scenarioId;
 
   if (scenarioId === 'BASELINE') {

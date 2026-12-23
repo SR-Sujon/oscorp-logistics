@@ -410,20 +410,28 @@ export function stepTrucks(
             truck.dispatchReason = null;
           }
         } else {
-          truck.dwellTimerSec += dtSeconds;
-          const isFull = truck.cargoCount >= truck.cargoCapacity;
-          const cutoffReady =
-            truck.cargoCount > 0 && truck.dwellTimerSec >= truck.maxDwellSec;
+          if (truck.dispatchingTimerSec !== undefined) {
+            truck.dispatchingTimerSec -= dtSeconds;
+            if (truck.dispatchingTimerSec <= 0) {
+              truck.dispatchingTimerSec = undefined;
+              state.outboundTrucksDispatched += 1;
+              truck.phase = 'DEPARTING';
+              appendEvent(
+                state,
+                'OUTBOUND_TRUCK_DEPARTED',
+                `${truck.label} departed ${truck.dockId} with ${truck.cargoCount} orders`,
+                truck.id
+              );
+            }
+          } else {
+            truck.dwellTimerSec += dtSeconds;
+            const isFull = truck.cargoCount >= truck.cargoCapacity;
+            const cutoffReady =
+              truck.cargoCount > 0 && truck.dwellTimerSec >= truck.maxDwellSec;
 
-          if (isFull || cutoffReady) {
-            state.outboundTrucksDispatched += 1;
-            truck.phase = 'DEPARTING';
-            appendEvent(
-              state,
-              'OUTBOUND_TRUCK_DEPARTED',
-              `${truck.label} departed ${truck.dockId} with ${truck.cargoCount} orders`,
-              truck.id
-            );
+            if (isFull || cutoffReady) {
+              truck.dispatchingTimerSec = 1.5;
+            }
           }
         }
       }

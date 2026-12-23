@@ -37,6 +37,7 @@ interface LeftHudDrawerProps {
   events: SimEvent[];
   onLocatePrompt?: (prompt: ManualActionPrompt) => void;
   practiceHighlighted?: boolean;
+  isAutopilot?: boolean;
 }
 
 function alertBadgeStyle(severity: ManualActionPrompt['severity']): string {
@@ -80,6 +81,7 @@ export function LeftHudDrawer({
   events,
   onLocatePrompt,
   practiceHighlighted = false,
+  isAutopilot = false,
 }: LeftHudDrawerProps) {
   const [drawerTab, setDrawerTab] = useState<'MONITOR' | 'EVENTS'>('MONITOR');
   const badgeTotal = metrics.activeExceptions + manualPrompts.length;
@@ -352,10 +354,12 @@ export function LeftHudDrawer({
             <div className="rounded-lg border border-slate-200 bg-white p-2 shadow-2xs">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[9px] font-semibold uppercase tracking-wider text-slate-600">
-                  Alerts ({sortedPrompts.length})
+                  {isAutopilot
+                    ? `Floor Activity (${sortedPrompts.length})`
+                    : `Alerts (${sortedPrompts.length})`}
                 </span>
                 <span className="font-mono text-[8.5px] text-slate-400">
-                  Locate · Act on map
+                  {isAutopilot ? 'Autopilot · Locate' : 'Locate · Act on map'}
                 </span>
               </div>
               <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">

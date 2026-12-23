@@ -47,8 +47,8 @@ import {
   setPickingStrategy,
   setOrderRate,
   setRoutingAlgorithm,
+  setSandboxOperationMode,
   stepSimulation,
-  switchLayout,
   toggleDockDelay,
   toggleFlashSale,
   toggleGhostStock,
@@ -70,6 +70,7 @@ import type {
   ResilienceConfig,
   ReslotReport,
   RoutingAlgorithm,
+  SandboxOperationMode,
   ScenarioId,
   SelectedEntity,
   SimEvent,
@@ -118,6 +119,7 @@ interface PlayPageProps {
   onGoHome: () => void;
   onSelectMission: (missionId: number) => void;
   onSwitchToSandbox: () => void;
+  onOpenCompareMode?: () => void;
   onMissionComplete: (result: MissionResult) => void;
 }
 
@@ -230,6 +232,7 @@ export function PlayPage({
   onGoHome,
   onSelectMission,
   onSwitchToSandbox,
+  onOpenCompareMode,
   onMissionComplete,
 }: PlayPageProps) {
   const initialBundle = buildInitialState(missionId, practiceMode);
@@ -265,6 +268,10 @@ export function PlayPage({
   );
   const [locatePing, setLocatePing] = useState<CanvasLocatePing | null>(null);
   const [resetViewSignal, setResetViewSignal] = useState(0);
+  const [sandboxMode, setSandboxMode] =
+    useState<SandboxOperationMode>('AUTOPILOT');
+  const sandboxModeRef = useRef<SandboxOperationMode>(sandboxMode);
+  sandboxModeRef.current = sandboxMode;
   const [blockAisleMode, setBlockAisleMode] = useState(false);
   const [architectureOpen, setArchitectureOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -537,7 +544,8 @@ export function PlayPage({
     } else {
       simRef.current = applyScenario(
         simRef.current.activeScenario,
-        simRef.current.layoutId
+        simRef.current.layoutId,
+        { manualOperations: sandboxModeRef.current === 'MANUAL' }
       );
     }
     setSelectedEntity(null);
@@ -575,7 +583,9 @@ export function PlayPage({
       if (missionRef.current) {
         onSwitchToSandbox();
       }
-      simRef.current = applyScenario(id, simRef.current.layoutId);
+      simRef.current = applyScenario(id, simRef.current.layoutId, {
+        manualOperations: sandboxModeRef.current === 'MANUAL',
+      });
       setSelectedEntity(null);
       selectedRef.current = null;
       setBlockAisleMode(false);
@@ -596,12 +606,26 @@ export function PlayPage({
   );
 
   const handleChangeLayout = useCallback((layoutId: LayoutId) => {
-    simRef.current = switchLayout(layoutId);
+    const isManual = sandboxModeRef.current === 'MANUAL';
+    simRef.current = createInitialSimulation(layoutId, {
+      manualOperations: isManual,
+      seedRestockOpportunities: isManual,
+    });
     setSelectedEntity(null);
     selectedRef.current = null;
     setBlockAisleMode(false);
     setUiSnapshot(takeUiSnapshot(simRef.current, null, null));
   }, []);
+
+  const handleChangeSandboxMode = useCallback(
+    (mode: SandboxOperationMode) => {
+      setSandboxMode(mode);
+      sandboxModeRef.current = mode;
+      setSandboxOperationMode(simRef.current, mode);
+      syncUi();
+    },
+    [syncUi]
+  );
 
   const handleSelectEntity = useCallback((entity: SelectedEntity) => {
     setSelectedEntity(entity);
@@ -905,6 +929,9 @@ export function PlayPage({
         onToggleTopHud={() => setTopHudOpen((v) => !v)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
+        sandboxMode={sandboxMode}
+        onChangeSandboxMode={handleChangeSandboxMode}
+        onOpenCompareMode={onOpenCompareMode}
       />
 
       {/* Fixed Full-Viewport Control Tower Canvas + Collapsible Floating HUDs */}
@@ -1045,6 +1072,9 @@ export function PlayPage({
             events={uiSnapshot.events}
             onLocatePrompt={handleLocatePrompt}
             practiceHighlighted={currentPracticeStep?.hudTarget === 'LEFT_HUD'}
+            isAutopilot={
+              !activeMission && !practiceMode && sandboxMode === 'AUTOPILOT'
+            }
           />
 
           {/* Right Collapsible HUD (fixed w-72, GPU transform-only slide) */}

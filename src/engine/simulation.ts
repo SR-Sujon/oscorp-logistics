@@ -10,6 +10,7 @@ import {
 } from './chaos';
 import { buildWarehouseBlueprint, GRID_HEIGHT, GRID_WIDTH, LAYOUT_META } from './layout';
 import { findRoute, orderStopsForRouting } from './pathfinding';
+import { DEFAULT_SIM_SEED, nextSeededRandom } from './prng';
 import {
   createInitialTrucks,
   dispatchInboundSupplyTruck,
@@ -39,6 +40,7 @@ import type {
   ResilienceConfig,
   ReslotReport,
   RoutingAlgorithm,
+  SandboxOperationMode,
   SimEvent,
   SimEventType,
   SimulationState,
@@ -95,12 +97,15 @@ export function appendSimEvent(
 
 const appendEvent = appendSimEvent;
 
-function pickWeightedSku(skuList: SkuDefinition[]): SkuDefinition {
+function pickWeightedSku(
+  state: SimulationState,
+  skuList: SkuDefinition[]
+): SkuDefinition {
   let totalWeight = 0;
   for (const sku of skuList) {
     totalWeight += sku.velocityWeight;
   }
-  let r = Math.random() * totalWeight;
+  let r = nextSeededRandom(state) * totalWeight;
   for (const sku of skuList) {
     r -= sku.velocityWeight;
     if (r <= 0) return sku;
@@ -111,20 +116,21 @@ function pickWeightedSku(skuList: SkuDefinition[]): SkuDefinition {
 function createOrder(state: SimulationState): Order {
   state.nextOrderSeq += 1;
   const id = `ORD-${String(state.nextOrderSeq).padStart(4, '0')}`;
-  const priority: OrderPriority = Math.random() < 0.3 ? 'EXPRESS' : 'STANDARD';
-  const lineCount = 1 + Math.floor(Math.random() * 3);
+  const priority: OrderPriority =
+    nextSeededRandom(state) < 0.3 ? 'EXPRESS' : 'STANDARD';
+  const lineCount = 1 + Math.floor(nextSeededRandom(state) * 3);
 
   const chosenSkus = new Set<string>();
   const lines: OrderLine[] = [];
   let attempts = 0;
   while (lines.length < lineCount && attempts < 12) {
     attempts += 1;
-    const sku = pickWeightedSku(state.skuList);
+    const sku = pickWeightedSku(state, state.skuList);
     if (chosenSkus.has(sku.sku)) continue;
     chosenSkus.add(sku.sku);
     lines.push({
       sku: sku.sku,
-      qty: 1 + (Math.random() < 0.25 ? 1 : 0),
+      qty: 1 + (nextSeededRandom(state) < 0.25 ? 1 : 0),
       pickedQty: 0,
     });
   }
@@ -770,6 +776,7 @@ export function triggerIncident(
     y,
     cooldownSec,
     remainingSec: cooldownSec,
+    autoTriggerDelaySec: 1.2,
   };
   state.incidents.push(incident);
   appendEvent(state, 'INCIDENT_TRIGGERED', `INCIDENT: ${title}`, targetId);
@@ -778,10 +785,52 @@ export function triggerIncident(
 }
 
 function stepIncidents(state: SimulationState, dtSeconds: number): void {
+  // In Autopilot mode, detect standalone station jams/printer faults so crew repairs them visibly
+  if (!state.manualOperations) {
+    for (const ps of state.packStations) {
+      if (
+        ps.jammed &&
+        !state.incidents.some(
+          (i) => i.kind === 'PACK_JAM' && i.targetId === ps.id
+        )
+      ) {
+        triggerIncident(state, 'PACK_JAM', { packStationId: ps.id });
+      }
+      if (
+        ps.printerError &&
+        !state.incidents.some(
+          (i) => i.kind === 'PRINT_ERROR' && i.targetId === ps.id
+        )
+      ) {
+        triggerIncident(state, 'PRINT_ERROR', { packStationId: ps.id });
+      }
+    }
+  }
+
   if (state.incidents.length === 0) return;
 
   const remaining: ActiveIncident[] = [];
   for (const inc of state.incidents) {
+    // Autopilot crew automatically begins fixing after a brief realistic reaction delay
+    if (!state.manualOperations && inc.status === 'ACTIVE') {
+      const delay = (inc.autoTriggerDelaySec ?? 1.2) - dtSeconds;
+      if (delay <= 0) {
+        inc.status = 'RESOLVING';
+        inc.autoTriggerDelaySec = 0;
+        if (inc.kind === 'NETWORK_OUTAGE') {
+          state.networkHub.status = 'RESOLVING';
+        }
+        appendEvent(
+          state,
+          'INCIDENT_RESOLVING',
+          `AUTO-RESPONSE: ${inc.title} (${Math.ceil(inc.cooldownSec)}s)`,
+          inc.targetId
+        );
+      } else {
+        inc.autoTriggerDelaySec = delay;
+      }
+    }
+
     if (inc.status === 'RESOLVING') {
       inc.remainingSec -= dtSeconds;
       if (inc.remainingSec <= 0) {
@@ -975,7 +1024,7 @@ function stepWorkers(state: SimulationState, dtSeconds: number): void {
             !stop.reallocated &&
             (state.pendingManualGhostStock ||
               (state.chaos.ghostStockRate > 0 &&
-                Math.random() < state.chaos.ghostStockRate));
+                nextSeededRandom(state) < state.chaos.ghostStockRate));
 
           if (triggerGhost) {
             state.pendingManualGhostStock = false;
@@ -1417,7 +1466,9 @@ function getTargetDockForOrder(
       (d) => d.priority === 'EXPRESS'
     );
     if (expressDocks.length > 0) {
-      return expressDocks[Math.floor(Math.random() * expressDocks.length)];
+      return expressDocks[
+        Math.floor(nextSeededRandom(state) * expressDocks.length)
+      ];
     }
   }
   const standardDocks = state.outboundDocks.filter(
@@ -1426,7 +1477,7 @@ function getTargetDockForOrder(
   const freightDocks = state.outboundDocks.filter(
     (d) => d.priority === 'FREIGHT'
   );
-  if (Math.random() < 0.8 && standardDocks.length > 0) {
+  if (nextSeededRandom(state) < 0.8 && standardDocks.length > 0) {
     return standardDocks[0];
   }
   return freightDocks[0] ?? state.outboundDocks[state.outboundDocks.length - 1];
@@ -1772,7 +1823,9 @@ function computeMetrics(state: SimulationState): MetricsSnapshot {
     outboundTrucksDispatched: state.outboundTrucksDispatched,
     lowStockBins,
     manualRestocksCompleted: state.manualRestocksCompleted,
-    pendingManualActions: state.manualPrompts.length,
+    pendingManualActions: state.manualPrompts.filter(
+      (p) => !p.resolving && !p.statusOnly
+    ).length,
     putawayBufferUnits: state.putawayBufferUnits,
     conveyorParcelsInTransit: state.conveyorParcels.length,
   };
@@ -2147,12 +2200,187 @@ export function runDispatchSupplyTruck(
   return false;
 }
 
+function autopilotGerundBadge(kind: IncidentKind): string {
+  switch (kind) {
+    case 'PACK_JAM':
+      return 'FIXING';
+    case 'PRINT_ERROR':
+      return 'REPAIRING';
+    case 'NETWORK_OUTAGE':
+      return 'CALLING INFRA';
+    case 'SCANNER_FAULT':
+      return 'REBOOTING RF';
+    case 'AISLE_HAZARD':
+      return 'CLEARING';
+  }
+}
+
+export function setSandboxOperationMode(
+  state: SimulationState,
+  mode: SandboxOperationMode
+): void {
+  const isManual = mode === 'MANUAL';
+  state.manualOperations = isManual;
+
+  if (!isManual) {
+    // Transition pending manual prompts smoothly into autonomous operations
+    for (const trk of state.trucks) {
+      if (trk.direction === 'INBOUND' && trk.awaitingAction === 'UNLOAD') {
+        trk.awaitingAction = null;
+        trk.dwellTimerSec = 0;
+        enqueueReceivingTasksForTruck(state, trk.dockId, 60, 2);
+      } else if (
+        trk.direction === 'OUTBOUND' &&
+        trk.awaitingAction === 'DISPATCH'
+      ) {
+        trk.awaitingAction = null;
+        trk.dispatchReason = null;
+        trk.dispatchingTimerSec = 1.5;
+      }
+    }
+    state.activeRestockPromptBinIds = [];
+    assignMachineChores(state);
+    appendEvent(
+      state,
+      'SCENARIO_LOADED',
+      'Sandbox mode switched to AUTOPILOT — warehouse operating autonomously'
+    );
+  } else {
+    // Seed a few low-stock opportunities if none currently exist so Manual mode feels active immediately
+    const hasLow = state.binList.some(
+      (b) => !b.restockInProgress && (b.needsRestock || b.totalQty <= 4)
+    );
+    if (!hasLow) {
+      const candidates = [...state.binList]
+        .filter((b) => !b.restockInProgress)
+        .sort((a, b) => a.totalQty - b.totalQty)
+        .slice(0, 3);
+      for (const bin of candidates) {
+        bin.needsRestock = true;
+      }
+    }
+    state.nextRestockPromptAtSec = 0;
+    appendEvent(
+      state,
+      'SCENARIO_LOADED',
+      'Sandbox mode switched to MANUAL — floor popups require operator action'
+    );
+  }
+
+  rebuildManualPrompts(state);
+  state.metrics = computeMetrics(state);
+}
+
 export function rebuildManualPrompts(
   state: SimulationState
 ): ManualActionPrompt[] {
   if (!state.manualOperations) {
-    state.manualPrompts = [];
-    return [];
+    // Autopilot Mode: render calm, non-clickable live operational status pills
+    const statusPills: ManualActionPrompt[] = [];
+
+    for (const inc of state.incidents) {
+      const gerund = autopilotGerundBadge(inc.kind);
+      const isResolving = inc.status === 'RESOLVING';
+      const rem = Math.max(1, Math.ceil(inc.remainingSec));
+      const progressPct = isResolving
+        ? Math.min(
+            100,
+            Math.max(
+              0,
+              Math.round(
+                ((inc.cooldownSec - inc.remainingSec) / inc.cooldownSec) * 100
+              )
+            )
+          )
+        : 8;
+      statusPills.push({
+        id: `AUTO-INC-${inc.id}`,
+        kind: 'RESOLVE_INCIDENT',
+        targetId: inc.id,
+        label: isResolving ? `${gerund} ${inc.title} · ${rem}s` : `${inc.title}`,
+        badgeText: isResolving ? `${gerund} · ${rem}s` : `${gerund}...`,
+        x: inc.x,
+        y: inc.y,
+        severity: isResolving ? 'indigo' : 'rose',
+        resolving: true,
+        statusOnly: true,
+        progressPct,
+      });
+    }
+
+    for (const trk of state.trucks) {
+      if (
+        trk.direction === 'INBOUND' &&
+        trk.phase === 'DOCKED' &&
+        trk.awaitingAction !== 'UNLOAD'
+      ) {
+        const rem = Math.max(1, Math.ceil(trk.maxDwellSec - trk.dwellTimerSec));
+        const pct = Math.min(
+          100,
+          Math.max(0, Math.round((trk.dwellTimerSec / trk.maxDwellSec) * 100))
+        );
+        statusPills.push({
+          id: `AUTO-UNLOAD-${trk.id}`,
+          kind: 'UNLOAD_TRUCK',
+          targetId: trk.id,
+          label: `Unloading ${trk.label} · ${rem}s`,
+          badgeText: `UNLOADING · ${rem}s`,
+          x: trk.x + 1.4,
+          y: trk.y - 0.9,
+          severity: 'indigo',
+          resolving: true,
+          statusOnly: true,
+          progressPct: pct,
+        });
+      }
+
+      if (
+        trk.direction === 'OUTBOUND' &&
+        trk.phase === 'DOCKED' &&
+        trk.dispatchingTimerSec !== undefined
+      ) {
+        const rem = Math.max(1, Math.ceil(trk.dispatchingTimerSec));
+        const pct = Math.min(
+          100,
+          Math.max(0, Math.round(((1.5 - trk.dispatchingTimerSec) / 1.5) * 100))
+        );
+        statusPills.push({
+          id: `AUTO-DISP-${trk.id}`,
+          kind: 'DISPATCH_TRUCK',
+          targetId: trk.id,
+          label: `Dispatching ${trk.label} · ${rem}s`,
+          badgeText: `DISPATCHING · ${rem}s`,
+          x: trk.x + 1.4,
+          y: trk.y - 0.9,
+          severity: 'emerald',
+          resolving: true,
+          statusOnly: true,
+          progressPct: pct,
+        });
+      }
+    }
+
+    const restockingBins = state.binList
+      .filter((b) => b.restockInProgress)
+      .slice(0, 3);
+    for (const bin of restockingBins) {
+      statusPills.push({
+        id: `AUTO-RESTOCK-${bin.id}`,
+        kind: 'RESTOCK_BIN',
+        targetId: bin.id,
+        label: `Restocking ${bin.code}`,
+        badgeText: 'RESTOCKING',
+        x: bin.x + 0.5,
+        y: bin.y - 0.4,
+        severity: 'amber',
+        resolving: true,
+        statusOnly: true,
+        progressPct: 60,
+      });
+    }
+
+    state.manualPrompts = statusPills;
+    return statusPills;
   }
 
   const prompts: ManualActionPrompt[] = [];
@@ -2520,6 +2748,7 @@ export function createInitialSimulation(
     missionId?: number | null;
     manualOperations?: boolean;
     seedRestockOpportunities?: boolean;
+    seed?: number;
   }
 ): SimulationState {
   const blueprint = buildWarehouseBlueprint(layoutId, {
@@ -2527,9 +2756,13 @@ export function createInitialSimulation(
     seedRestockOpportunities: options?.seedRestockOpportunities,
   });
 
+  const rngSeed = options?.seed ?? DEFAULT_SIM_SEED;
+
   const state: SimulationState = {
     tick: 0,
     simSeconds: 0,
+    rngSeed,
+    rngState: rngSeed,
     layoutId,
     missionId: options?.missionId ?? null,
     missionRules: null,

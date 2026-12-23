@@ -284,6 +284,8 @@ export interface OutboundDock {
   delayed: boolean;
 }
 
+export type SandboxOperationMode = 'AUTOPILOT' | 'MANUAL';
+
 export type TruckDirection = 'INBOUND' | 'OUTBOUND';
 
 export type TruckVehicleType =
@@ -313,6 +315,7 @@ export interface DeliveryTruck {
   awaitingAction?: 'UNLOAD' | 'DISPATCH' | null;
   dispatchReason?: 'FULL' | 'SLA_CUTOFF' | null;
   loadedOrderIds?: string[];
+  dispatchingTimerSec?: number;
 }
 
 export type ManualActionKind =
@@ -344,6 +347,7 @@ export interface ActiveIncident {
   y: number;
   cooldownSec: number;
   remainingSec: number;
+  autoTriggerDelaySec?: number;
 }
 
 export interface ManualActionPrompt {
@@ -356,6 +360,7 @@ export interface ManualActionPrompt {
   y: number;
   severity: 'indigo' | 'amber' | 'emerald' | 'rose';
   resolving?: boolean;
+  statusOnly?: boolean;
   progressPct?: number;
 }
 
@@ -514,6 +519,8 @@ export interface SimEvent {
 export interface SimulationState {
   tick: number;
   simSeconds: number;
+  rngSeed: number;
+  rngState: number;
   layoutId: LayoutId;
   missionId: number | null;
   missionRules: MissionControlRules | null;

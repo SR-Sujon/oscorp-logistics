@@ -1,10 +1,13 @@
 import {
   BookOpen,
+  Bot,
   ChevronDown,
   ChevronUp,
   Compass,
   Cpu,
   Flame,
+  GitCompareArrows,
+  Hand,
   Home,
   Pause,
   Play,
@@ -16,7 +19,7 @@ import {
 } from 'lucide-react';
 import { TOOLTIPS } from '../data/helpContent';
 import { SCENARIOS } from '../engine/scenarios';
-import type { ScenarioId } from '../engine/types';
+import type { SandboxOperationMode, ScenarioId } from '../engine/types';
 import { InfoTooltip } from './InfoTooltip';
 
 export type SimSpeed = 1 | 2 | 5;
@@ -41,6 +44,9 @@ interface TopBarProps {
   onToggleTopHud?: () => void;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  sandboxMode?: SandboxOperationMode;
+  onChangeSandboxMode?: (mode: SandboxOperationMode) => void;
+  onOpenCompareMode?: () => void;
 }
 
 function formatShiftTimer(totalSeconds: number): string {
@@ -69,6 +75,9 @@ export function TopBar({
   onToggleTopHud,
   soundEnabled = false,
   onToggleSound,
+  sandboxMode = 'AUTOPILOT',
+  onChangeSandboxMode,
+  onOpenCompareMode,
 }: TopBarProps) {
   const speeds: SimSpeed[] = [1, 2, 5];
 
@@ -177,6 +186,59 @@ export function TopBar({
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* Sandbox Mode Switch (Autopilot vs Manual) + Dual Comparison Launch */}
+      {!isCampaignMode && !isPracticeMode && (
+        <div className="flex items-center gap-1.5">
+          {onChangeSandboxMode && (
+            <div
+              className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+              role="group"
+              aria-label="Sandbox Operation Mode"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeSandboxMode('AUTOPILOT')}
+                title="Autopilot Mode: warehouse automatically unloads, restocks, fixes jams, and dispatches trucks while you test Ops & Chaos configs"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  sandboxMode === 'AUTOPILOT'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Bot className="h-3 w-3" />
+                <span className="hidden sm:inline">Autopilot</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeSandboxMode('MANUAL')}
+                title="Manual Mode: interact directly with UNLOAD, RESTOCK, FIX, and DISPATCH popups on the floorplan"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  sandboxMode === 'MANUAL'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Hand className="h-3 w-3" />
+                <span className="hidden sm:inline">Manual</span>
+              </button>
+            </div>
+          )}
+
+          {onOpenCompareMode && (
+            <button
+              type="button"
+              onClick={onOpenCompareMode}
+              title="Open side-by-side A vs B Dual Comparison Mode"
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 shadow-2xs transition-colors hover:bg-indigo-100"
+            >
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Compare A vs B</span>
+              <span className="lg:hidden">A/B</span>
+            </button>
+          )}
         </div>
       )}
 

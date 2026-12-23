@@ -5,6 +5,7 @@ import {
   Cpu,
   Database,
   ExternalLink,
+  GitCompareArrows,
   GraduationCap,
   Layers,
   Lock,
@@ -43,6 +44,7 @@ interface HomePageProps {
   onLaunchMission: (missionId: number) => void;
   onLaunchPractice: () => void;
   onLaunchSandbox: () => void;
+  onLaunchCompare: () => void;
 }
 
 export function HomePage({
@@ -52,6 +54,7 @@ export function HomePage({
   onLaunchMission,
   onLaunchPractice,
   onLaunchSandbox,
+  onLaunchCompare,
 }: HomePageProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [unlockPromptOpen, setUnlockPromptOpen] = useState(false);
@@ -172,6 +175,15 @@ export function HomePage({
                 >
                   <Sliders className="h-4 w-4 text-slate-500" />
                   Free Sandbox
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchCompare}
+                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm font-semibold text-indigo-700 shadow-2xs transition-colors hover:bg-indigo-100"
+                >
+                  <GitCompareArrows className="h-4 w-4" />
+                  Compare A vs B
                 </button>
               </div>
 
@@ -835,7 +847,7 @@ export function HomePage({
             </a>
           </span>
           <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-            v1.3.0
+            v1.4.0
           </span>
         </footer>
       </main>

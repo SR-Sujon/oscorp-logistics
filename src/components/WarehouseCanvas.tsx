@@ -1080,7 +1080,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
 
       const px = originX + prompt.x * cellSize;
       const py =
-        originY + prompt.y * cellSize - 8 + (prompt.resolving ? 0 : bob);
+        originY + prompt.y * cellSize - 8 + (prompt.resolving || prompt.statusOnly ? 0 : bob);
 
       let textW = pillCache.get(prompt.badgeText);
       if (textW === undefined) {
@@ -1130,20 +1130,31 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
 
       if (prompt.resolving) {
         const pct = Math.max(0, Math.min(1, (prompt.progressPct ?? 0) / 100));
-        ctx.fillStyle = '#1E293B';
-        ctx.strokeStyle = '#93C5FD';
-        ctx.lineWidth = 1.2;
+        const fillAccent =
+          prompt.severity === 'indigo'
+            ? '#4F46E5'
+            : prompt.severity === 'amber'
+              ? '#D97706'
+              : prompt.severity === 'emerald'
+                ? '#059669'
+                : prompt.severity === 'rose'
+                  ? '#E11D48'
+                  : '#2563EB';
+        ctx.fillStyle = prompt.statusOnly ? 'rgba(15, 23, 42, 0.88)' : '#1E293B';
+        ctx.strokeStyle = prompt.statusOnly ? fillAccent : '#93C5FD';
+        ctx.lineWidth = prompt.statusOnly ? 1.1 : 1.2;
         ctx.beginPath();
         ctx.roundRect(pillX, pillY, pillW, pillH, 999);
         ctx.fill();
         ctx.stroke();
 
-        // Clipped progress bar fill inside resolving pill
+        // Clipped progress bar fill inside resolving / autopilot status pill
         ctx.save();
         ctx.beginPath();
         ctx.roundRect(pillX + 1, pillY + 1, pillW - 2, pillH - 2, 999);
         ctx.clip();
-        ctx.fillStyle = '#2563EB';
+        ctx.fillStyle = fillAccent;
+        ctx.globalAlpha = prompt.statusOnly ? 0.78 : 1;
         ctx.fillRect(pillX + 1, pillY + 1, (pillW - 2) * pct, pillH - 2);
         ctx.restore();
 
@@ -1339,9 +1350,9 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       return { kind: 'CELL' as const, cellX, cellY, mx, my };
     }
 
-    // Check clickable manual action popups first (skip resolving cooldown indicators)
+    // Check clickable manual action popups first (skip resolving/autopilot status pills)
     for (const prompt of state.manualPrompts) {
-      if (prompt.resolving) continue;
+      if (prompt.resolving || prompt.statusOnly) continue;
       const dist = Math.hypot(gx - prompt.x, gy - prompt.y);
       if (dist <= 1.65) {
         return {

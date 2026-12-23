@@ -12,26 +12,55 @@ import { MISSIONS, type MissionResult } from './engine/missions';
 const PlayPage = lazy(() =>
   import('./components/PlayPage').then((m) => ({ default: m.PlayPage }))
 );
+const DualComparePage = lazy(() =>
+  import('./components/DualComparePage').then((m) => ({
+    default: m.DualComparePage,
+  }))
+);
 
 interface RouteState {
   page: 'HOME' | 'PLAY';
   missionId: number | null;
   practiceMode: boolean;
+  compareMode: boolean;
 }
 
 function parseRouteFromLocation(): RouteState {
   if (typeof window === 'undefined') {
-    return { page: 'HOME', missionId: null, practiceMode: false };
+    return {
+      page: 'HOME',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+    };
   }
   const { pathname, search } = window.location;
   if (pathname.startsWith('/play')) {
     const params = new URLSearchParams(search);
     const mode = params.get('mode');
+    if (mode === 'compare') {
+      return {
+        page: 'PLAY',
+        missionId: null,
+        practiceMode: false,
+        compareMode: true,
+      };
+    }
     if (mode === 'practice') {
-      return { page: 'PLAY', missionId: null, practiceMode: true };
+      return {
+        page: 'PLAY',
+        missionId: null,
+        practiceMode: true,
+        compareMode: false,
+      };
     }
     if (mode === 'sandbox') {
-      return { page: 'PLAY', missionId: null, practiceMode: false };
+      return {
+        page: 'PLAY',
+        missionId: null,
+        practiceMode: false,
+        compareMode: false,
+      };
     }
     const rawMission = Number(params.get('mission'));
     if (
@@ -39,11 +68,26 @@ function parseRouteFromLocation(): RouteState {
       rawMission >= 1 &&
       rawMission <= MISSIONS.length
     ) {
-      return { page: 'PLAY', missionId: rawMission, practiceMode: false };
+      return {
+        page: 'PLAY',
+        missionId: rawMission,
+        practiceMode: false,
+        compareMode: false,
+      };
     }
-    return { page: 'PLAY', missionId: null, practiceMode: false };
+    return {
+      page: 'PLAY',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+    };
   }
-  return { page: 'HOME', missionId: null, practiceMode: false };
+  return {
+    page: 'HOME',
+    missionId: null,
+    practiceMode: false,
+    compareMode: false,
+  };
 }
 
 export function App() {
@@ -73,7 +117,12 @@ export function App() {
   }, []);
 
   const handleGoHome = useCallback(() => {
-    navigateTo('/', { page: 'HOME', missionId: null, practiceMode: false });
+    navigateTo('/', {
+      page: 'HOME',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+    });
   }, [navigateTo]);
 
   const handleLaunchMission = useCallback(
@@ -82,6 +131,7 @@ export function App() {
         page: 'PLAY',
         missionId,
         practiceMode: false,
+        compareMode: false,
       });
     },
     [navigateTo]
@@ -92,6 +142,7 @@ export function App() {
       page: 'PLAY',
       missionId: null,
       practiceMode: true,
+      compareMode: false,
     });
   }, [navigateTo]);
 
@@ -100,6 +151,16 @@ export function App() {
       page: 'PLAY',
       missionId: null,
       practiceMode: false,
+      compareMode: false,
+    });
+  }, [navigateTo]);
+
+  const handleLaunchCompare = useCallback(() => {
+    navigateTo('/play?mode=compare', {
+      page: 'PLAY',
+      missionId: null,
+      practiceMode: false,
+      compareMode: true,
     });
   }, [navigateTo]);
 
@@ -133,7 +194,28 @@ export function App() {
         onLaunchMission={handleLaunchMission}
         onLaunchPractice={handleLaunchPractice}
         onLaunchSandbox={handleLaunchSandbox}
+        onLaunchCompare={handleLaunchCompare}
       />
+    );
+  }
+
+  if (route.compareMode) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+            <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+              Loading Dual Comparison Mode...
+            </p>
+          </div>
+        }
+      >
+        <DualComparePage
+          onGoHome={handleGoHome}
+          onSwitchToSandbox={handleLaunchSandbox}
+        />
+      </Suspense>
     );
   }
 
@@ -154,6 +236,7 @@ export function App() {
         onGoHome={handleGoHome}
         onSelectMission={handleLaunchMission}
         onSwitchToSandbox={handleLaunchSandbox}
+        onOpenCompareMode={handleLaunchCompare}
         onMissionComplete={handleMissionComplete}
       />
     </Suspense>
