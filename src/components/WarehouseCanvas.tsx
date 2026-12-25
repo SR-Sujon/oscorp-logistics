@@ -49,6 +49,8 @@ interface WarehouseCanvasProps {
   practiceHighlightKind?: ManualActionKind | null;
   locatePing?: CanvasLocatePing | null;
   resetViewSignal?: number;
+  isPlaying?: boolean;
+  maxDpr?: number;
 }
 
 interface HoverInfo {
@@ -173,11 +175,18 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
   practiceHighlightKind = null,
   locatePing = null,
   resetViewSignal = 0,
+  isPlaying = true,
+  maxDpr = 2,
 }: WarehouseCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticKeyRef = useRef<string>('');
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const lastHoverKeyRef = useRef<string | null>(null);
+  const dirtyRef = useRef<boolean>(true);
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  const maxDprRef = useRef<number>(maxDpr);
   const sizeRef = useRef<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -197,6 +206,9 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
   practiceHighlightRef.current = practiceHighlightKind;
   locatePingRef.current = locatePing;
   targetInsetsRef.current = safeInsets;
+  isPlayingRef.current = isPlaying;
+  maxDprRef.current = maxDpr;
+  dirtyRef.current = true;
 
   const viewRef = useRef({
     zoom: 1,
@@ -220,6 +232,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
     const measure = () => {
       const rect = container.getBoundingClientRect();
       sizeRef.current = { width: rect.width, height: rect.height };
+      dirtyRef.current = true;
     };
     measure();
 
@@ -231,6 +244,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
             width: entry.contentRect.width,
             height: entry.contentRect.height,
           };
+          dirtyRef.current = true;
         }
       });
       ro.observe(container);
@@ -260,7 +274,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
 
   const drawFrame = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || document.hidden) return;
 
     const w = sizeRef.current.width;
     const h = sizeRef.current.height;
@@ -271,12 +285,29 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
     const curr = currInsetsRef.current;
     const lerp = (a: number, b: number) =>
       Math.abs(a - b) < 0.4 ? b : a + (b - a) * 0.24;
+    const prevTop = curr.top;
+    const prevRight = curr.right;
+    const prevBottom = curr.bottom;
+    const prevLeft = curr.left;
     curr.top = lerp(curr.top, target.top);
     curr.right = lerp(curr.right, target.right);
     curr.bottom = lerp(curr.bottom, target.bottom);
     curr.left = lerp(curr.left, target.left);
+    const insetsLerping =
+      curr.top !== prevTop ||
+      curr.right !== prevRight ||
+      curr.bottom !== prevBottom ||
+      curr.left !== prevLeft;
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const ping = locatePingRef.current;
+    const hasActivePing = Boolean(ping && performance.now() - ping.triggeredAt < 1850);
+
+    if (!isPlayingRef.current && !dirtyRef.current && !insetsLerping && !hasActivePing) {
+      return;
+    }
+    dirtyRef.current = false;
+
+    const dpr = Math.min(maxDprRef.current, window.devicePixelRatio || 1);
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -600,12 +631,17 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
 
     // Motorized Outfeed & Sortation Conveyor Belts (Pack Stations -> x:39 Spine -> Outbound Docks)
     if (activeOverlays.conveyors !== false && state.packStations.length > 0 && state.outboundDocks.length > 0) {
-      const packYs = state.packStations.map((p) => p.y);
-      const dockYs = state.outboundDocks.map((d) =>
-        Math.round((d.yStart + d.yEnd) / 2)
-      );
-      const minBeltY = Math.min(...packYs, ...dockYs);
-      const maxBeltY = Math.max(...packYs, ...dockYs);
+      let minBeltY = Infinity;
+      let maxBeltY = -Infinity;
+      for (const ps of state.packStations) {
+        if (ps.y < minBeltY) minBeltY = ps.y;
+        if (ps.y > maxBeltY) maxBeltY = ps.y;
+      }
+      for (const d of state.outboundDocks) {
+        const dy = Math.round((d.yStart + d.yEnd) / 2);
+        if (dy < minBeltY) minBeltY = dy;
+        if (dy > maxBeltY) maxBeltY = dy;
+      }
       const beltWidth = Math.max(5, cellSize * 0.46);
       const spineCenterX = originX + 39.5 * cellSize;
       const beltPhase = ((performance.now() * 0.018) % 8);
@@ -1283,10 +1319,19 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
   }, [getTransform, simRef]);
 
   useEffect(() => {
+    const onVis = () => {
+      if (!document.hidden) dirtyRef.current = true;
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  useEffect(() => {
     if (resetViewSignal > 0) {
       viewRef.current.zoom = 1;
       viewRef.current.panX = 0;
       viewRef.current.panY = 0;
+      dirtyRef.current = true;
       setZoomDisplay(100);
     }
   }, [resetViewSignal]);
@@ -1322,6 +1367,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
     const next = Math.max(0.65, Math.min(2.2, viewRef.current.zoom + delta));
     viewRef.current.zoom = next;
     clampPan();
+    dirtyRef.current = true;
     setZoomDisplay(Math.round(next * 100));
   };
 
@@ -1329,6 +1375,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
     viewRef.current.zoom = 1;
     viewRef.current.panX = 0;
     viewRef.current.panY = 0;
+    dirtyRef.current = true;
     setZoomDisplay(100);
   };
 
@@ -1420,6 +1467,7 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       } else {
         onSelectEntity(null);
       }
+      dirtyRef.current = true;
     }
   };
 
@@ -1433,43 +1481,69 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       viewRef.current.panX += dx;
       viewRef.current.panY += dy;
       clampPan();
+      dirtyRef.current = true;
       viewRef.current.lastMouseX = e.clientX;
       viewRef.current.lastMouseY = e.clientY;
-      setHoverInfo(null);
+      if (lastHoverKeyRef.current !== null) {
+        lastHoverKeyRef.current = null;
+        setHoverInfo(null);
+      }
       return;
     }
 
     const hit = hitTestAtClient(e.clientX, e.clientY);
-    setHoverPrompt(hit?.kind === 'PROMPT');
+    const nextPromptHover = hit?.kind === 'PROMPT';
+    setHoverPrompt((prev) => (prev === nextPromptHover ? prev : nextPromptHover));
     if (!hit || hit.kind === 'CELL' || hit.kind === 'PROMPT') {
-      setHoverInfo(null);
+      if (lastHoverKeyRef.current !== null) {
+        lastHoverKeyRef.current = null;
+        setHoverInfo(null);
+      }
       return;
     }
 
+    // Move tooltip via GPU transform with ZERO React re-renders
+    if (tooltipRef.current) {
+      const tx = Math.min(hit.mx + 14, Math.max(8, sizeRef.current.width - 240));
+      const ty = Math.max(8, hit.my - 12);
+      tooltipRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    }
+
     if (hit.kind === 'WORKER') {
-      setHoverInfo({
-        x: hit.mx,
-        y: hit.my,
-        kind: 'WORKER',
-        worker: { ...hit.worker },
-      });
+      const key = `WORKER:${hit.worker.id}:${hit.worker.state}:${hit.worker.unitsPicked}`;
+      if (lastHoverKeyRef.current !== key) {
+        lastHoverKeyRef.current = key;
+        setHoverInfo({
+          x: 0,
+          y: 0,
+          kind: 'WORKER',
+          worker: { ...hit.worker },
+        });
+      }
       return;
     }
 
     if (hit.kind === 'BIN') {
-      const sku = simRef.current.skus[hit.bin.sku];
-      setHoverInfo({
-        x: hit.mx,
-        y: hit.my,
-        kind: 'BIN',
-        bin: { ...hit.bin },
-        skuName: sku?.name,
-        abcClass: sku?.abcClass,
-      });
+      const key = `BIN:${hit.bin.id}:${hit.bin.totalQty}`;
+      if (lastHoverKeyRef.current !== key) {
+        lastHoverKeyRef.current = key;
+        const sku = simRef.current.skus[hit.bin.sku];
+        setHoverInfo({
+          x: 0,
+          y: 0,
+          kind: 'BIN',
+          bin: { ...hit.bin },
+          skuName: sku?.name,
+          abcClass: sku?.abcClass,
+        });
+      }
       return;
     }
 
-    setHoverInfo(null);
+    if (lastHoverKeyRef.current !== null) {
+      lastHoverKeyRef.current = null;
+      setHoverInfo(null);
+    }
   };
 
   return (
@@ -1485,7 +1559,10 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
         onPointerUp={handlePointerUp}
         onPointerLeave={() => {
           viewRef.current.dragging = false;
-          setHoverInfo(null);
+          if (lastHoverKeyRef.current !== null) {
+            lastHoverKeyRef.current = null;
+            setHoverInfo(null);
+          }
           setHoverPrompt(false);
         }}
         className={`block h-full w-full touch-none ${
@@ -1536,18 +1613,15 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
         </div>
       </div>
 
-      {/* Hover Tooltip */}
-      {hoverInfo && (
-        <div
-          className="pointer-events-none absolute z-10 w-56 rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-md"
-          style={{
-            left: Math.min(
-              hoverInfo.x + 14,
-              (containerRef.current?.clientWidth ?? 400) - 240
-            ),
-            top: Math.max(8, hoverInfo.y - 12),
-          }}
-        >
+      {/* Hover Tooltip (GPU-positioned with zero React re-renders on mousemove) */}
+      <div
+        ref={tooltipRef}
+        className={`pointer-events-none absolute top-0 left-0 z-10 w-56 rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-md will-change-transform ${
+          hoverInfo ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        {hoverInfo && (
+          <>
           {hoverInfo.kind === 'BIN' && hoverInfo.bin && (
             <div className="space-y-1">
               <div className="flex items-center justify-between">
@@ -1614,8 +1688,9 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
               </div>
             </div>
           )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 });

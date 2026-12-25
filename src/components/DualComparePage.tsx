@@ -844,6 +844,8 @@ export function DualComparePage({
                 blockAisleMode={false}
                 safeInsets={COMPARE_INSETS}
                 onToggleAisleBlock={NOOP}
+                isPlaying={isPlaying}
+                maxDpr={1.5}
               />
             </div>
           </div>
@@ -896,6 +898,8 @@ export function DualComparePage({
                 blockAisleMode={false}
                 safeInsets={COMPARE_INSETS}
                 onToggleAisleBlock={NOOP}
+                isPlaying={isPlaying}
+                maxDpr={1.5}
               />
             </div>
           </div>

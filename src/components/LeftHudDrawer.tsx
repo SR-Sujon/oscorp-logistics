@@ -13,7 +13,7 @@ import {
   Truck,
   Wrench,
 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { TOOLTIPS } from '../data/helpContent';
 import type {
   ManualActionPrompt,
@@ -68,7 +68,7 @@ function alertPriority(kind: ManualActionPrompt['kind']): number {
   }
 }
 
-export function LeftHudDrawer({
+export const LeftHudDrawer = memo(function LeftHudDrawer({
   open,
   onToggle,
   overlays,
@@ -442,4 +442,4 @@ export function LeftHudDrawer({
       </aside>
     </div>
   );
-}
+});
