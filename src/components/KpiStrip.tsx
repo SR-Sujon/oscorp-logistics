@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -34,7 +35,7 @@ function routingLabel(algorithm: RoutingAlgorithm): string {
   }
 }
 
-export function KpiStrip({
+export const KpiStrip = memo(function KpiStrip({
   metrics,
   routingAlgorithm,
   telemetry,
@@ -392,4 +393,4 @@ export function KpiStrip({
       </div>
     </section>
   );
-}
+});

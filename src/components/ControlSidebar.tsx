@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import {
   AlertOctagon,
   ArrowLeft,
@@ -213,7 +213,7 @@ function ToggleSwitch({
   );
 }
 
-export function ControlSidebar({
+export const ControlSidebar = memo(function ControlSidebar({
   activeTab,
   onChangeTab,
   activeScenario,
@@ -1668,4 +1668,4 @@ export function ControlSidebar({
       )}
     </aside>
   );
-}
+});

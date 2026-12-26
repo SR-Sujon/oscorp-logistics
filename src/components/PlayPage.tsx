@@ -120,6 +120,7 @@ interface PlayPageProps {
   onSelectMission: (missionId: number) => void;
   onSwitchToSandbox: () => void;
   onOpenCompareMode?: () => void;
+  onOpenManual?: () => void;
   onMissionComplete: (result: MissionResult) => void;
 }
 
@@ -233,6 +234,7 @@ export function PlayPage({
   onSelectMission,
   onSwitchToSandbox,
   onOpenCompareMode,
+  onOpenManual,
   onMissionComplete,
 }: PlayPageProps) {
   const initialBundle = buildInitialState(missionId, practiceMode);
@@ -891,6 +893,18 @@ export function PlayPage({
     [topHudOpen, topHudHeight, leftHudOpen, rightHudOpen]
   );
 
+  const handleTogglePlay = useCallback(() => setIsPlaying((p) => !p), []);
+  const handleToggleTopHud = useCallback(() => setTopHudOpen((v) => !v), []);
+  const handleToggleLeftHud = useCallback(() => setLeftHudOpen((v) => !v), []);
+  const handleToggleBlockAisleMode = useCallback(() => setBlockAisleMode((b) => !b), []);
+  const handleOpenGuide = useCallback(() => setGuideOpen(true), []);
+  const handleOpenArchitecture = useCallback(() => setArchitectureOpen(true), []);
+  const handleStartTour = useCallback(() => {
+    setGuideOpen(false);
+    setArchitectureOpen(false);
+    setTourOpen(true);
+  }, []);
+
   const handleToggleAisleBlockCallback = useCallback(
     (x: number, y: number) => handleToggleAisleBlock(x, y),
     [handleToggleAisleBlock]
@@ -915,18 +929,14 @@ export function PlayPage({
         onGoHome={onGoHome}
         onSelectScenario={handleSelectScenario}
         onSwitchToSandbox={onSwitchToSandbox}
-        onTogglePlay={() => setIsPlaying((p) => !p)}
+        onTogglePlay={handleTogglePlay}
         onReset={handleReset}
         onChangeSpeed={setSpeed}
-        onOpenGuide={() => setGuideOpen(true)}
-        onStartTour={() => {
-          setGuideOpen(false);
-          setArchitectureOpen(false);
-          setTourOpen(true);
-        }}
-        onOpenArchitecture={() => setArchitectureOpen(true)}
+        onOpenGuide={handleOpenGuide}
+        onStartTour={handleStartTour}
+        onOpenArchitecture={handleOpenArchitecture}
         topHudOpen={topHudOpen}
-        onToggleTopHud={() => setTopHudOpen((v) => !v)}
+        onToggleTopHud={handleToggleTopHud}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         sandboxMode={sandboxMode}
@@ -950,6 +960,7 @@ export function PlayPage({
             practiceHighlightKind={practiceHighlightKind}
             locatePing={locatePing}
             resetViewSignal={resetViewSignal}
+            isPlaying={isPlaying}
           />
         </div>
 
@@ -1061,11 +1072,11 @@ export function PlayPage({
         >
           <LeftHudDrawer
             open={leftHudOpen}
-            onToggle={() => setLeftHudOpen((v) => !v)}
+            onToggle={handleToggleLeftHud}
             overlays={overlays}
             onToggleOverlay={handleToggleOverlay}
             blockAisleMode={blockAisleMode}
-            onToggleBlockAisleMode={() => setBlockAisleMode((b) => !b)}
+            onToggleBlockAisleMode={handleToggleBlockAisleMode}
             isCampaignMode={Boolean(activeMission)}
             metrics={uiSnapshot.metrics}
             manualPrompts={uiSnapshot.manualPrompts}
@@ -1173,7 +1184,7 @@ export function PlayPage({
                   resilience={uiSnapshot.resilience}
                   dlq={uiSnapshot.dlq}
                   blockAisleMode={blockAisleMode}
-                  onToggleBlockAisleMode={() => setBlockAisleMode((b) => !b)}
+                  onToggleBlockAisleMode={handleToggleBlockAisleMode}
                   onDropRandomHazard={handleDropRandomHazard}
                   onClearAllHazards={handleClearAllHazards}
                   onToggleScannerLatency={handleToggleScannerLatency}
@@ -1206,6 +1217,14 @@ export function PlayPage({
               setGuideOpen(false);
               onSelectMission(mId);
             }}
+            onOpenManual={
+              onOpenManual
+                ? () => {
+                    setGuideOpen(false);
+                    onOpenManual();
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}

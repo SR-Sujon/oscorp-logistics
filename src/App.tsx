@@ -1,13 +1,20 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { HomePage } from './components/HomePage';
+import { HomePage, type LogisticsCategory } from './components/HomePage';
 import {
   loadCampaignProgress,
+  loadPortCampaignProgress,
   recordMissionCompletion,
+  recordPortMissionCompletion,
   resetCampaignProgress,
+  resetPortCampaignProgress,
   setUnlockAllMissions,
+  setUnlockAllPortMissions,
   type CampaignProgress,
 } from './engine/campaignProgress';
-import { MISSIONS, type MissionResult } from './engine/missions';
+import { WAREHOUSE_MISSION_COUNT } from './data/missionCatalog';
+import { PORT_MISSION_COUNT } from './data/portMissionCatalog';
+import type { MissionResult } from './engine/missions';
+import type { PortMissionResult } from './engine/port/missions';
 
 const PlayPage = lazy(() =>
   import('./components/PlayPage').then((m) => ({ default: m.PlayPage }))
@@ -17,30 +24,98 @@ const DualComparePage = lazy(() =>
     default: m.DualComparePage,
   }))
 );
+const PortPlayPage = lazy(() =>
+  import('./components/port/PortPlayPage').then((m) => ({
+    default: m.PortPlayPage,
+  }))
+);
+const PortDualComparePage = lazy(() =>
+  import('./components/port/PortDualComparePage').then((m) => ({
+    default: m.PortDualComparePage,
+  }))
+);
+const ManualPage = lazy(() =>
+  import('./components/ManualPage').then((m) => ({
+    default: m.ManualPage,
+  }))
+);
 
 interface RouteState {
-  page: 'HOME' | 'PLAY';
+  page: 'HOME' | 'WAREHOUSE_PLAY' | 'PORT_PLAY' | 'MANUAL';
+  homeCategory: LogisticsCategory;
   missionId: number | null;
   practiceMode: boolean;
   compareMode: boolean;
+  manualSection?: 'all' | 'port' | 'warehouse';
 }
 
 function parseRouteFromLocation(): RouteState {
   if (typeof window === 'undefined') {
     return {
       page: 'HOME',
+      homeCategory: 'CONTAINER_PORT',
       missionId: null,
       practiceMode: false,
       compareMode: false,
     };
   }
   const { pathname, search } = window.location;
-  if (pathname.startsWith('/play')) {
-    const params = new URLSearchParams(search);
-    const mode = params.get('mode');
+  const params = new URLSearchParams(search);
+  const mode = params.get('mode');
+
+  if (pathname.startsWith('/manual')) {
+    const rawSec = params.get('section');
+    const manualSection: 'all' | 'port' | 'warehouse' =
+      rawSec === 'port' || rawSec === 'warehouse' ? rawSec : 'all';
+    return {
+      page: 'MANUAL',
+      homeCategory: manualSection === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+      manualSection,
+    };
+  }
+
+  if (pathname.startsWith('/port')) {
     if (mode === 'compare') {
       return {
-        page: 'PLAY',
+        page: 'PORT_PLAY',
+        homeCategory: 'CONTAINER_PORT',
+        missionId: null,
+        practiceMode: false,
+        compareMode: true,
+      };
+    }
+    const rawMission = Number(params.get('mission'));
+    if (
+      mode !== 'sandbox' &&
+      Number.isInteger(rawMission) &&
+      rawMission >= 1 &&
+      rawMission <= PORT_MISSION_COUNT
+    ) {
+      return {
+        page: 'PORT_PLAY',
+        homeCategory: 'CONTAINER_PORT',
+        missionId: rawMission,
+        practiceMode: false,
+        compareMode: false,
+      };
+    }
+    return {
+      page: 'PORT_PLAY',
+      homeCategory: 'CONTAINER_PORT',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+    };
+  }
+
+  if (pathname.startsWith('/play')) {
+    if (mode === 'compare') {
+      return {
+        page: 'WAREHOUSE_PLAY',
+        homeCategory: 'WAREHOUSE',
         missionId: null,
         practiceMode: false,
         compareMode: true,
@@ -48,7 +123,8 @@ function parseRouteFromLocation(): RouteState {
     }
     if (mode === 'practice') {
       return {
-        page: 'PLAY',
+        page: 'WAREHOUSE_PLAY',
+        homeCategory: 'WAREHOUSE',
         missionId: null,
         practiceMode: true,
         compareMode: false,
@@ -56,7 +132,8 @@ function parseRouteFromLocation(): RouteState {
     }
     if (mode === 'sandbox') {
       return {
-        page: 'PLAY',
+        page: 'WAREHOUSE_PLAY',
+        homeCategory: 'WAREHOUSE',
         missionId: null,
         practiceMode: false,
         compareMode: false,
@@ -66,24 +143,31 @@ function parseRouteFromLocation(): RouteState {
     if (
       Number.isInteger(rawMission) &&
       rawMission >= 1 &&
-      rawMission <= MISSIONS.length
+      rawMission <= WAREHOUSE_MISSION_COUNT
     ) {
       return {
-        page: 'PLAY',
+        page: 'WAREHOUSE_PLAY',
+        homeCategory: 'WAREHOUSE',
         missionId: rawMission,
         practiceMode: false,
         compareMode: false,
       };
     }
     return {
-      page: 'PLAY',
+      page: 'WAREHOUSE_PLAY',
+      homeCategory: 'WAREHOUSE',
       missionId: null,
       practiceMode: false,
       compareMode: false,
     };
   }
+
+  const catParam = params.get('category');
+  const homeCategory: LogisticsCategory =
+    catParam === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT';
   return {
     page: 'HOME',
+    homeCategory,
     missionId: null,
     practiceMode: false,
     compareMode: false,
@@ -96,6 +180,9 @@ export function App() {
   );
   const [progress, setProgress] = useState<CampaignProgress>(() =>
     loadCampaignProgress()
+  );
+  const [portProgress, setPortProgress] = useState<CampaignProgress>(() =>
+    loadPortCampaignProgress()
   );
 
   useEffect(() => {
@@ -116,19 +203,39 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const handleGoHome = useCallback(() => {
-    navigateTo('/', {
-      page: 'HOME',
-      missionId: null,
-      practiceMode: false,
-      compareMode: false,
-    });
-  }, [navigateTo]);
+  const handleChangeCategory = useCallback(
+    (category: LogisticsCategory) => {
+      const url = category === 'WAREHOUSE' ? '/?category=warehouse' : '/';
+      try {
+        window.history.replaceState({}, '', url);
+      } catch {
+        // Ignore history restriction
+      }
+      setRoute((prev) => ({ ...prev, page: 'HOME', homeCategory: category }));
+    },
+    []
+  );
 
+  const handleGoHome = useCallback(
+    (category?: LogisticsCategory) => {
+      const targetCat = category ?? route.homeCategory;
+      navigateTo(targetCat === 'WAREHOUSE' ? '/?category=warehouse' : '/', {
+        page: 'HOME',
+        homeCategory: targetCat,
+        missionId: null,
+        practiceMode: false,
+        compareMode: false,
+      });
+    },
+    [navigateTo, route.homeCategory]
+  );
+
+  // Warehouse navigation handlers
   const handleLaunchMission = useCallback(
     (missionId: number) => {
       navigateTo(`/play?mission=${missionId}`, {
-        page: 'PLAY',
+        page: 'WAREHOUSE_PLAY',
+        homeCategory: 'WAREHOUSE',
         missionId,
         practiceMode: false,
         compareMode: false,
@@ -139,7 +246,8 @@ export function App() {
 
   const handleLaunchPractice = useCallback(() => {
     navigateTo('/play?mode=practice', {
-      page: 'PLAY',
+      page: 'WAREHOUSE_PLAY',
+      homeCategory: 'WAREHOUSE',
       missionId: null,
       practiceMode: true,
       compareMode: false,
@@ -148,7 +256,8 @@ export function App() {
 
   const handleLaunchSandbox = useCallback(() => {
     navigateTo('/play?mode=sandbox', {
-      page: 'PLAY',
+      page: 'WAREHOUSE_PLAY',
+      homeCategory: 'WAREHOUSE',
       missionId: null,
       practiceMode: false,
       compareMode: false,
@@ -157,13 +266,64 @@ export function App() {
 
   const handleLaunchCompare = useCallback(() => {
     navigateTo('/play?mode=compare', {
-      page: 'PLAY',
+      page: 'WAREHOUSE_PLAY',
+      homeCategory: 'WAREHOUSE',
       missionId: null,
       practiceMode: false,
       compareMode: true,
     });
   }, [navigateTo]);
 
+  // Container Port navigation handlers
+  const handleLaunchPortMission = useCallback(
+    (missionId: number) => {
+      navigateTo(`/port?mission=${missionId}`, {
+        page: 'PORT_PLAY',
+        homeCategory: 'CONTAINER_PORT',
+        missionId,
+        practiceMode: false,
+        compareMode: false,
+      });
+    },
+    [navigateTo]
+  );
+
+  const handleLaunchPortSandbox = useCallback(() => {
+    navigateTo('/port?mode=sandbox', {
+      page: 'PORT_PLAY',
+      homeCategory: 'CONTAINER_PORT',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+    });
+  }, [navigateTo]);
+
+  const handleLaunchPortCompare = useCallback(() => {
+    navigateTo('/port?mode=compare', {
+      page: 'PORT_PLAY',
+      homeCategory: 'CONTAINER_PORT',
+      missionId: null,
+      practiceMode: false,
+      compareMode: true,
+    });
+  }, [navigateTo]);
+
+  const handleOpenManual = useCallback(
+    (section: 'all' | 'port' | 'warehouse' = 'all') => {
+      const url = section === 'all' ? '/manual' : `/manual?section=${section}`;
+      navigateTo(url, {
+        page: 'MANUAL',
+        homeCategory: section === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT',
+        missionId: null,
+        practiceMode: false,
+        compareMode: false,
+        manualSection: section,
+      });
+    },
+    [navigateTo]
+  );
+
+  // Progress handlers
   const handleToggleUnlockAll = useCallback(() => {
     setProgress((prev) => setUnlockAllMissions(prev, !prev.unlockAll));
   }, []);
@@ -185,17 +345,118 @@ export function App() {
     );
   }, []);
 
+  const handleToggleUnlockAllPort = useCallback(() => {
+    setPortProgress((prev) => setUnlockAllPortMissions(prev, !prev.unlockAll));
+  }, []);
+
+  const handleResetPortProgress = useCallback(() => {
+    setPortProgress(resetPortCampaignProgress());
+  }, []);
+
+  const handlePortMissionComplete = useCallback((result: PortMissionResult) => {
+    if (!result.passed) return;
+    setPortProgress((prev) =>
+      recordPortMissionCompletion(
+        prev,
+        result.missionId,
+        result.rank,
+        result.score,
+        result.stars
+      )
+    );
+  }, []);
+
+  if (route.page === 'MANUAL') {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-slate-900" />
+            <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+              Loading Logistics Handbook...
+            </p>
+          </div>
+        }
+      >
+        <ManualPage
+          initialSection={route.manualSection ?? 'all'}
+          onGoHome={handleGoHome}
+          onLaunchPortSandbox={handleLaunchPortSandbox}
+          onLaunchPortMission={handleLaunchPortMission}
+          onLaunchWarehouseSandbox={handleLaunchSandbox}
+          onLaunchWarehouseMission={handleLaunchMission}
+          onLaunchPractice={handleLaunchPractice}
+        />
+      </Suspense>
+    );
+  }
+
   if (route.page === 'HOME') {
     return (
       <HomePage
+        activeCategory={route.homeCategory}
+        onChangeCategory={handleChangeCategory}
         progress={progress}
+        portProgress={portProgress}
         onToggleUnlockAll={handleToggleUnlockAll}
         onResetProgress={handleResetProgress}
+        onToggleUnlockAllPort={handleToggleUnlockAllPort}
+        onResetPortProgress={handleResetPortProgress}
         onLaunchMission={handleLaunchMission}
         onLaunchPractice={handleLaunchPractice}
         onLaunchSandbox={handleLaunchSandbox}
         onLaunchCompare={handleLaunchCompare}
+        onLaunchPortMission={handleLaunchPortMission}
+        onLaunchPortSandbox={handleLaunchPortSandbox}
+        onLaunchPortCompare={handleLaunchPortCompare}
+        onOpenManual={handleOpenManual}
       />
+    );
+  }
+
+  if (route.page === 'PORT_PLAY') {
+    if (route.compareMode) {
+      return (
+        <Suspense
+          fallback={
+            <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-cyan-600" />
+              <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+                Loading Port Dual Comparison Mode...
+              </p>
+            </div>
+          }
+        >
+          <PortDualComparePage
+            onGoHome={() => handleGoHome('CONTAINER_PORT')}
+            onSwitchToSandbox={handleLaunchPortSandbox}
+          />
+        </Suspense>
+      );
+    }
+
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-cyan-600" />
+            <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+              Loading Container Port Terminal...
+            </p>
+          </div>
+        }
+      >
+        <PortPlayPage
+          missionId={route.missionId}
+          onGoHome={() => handleGoHome('CONTAINER_PORT')}
+          onSwitchToWarehouse={handleLaunchSandbox}
+          onSelectMission={handleLaunchPortMission}
+          onSwitchToSandbox={handleLaunchPortSandbox}
+          onOpenCompare={handleLaunchPortCompare}
+          onOpenManual={() => handleOpenManual('port')}
+          onMissionComplete={handlePortMissionComplete}
+        />
+      </Suspense>
     );
   }
 
@@ -212,7 +473,7 @@ export function App() {
         }
       >
         <DualComparePage
-          onGoHome={handleGoHome}
+          onGoHome={() => handleGoHome('WAREHOUSE')}
           onSwitchToSandbox={handleLaunchSandbox}
         />
       </Suspense>
@@ -233,10 +494,11 @@ export function App() {
       <PlayPage
         missionId={route.missionId}
         practiceMode={route.practiceMode}
-        onGoHome={handleGoHome}
+        onGoHome={() => handleGoHome('WAREHOUSE')}
         onSelectMission={handleLaunchMission}
         onSwitchToSandbox={handleLaunchSandbox}
         onOpenCompareMode={handleLaunchCompare}
+        onOpenManual={() => handleOpenManual('warehouse')}
         onMissionComplete={handleMissionComplete}
       />
     </Suspense>

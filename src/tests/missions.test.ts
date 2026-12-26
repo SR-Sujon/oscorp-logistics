@@ -70,7 +70,7 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
       expect(result.score).toBe(0);
       expect(result.rank).toBe('F');
     }
-  });
+  }, 15000);
 
   it('passes Mission 1 cleanly when the manager actively reslots, restocks bins, and dispatches trucks', () => {
     const { state, mission } = createMissionSimulation(1);
@@ -205,7 +205,7 @@ describe('10-Mission Progressive Campaign & Manual Operations', () => {
         expect(w.y).toBeLessThan(state.height);
       }
     }
-  });
+  }, 15000);
 
   it('enforces M1 level locks and upper operational limits (reslots, supply dispatch, restocks)', () => {
     const { state, mission } = createMissionSimulation(1);

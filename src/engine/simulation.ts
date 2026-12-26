@@ -633,16 +633,75 @@ function assignMachineChores(state: SimulationState): void {
   }
 }
 
+function decayLaneOffset(worker: Worker, dtSeconds: number): void {
+  const alpha = 1 - Math.exp(-10 * dtSeconds);
+  if (worker.laneOffsetX !== undefined && Math.abs(worker.laneOffsetX) > 1e-4) {
+    worker.laneOffsetX += (0 - worker.laneOffsetX) * alpha;
+  } else {
+    worker.laneOffsetX = 0;
+  }
+  if (worker.laneOffsetY !== undefined && Math.abs(worker.laneOffsetY) > 1e-4) {
+    worker.laneOffsetY += (0 - worker.laneOffsetY) * alpha;
+  } else {
+    worker.laneOffsetY = 0;
+  }
+}
+
 function advanceWorkerAlongPath(
   state: SimulationState,
   worker: Worker,
   dtSeconds: number
 ): boolean {
   if (worker.path.length === 0 || worker.pathIndex >= worker.path.length - 1) {
+    decayLaneOffset(worker, dtSeconds);
     return true;
   }
 
-  let budget = worker.speedCellsPerSec * dtSeconds;
+  const initialNext = worker.path[worker.pathIndex + 1];
+  const initDx = initialNext.x - worker.x;
+  const initDy = initialNext.y - worker.y;
+  if (Math.hypot(initDx, initDy) > 1e-4) {
+    worker.headingRad = Math.atan2(initDy, initDx);
+  }
+
+  const h = worker.headingRad ?? 0;
+  const fx = Math.cos(h);
+  const fy = Math.sin(h);
+  const rx = -fy;
+  const ry = fx;
+
+  let targetOffX = 0;
+  let targetOffY = 0;
+  let speedMult = 1.0;
+
+  for (const other of state.workers) {
+    if (other.id === worker.id) continue;
+    const odx = other.x - worker.x;
+    const ody = other.y - worker.y;
+    const dist = Math.hypot(odx, ody);
+    if (dist < 1.25) {
+      targetOffX = rx * 0.18;
+      targetOffY = ry * 0.18;
+      if (other.state !== 'IDLE') {
+        const otherH = other.headingRad ?? 0;
+        if (Math.cos(otherH - h) > 0.5) {
+          const fwd = odx * fx + ody * fy;
+          const lat = odx * rx + ody * ry;
+          if (fwd > 0.05 && fwd < 0.95 && Math.abs(lat) < 0.45) {
+            speedMult = 0.8;
+          }
+        }
+      }
+    }
+  }
+
+  const alpha = 1 - Math.exp(-10 * dtSeconds);
+  worker.laneOffsetX =
+    (worker.laneOffsetX ?? 0) + (targetOffX - (worker.laneOffsetX ?? 0)) * alpha;
+  worker.laneOffsetY =
+    (worker.laneOffsetY ?? 0) + (targetOffY - (worker.laneOffsetY ?? 0)) * alpha;
+
+  let budget = worker.speedCellsPerSec * speedMult * dtSeconds;
   while (budget > 0 && worker.pathIndex < worker.path.length - 1) {
     const nextPt = worker.path[worker.pathIndex + 1];
 
@@ -659,6 +718,10 @@ function advanceWorkerAlongPath(
     const dx = nextPt.x - worker.x;
     const dy = nextPt.y - worker.y;
     const dist = Math.hypot(dx, dy);
+
+    if (dist > 1e-4) {
+      worker.headingRad = Math.atan2(dy, dx);
+    }
 
     if (dist <= budget) {
       worker.x = nextPt.x;
@@ -987,6 +1050,7 @@ function stepWorkers(state: SimulationState, dtSeconds: number): void {
 
     switch (worker.state) {
       case 'IDLE':
+        decayLaneOffset(worker, dtSeconds);
         break;
 
       case 'BLOCKED': {
@@ -1662,6 +1726,7 @@ function stepPackStations(state: SimulationState, dtSeconds: number): void {
 
 function stepConveyors(state: SimulationState, dtSeconds: number): void {
   if (state.conveyorParcels.length === 0) return;
+  if (state.networkHub.status === 'OUTAGE') return;
 
   const stillInTransit: ConveyorParcel[] = [];
   for (const parcel of state.conveyorParcels) {
@@ -1673,17 +1738,37 @@ function stepConveyors(state: SimulationState, dtSeconds: number): void {
       continue;
     }
 
-    parcel.progress = Math.min(
+    const nextProgress = Math.min(
       1,
       parcel.progress + dtSeconds / Math.max(0.2, parcel.durationSec)
     );
-    const pos = interpolatePolyline(parcel.waypoints, parcel.progress);
-    parcel.x = pos.x;
-    parcel.y = pos.y;
+    const nextPos = interpolatePolyline(parcel.waypoints, nextProgress);
+
+    let blockedByLeader = false;
+    if (parcel.progress < 0.92) {
+      for (const other of state.conveyorParcels) {
+        if (other.id === parcel.id || other.progress <= parcel.progress) {
+          continue;
+        }
+        if (Math.hypot(other.x - nextPos.x, other.y - nextPos.y) < 0.6) {
+          blockedByLeader = true;
+          break;
+        }
+      }
+    }
+
+    if (blockedByLeader) {
+      stillInTransit.push(parcel);
+      continue;
+    }
+
+    parcel.progress = nextProgress;
+    parcel.x = nextPos.x;
+    parcel.y = nextPos.y;
 
     if (parcel.progress >= 1) {
       const dock = state.outboundDocks.find((d) => d.id === parcel.dockId);
-      const dockMidY = dock ? Math.round((dock.yStart + dock.yEnd) / 2) : Math.round(pos.y);
+      const dockMidY = dock ? Math.round((dock.yStart + dock.yEnd) / 2) : Math.round(nextPos.y);
       state.nextChoreSeq += 1;
       state.outboundLoadTasks.push({
         id: `OUT-${state.nextChoreSeq}`,

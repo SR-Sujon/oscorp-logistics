@@ -1,14 +1,14 @@
 {
   "package.json": {
-    "mtime": 1798034053.0958228,
-    "seen": 1798040973.6633203,
-    "ast_hash": "768908a3da1a3419231efec2c4d15547",
+    "mtime": 1798293325.0756354,
+    "seen": 1798293351.3403141,
+    "ast_hash": "9250231c355848d145dfca93a4028392",
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1798034032.4298234,
-    "seen": 1798040973.6633325,
-    "ast_hash": "990dd2bcbe615144138e12027f0c7f0f",
+    "mtime": 1798279594.6246355,
+    "seen": 1798293351.3403347,
+    "ast_hash": "94a495ec8d24fd9ce6af510bf72cd618",
     "semantic_hash": ""
   },
   "src/components/ArchitectureModal.tsx": {
@@ -24,15 +24,15 @@
     "semantic_hash": ""
   },
   "src/components/ControlSidebar.tsx": {
-    "mtime": 1797671836.8870487,
-    "seen": 1798040973.6633444,
-    "ast_hash": "08dd93d576e9f1adf6da82c73cee6771",
+    "mtime": 1798193090.2477653,
+    "seen": 1798265231.8960955,
+    "ast_hash": "7f5d7e64421823e72367d6da769ffc86",
     "semantic_hash": ""
   },
   "src/components/DualComparePage.tsx": {
-    "mtime": 1798036865.6523104,
-    "seen": 1798040973.6633494,
-    "ast_hash": "4d5f5b98053a868e225a15748e9f26c3",
+    "mtime": 1798193115.3282566,
+    "seen": 1798265231.8961036,
+    "ast_hash": "2f60536d4a81acff992329ead8556735",
     "semantic_hash": ""
   },
   "src/components/EventStreamBar.tsx": {
@@ -42,15 +42,15 @@
     "semantic_hash": ""
   },
   "src/components/HeroLogisticsPreview.tsx": {
-    "mtime": 1797264270.4717588,
-    "seen": 1798040973.6633596,
-    "ast_hash": "3614a98043a3b08fdaec01d26403b6a9",
+    "mtime": 1798193132.718469,
+    "seen": 1798265231.8961177,
+    "ast_hash": "87b59a6e6ff1a44653280ff4b32eb900",
     "semantic_hash": ""
   },
   "src/components/HomePage.tsx": {
-    "mtime": 1798034053.401083,
-    "seen": 1798040973.6633646,
-    "ast_hash": "0c44dc5a5e52995ddbd69d3460590025",
+    "mtime": 1798293325.77898,
+    "seen": 1798293351.3403864,
+    "ast_hash": "61572ba87ed5cdb15f66a075ec225710",
     "semantic_hash": ""
   },
   "src/components/InfoTooltip.tsx": {
@@ -60,15 +60,15 @@
     "semantic_hash": ""
   },
   "src/components/KpiStrip.tsx": {
-    "mtime": 1797335634.0876377,
-    "seen": 1798040973.6633747,
-    "ast_hash": "edd0c8a8302cc3780538e8eed786fd23",
+    "mtime": 1798193114.3854277,
+    "seen": 1798265231.8962634,
+    "ast_hash": "8fc989a82b0705d8934d9a5f6ae7079c",
     "semantic_hash": ""
   },
   "src/components/LeftHudDrawer.tsx": {
-    "mtime": 1798033945.7905025,
-    "seen": 1798040973.663378,
-    "ast_hash": "c2585548d8e657dc3591d1643d9def4d",
+    "mtime": 1798193089.9793153,
+    "seen": 1798265231.8962703,
+    "ast_hash": "907df3d2b44c3345d67e6c2772ec3d32",
     "semantic_hash": ""
   },
   "src/components/LogisticsTutorialsModal.tsx": {
@@ -108,15 +108,15 @@
     "semantic_hash": ""
   },
   "src/components/OperationalGuideModal.tsx": {
-    "mtime": 1797515767.3539321,
-    "seen": 1798040973.6633952,
-    "ast_hash": "04234d41866ebdf8de9e668e73d2025e",
+    "mtime": 1798279617.9916563,
+    "seen": 1798293351.3404486,
+    "ast_hash": "5321af14dfc7ab0faca24a7e906d6b25",
     "semantic_hash": ""
   },
   "src/components/PlayPage.tsx": {
-    "mtime": 1798033984.135997,
-    "seen": 1798040973.6633976,
-    "ast_hash": "9cc344c995c5ab861ea7b71b8f77b1a6",
+    "mtime": 1798279616.9117994,
+    "seen": 1798293351.3404539,
+    "ast_hash": "2d8e3ff413ed4757ea274fd6aff4895a",
     "semantic_hash": ""
   },
   "src/components/PracticeCoachBar.tsx": {
@@ -138,21 +138,21 @@
     "semantic_hash": ""
   },
   "src/components/TopBar.tsx": {
-    "mtime": 1798033945.361876,
-    "seen": 1798040973.663409,
-    "ast_hash": "ddc6ab6288681c4acaa85390f580bace",
+    "mtime": 1798193089.4951212,
+    "seen": 1798265231.8964124,
+    "ast_hash": "4854b597d23009140f0268aabca8e936",
     "semantic_hash": ""
   },
   "src/components/WarehouseCanvas.tsx": {
-    "mtime": 1798033944.9442844,
-    "seen": 1798040973.6634116,
-    "ast_hash": "e51c8bbccfe58a2e7175ff1288868eb0",
+    "mtime": 1798262983.6145144,
+    "seen": 1798265231.89642,
+    "ast_hash": "2e2dce145e727e10626c71a37f9d6df6",
     "semantic_hash": ""
   },
   "src/data/helpContent.ts": {
-    "mtime": 1797333078.7570264,
-    "seen": 1798040973.6634164,
-    "ast_hash": "ed62d824302afe997ba887e600aaf3b5",
+    "mtime": 1798279486.7440279,
+    "seen": 1798293351.340558,
+    "ast_hash": "4500a4811d75425f0f06069e155af706",
     "semantic_hash": ""
   },
   "src/data/logisticsTutorials.ts": {
@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "src/engine/campaignProgress.ts": {
-    "mtime": 1797178262.225957,
-    "seen": 1798040973.6634264,
-    "ast_hash": "30bdc1500346e56df900d86b3eb58584",
+    "mtime": 1798183838.5952637,
+    "seen": 1798265231.8965557,
+    "ast_hash": "dcaaee70221738e55741506c01c35efd",
     "semantic_hash": ""
   },
   "src/engine/chaos.ts": {
@@ -216,21 +216,21 @@
     "semantic_hash": ""
   },
   "src/engine/simulation.ts": {
-    "mtime": 1798033900.2253036,
-    "seen": 1798040973.6634557,
-    "ast_hash": "ac2cf259c0fe94d45dd2491923793e09",
+    "mtime": 1798262983.3790066,
+    "seen": 1798265231.8966846,
+    "ast_hash": "3f72a7b893784e8ff5d15afeb19155f9",
     "semantic_hash": ""
   },
   "src/engine/trucks.ts": {
-    "mtime": 1798033899.5485945,
-    "seen": 1798040973.663461,
-    "ast_hash": "30fee5c1cc456894424d3a7f64648289",
+    "mtime": 1798262966.0122292,
+    "seen": 1798265231.896691,
+    "ast_hash": "34c04798ddd69f518473cdc9147ff0cf",
     "semantic_hash": ""
   },
   "src/engine/types.ts": {
-    "mtime": 1798033898.8944125,
-    "seen": 1798040973.663466,
-    "ast_hash": "d2c1bad48cb9bbcddf14f0fbc4758ea5",
+    "mtime": 1798262955.067227,
+    "seen": 1798265231.896698,
+    "ast_hash": "9146885ff053ffb1c289c66db92f7ef0",
     "semantic_hash": ""
   },
   "src/engine/wms.ts": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "src/index.css": {
-    "mtime": 1797164509.2291856,
-    "seen": 1798040973.663476,
-    "ast_hash": "43a72ef55054c0dbdb13a1b30f422bf4",
+    "mtime": 1798291515.8749084,
+    "seen": 1798293351.340716,
+    "ast_hash": "640336282f72b657f75b380d69c1bef3",
     "semantic_hash": ""
   },
   "src/main.tsx": {
@@ -264,15 +264,15 @@
     "semantic_hash": ""
   },
   "src/tests/helpContent.test.ts": {
-    "mtime": 1797515767.9461782,
-    "seen": 1798040973.663488,
-    "ast_hash": "6e448039d7c8ecdc580e948ef5b3ec0b",
+    "mtime": 1798279631.663877,
+    "seen": 1798293351.3407438,
+    "ast_hash": "3efa2fe7bf7cd4267b74e8e283e705ce",
     "semantic_hash": ""
   },
   "src/tests/missions.test.ts": {
-    "mtime": 1797704279.7407546,
-    "seen": 1798040973.6634905,
-    "ast_hash": "a772da2e6b4589b5f687a1bd0b157545",
+    "mtime": 1798265123.698393,
+    "seen": 1798265231.8967614,
+    "ast_hash": "a74ce2020faa9d6898b89e81e4d094ec",
     "semantic_hash": ""
   },
   "src/tests/pathfinding.test.ts": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "src/tests/wms.test.ts": {
-    "mtime": 1797262883.3687565,
-    "seen": 1798040973.663504,
-    "ast_hash": "f9ed5a9bfb9ea3db3869c25ce1025c12",
+    "mtime": 1798286409.0191412,
+    "seen": 1798293351.3408537,
+    "ast_hash": "8f5b87edded8a01133174502bb4c2334",
     "semantic_hash": ""
   },
   "src/utils/sound.ts": {
@@ -330,21 +330,237 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798040959.7326207,
-    "seen": 1798040973.6635172,
-    "ast_hash": "9b5c4b912c9035953e6307e7209804d3",
+    "mtime": 1798293326.8336055,
+    "seen": 1798293351.3409011,
+    "ast_hash": "a3e88211b50e8f1c49c40150476fbb99",
     "semantic_hash": ""
   },
   "index.html": {
-    "mtime": 1797661471.8905542,
-    "seen": 1798040973.66352,
-    "ast_hash": "285d29e6d8d4fd42388fa9a2324204c6",
+    "mtime": 1798185167.2706518,
+    "seen": 1798265231.8969457,
+    "ast_hash": "db8d5b84d3f6247277ee12b3a04bb374",
     "semantic_hash": ""
   },
   "public/favicon.svg": {
     "mtime": 1797661471.5741823,
     "seen": 1798040973.6635227,
     "ast_hash": "a0402e8b054359f373f2ca65261d4c35",
+    "semantic_hash": ""
+  },
+  "src/components/port/HeroPortPreview.tsx": {
+    "mtime": 1798291515.2270863,
+    "seen": 1798293351.3404882,
+    "ast_hash": "af64c0a12b639b7cf8a778d32d04d7f6",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortCanvas.tsx": {
+    "mtime": 1798289698.4759424,
+    "seen": 1798293351.3404937,
+    "ast_hash": "67d548b76ed97cce9a70046d5a250682",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortControlSidebar.tsx": {
+    "mtime": 1798193091.195956,
+    "seen": 1798265231.8964417,
+    "ast_hash": "c04a952d9461cb502cd5e93e277a455b",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortDualComparePage.tsx": {
+    "mtime": 1798193114.898268,
+    "seen": 1798265231.8964484,
+    "ast_hash": "1ec845641e00ee5a24c0eaade45d1e4e",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortKpiStrip.tsx": {
+    "mtime": 1798193090.749796,
+    "seen": 1798265231.8964548,
+    "ast_hash": "a93ca672869015175b69bb4ccf03beff",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortLeftHudDrawer.tsx": {
+    "mtime": 1798193090.9544637,
+    "seen": 1798265231.8964612,
+    "ast_hash": "e2131a7f7376efaded822679801fa77b",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortMissionHudBar.tsx": {
+    "mtime": 1798184117.4061096,
+    "seen": 1798265231.8964677,
+    "ast_hash": "336f91e04d8bd5adbcf6fdbea125c639",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortOperationalGuideModal.tsx": {
+    "mtime": 1798279618.497512,
+    "seen": 1798293351.3405287,
+    "ast_hash": "6f600d4dbee3848d56d1ef03984680f2",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortPlayPage.tsx": {
+    "mtime": 1798287469.2850459,
+    "seen": 1798293351.3405347,
+    "ast_hash": "e8837bd69718b3bce2f8733d18ce7a2a",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortTopBar.tsx": {
+    "mtime": 1798196436.672918,
+    "seen": 1798265231.8964882,
+    "ast_hash": "e87832f1fae2a01dc277ed3712ac6927",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortTutorialsModal.tsx": {
+    "mtime": 1798196436.2289138,
+    "seen": 1798265231.896495,
+    "ast_hash": "b6aa219ed38083001d8219c502bd7990",
+    "semantic_hash": ""
+  },
+  "src/components/port/PortTutorialsPanel.tsx": {
+    "mtime": 1798268681.1669466,
+    "seen": 1798293351.3405528,
+    "ast_hash": "4dcb55a0b9c6a24c1b4fba2687b1339c",
+    "semantic_hash": ""
+  },
+  "src/data/missionCatalog.ts": {
+    "mtime": 1798192988.7641885,
+    "seen": 1798265231.8965275,
+    "ast_hash": "307abe15e66e32ee4e97c370fffc95dc",
+    "semantic_hash": ""
+  },
+  "src/data/portHelpContent.ts": {
+    "mtime": 1798268635.8829894,
+    "seen": 1798293351.3405755,
+    "ast_hash": "c6c7288521d24ab111d2fe55e5d9bdf9",
+    "semantic_hash": ""
+  },
+  "src/data/portMissionCatalog.ts": {
+    "mtime": 1798192988.976671,
+    "seen": 1798265231.8965414,
+    "ast_hash": "3544c9a1ef56556fe6f80ceb496a67f3",
+    "semantic_hash": ""
+  },
+  "src/data/portTutorials.ts": {
+    "mtime": 1798268635.4780936,
+    "seen": 1798293351.340587,
+    "ast_hash": "2b3f309d897caca3cf0cde14e22c340a",
+    "semantic_hash": ""
+  },
+  "src/engine/port/chaos.ts": {
+    "mtime": 1798289672.6572013,
+    "seen": 1798293351.3406267,
+    "ast_hash": "90336ebea82f7df2feda1e8f0641654f",
+    "semantic_hash": ""
+  },
+  "src/engine/port/comparison.ts": {
+    "mtime": 1798183960.757025,
+    "seen": 1798265231.8966107,
+    "ast_hash": "f58c62252268801958f8c41a2df41570",
+    "semantic_hash": ""
+  },
+  "src/engine/port/layout.ts": {
+    "mtime": 1798290562.288153,
+    "seen": 1798293351.340638,
+    "ast_hash": "cc2f3cc42014403f91cf5785f1b44d3a",
+    "semantic_hash": ""
+  },
+  "src/engine/port/missions.ts": {
+    "mtime": 1798183960.6609733,
+    "seen": 1798265231.896624,
+    "ast_hash": "3c0df99e92266ffc3a9a809990c82da4",
+    "semantic_hash": ""
+  },
+  "src/engine/port/scenarios.ts": {
+    "mtime": 1798183960.557995,
+    "seen": 1798265231.8966308,
+    "ast_hash": "5359c60177b713fa741cb5168ca09d6f",
+    "semantic_hash": ""
+  },
+  "src/engine/port/simulation.ts": {
+    "mtime": 1798290563.5648668,
+    "seen": 1798293351.3406549,
+    "ast_hash": "d285d3da9ff31816268e262dc92c2c72",
+    "semantic_hash": ""
+  },
+  "src/engine/port/tos.ts": {
+    "mtime": 1798192987.9781828,
+    "seen": 1798265231.8966446,
+    "ast_hash": "b9c932ac3f37d72e29ebaf2c8d51e8ba",
+    "semantic_hash": ""
+  },
+  "src/engine/port/types.ts": {
+    "mtime": 1798289594.4282563,
+    "seen": 1798293351.3406675,
+    "ast_hash": "d81d667f409dd50652fac8aee30d55dc",
+    "semantic_hash": ""
+  },
+  "src/tests/catalogSync.test.ts": {
+    "mtime": 1798193133.124781,
+    "seen": 1798265231.896728,
+    "ast_hash": "cbfb683ca1f36cbeb4e9b4df34e1b686",
+    "semantic_hash": ""
+  },
+  "src/tests/port/missionHelper.ts": {
+    "mtime": 1798184194.4822783,
+    "seen": 1798265231.896777,
+    "ast_hash": "83cd4037d99b24b45d27b0f47edc728e",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portChaos.test.ts": {
+    "mtime": 1798184210.0512955,
+    "seen": 1798265231.8967838,
+    "ast_hash": "4d39b5b1e9ceceeff6c286e959319c60",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portComparison.test.ts": {
+    "mtime": 1798184194.6400146,
+    "seen": 1798265231.8967912,
+    "ast_hash": "9e88f1457eab32a7de5d5012debda11c",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portDeadlocks.test.ts": {
+    "mtime": 1798290564.304243,
+    "seen": 1798293351.3407803,
+    "ast_hash": "20d705f420e794c9fcdb85f855694b78",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portHelpContent.test.ts": {
+    "mtime": 1798268681.9712856,
+    "seen": 1798293351.3407857,
+    "ast_hash": "999f8c666c67f2fa9d64838312f25757",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portMissions.test.ts": {
+    "mtime": 1798184194.3470073,
+    "seen": 1798265231.8968222,
+    "ast_hash": "d173584d33a5aa68f8ba570c8ebd5620",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portSimulation.test.ts": {
+    "mtime": 1798289711.2015808,
+    "seen": 1798293351.3407977,
+    "ast_hash": "aebbda011f03c59572218b4e351e1a55",
+    "semantic_hash": ""
+  },
+  "src/tests/port/portTos.test.ts": {
+    "mtime": 1798184194.0278745,
+    "seen": 1798265231.8968356,
+    "ast_hash": "8864cf27802282e25f9b5e4ad07c9620",
+    "semantic_hash": ""
+  },
+  "src/tests/wmsPhysics.test.ts": {
+    "mtime": 1798286409.6332197,
+    "seen": 1798293351.3408618,
+    "ast_hash": "71c3e6c7b2eb1311130a086b27de02e5",
+    "semantic_hash": ""
+  },
+  "src/utils/useInView.ts": {
+    "mtime": 1798192988.5702305,
+    "seen": 1798265231.8968973,
+    "ast_hash": "5201a1ada9ea6fbbf1f078d9a2373057",
+    "semantic_hash": ""
+  },
+  "src/components/ManualPage.tsx": {
+    "mtime": 1798279569.0752273,
+    "seen": 1798293351.3404212,
+    "ast_hash": "e688a1b29516fdd7984b6843c2094f1a",
     "semantic_hash": ""
   },
   "package-lock.json": {

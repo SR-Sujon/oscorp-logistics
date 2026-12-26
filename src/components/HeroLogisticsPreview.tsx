@@ -1,4 +1,5 @@
 import { ArrowRight, Play } from 'lucide-react';
+import { useInView } from '../utils/useInView';
 
 interface HeroLogisticsPreviewProps {
   nextMissionId: number;
@@ -9,8 +10,10 @@ export function HeroLogisticsPreview({
   nextMissionId,
   onPlay,
 }: HeroLogisticsPreviewProps) {
+  const { ref, inView } = useInView('80px');
   return (
     <div
+      ref={ref}
       onClick={onPlay}
       role="button"
       tabIndex={0}
@@ -20,7 +23,7 @@ export function HeroLogisticsPreview({
           onPlay();
         }
       }}
-      className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:border-blue-300 hover:shadow-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
+      className={`group cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:border-blue-300 hover:shadow-md focus:ring-2 focus:ring-blue-500 focus:outline-none ${inView ? '' : 'svg-anim-paused'}`}
     >
       {/* Top Preview Window Bar */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-2.5">

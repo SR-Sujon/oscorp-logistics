@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   BookOpen,
   Bot,
@@ -55,7 +56,7 @@ function formatShiftTimer(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   isPlaying,
   speed,
   simSeconds,
@@ -396,4 +397,4 @@ export function TopBar({
       </div>
     </header>
   );
-}
+});
