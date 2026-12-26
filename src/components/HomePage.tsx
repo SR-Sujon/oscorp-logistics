@@ -231,23 +231,21 @@ export function HomePage({
             </h1>
 
             <p className="mt-3 text-sm font-medium text-slate-700 text-balance sm:text-base">
-              Ever wondered how a shipping container crosses the ocean and
-              arrives as a package at your door?
+              Ever wondered what happens between a cargo ship docking and a
+              package reaching your door?
             </p>
 
             <p className="mx-auto mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600 text-pretty sm:text-[15px]">
-              <strong>Oscorp Logistics</strong> brings the entire journey to
-              life in a 60fps simulation right in your browser: orchestrate
-              ships, cranes, and rail at a{' '}
+              <strong>Oscorp Logistics</strong> turns that hidden world into a
+              live 60fps simulation right in your browser: coordinate ships,
+              cranes, and yard trucks at a{' '}
               <strong className="text-cyan-800">
                 Maritime Container Port (TOS)
               </strong>
-              , then receive, pick, pack, and ship orders inside a{' '}
-              <strong className="text-blue-700">
-                Fulfillment Warehouse (WMS)
-              </strong>
-              —complete with guided shifts, live disruptions, and side-by-side
-              strategy comparisons.
+              , then power order fulfillment inside a{' '}
+              <strong className="text-blue-700">Warehouse (WMS)</strong>—through
+              guided shifts, live disruptions, and side-by-side strategy
+              comparisons.
             </p>
 
             {/* Connected Supply Chain Strip */}
