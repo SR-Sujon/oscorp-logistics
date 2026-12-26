@@ -119,7 +119,9 @@ export interface StsCrane {
   state: StsCraneState;
   activeContainer?: Container | null;
   targetVesselId?: string;
+  targetX?: number;
   cycleTimerSec: number;
+  cycleTotalSec?: number;
   movesCompleted: number;
   faultRemainingSec: number;
 }
@@ -135,10 +137,16 @@ export interface YardCrane {
   y: number;
   minX: number;
   maxX: number;
+  targetX?: number;
+  targetStackY?: number;
+  transferLaneY?: number;
+  gantrySpeed?: number;
   trolleyOffsetY: number;
   state: YardCraneState;
   activeContainer?: Container | null;
+  assignedTractorId?: string;
   timerSec: number;
+  totalTimerSec?: number;
   movesCompleted: number;
   rehandlesCount: number;
 }
@@ -146,9 +154,11 @@ export interface YardCrane {
 export type YardTractorState =
   | 'IDLE'
   | 'TO_QUAY'
+  | 'TO_YARD_PICKUP'
   | 'TO_YARD'
   | 'TO_RAIL'
-  | 'WAITING_CRANE';
+  | 'WAITING_CRANE'
+  | 'WAITING_YARD_CRANE';
 
 export interface YardTractor {
   id: string;
@@ -156,11 +166,14 @@ export interface YardTractor {
   kind: 'ITV' | 'AGV';
   x: number;
   y: number;
+  laneOffsetX?: number;
+  laneOffsetY?: number;
   homeX: number;
   homeY: number;
   targetX: number;
   targetY: number;
   headingRad: number;
+  renderHeadingRad?: number;
   waypoints: Array<{ x: number; y: number }>;
   speedCellsPerSec: number;
   state: YardTractorState;
@@ -172,6 +185,9 @@ export interface YardTractor {
   targetCraneId?: string;
   tripsCompleted: number;
   busySec: number;
+  waitSec?: number;
+  dwellTimerSec?: number;
+  dwellTotalSec?: number;
   trail: Array<{ x: number; y: number }>;
 }
 
@@ -194,6 +210,7 @@ export interface DrayageTruck {
   targetX: number;
   targetY: number;
   headingRad: number;
+  renderHeadingRad?: number;
   waypoints: Array<{ x: number; y: number }>;
   laneId: string;
   flow: 'PICKUP_IMPORT' | 'DROP_EXPORT';
@@ -203,6 +220,7 @@ export interface DrayageTruck {
   arrivedAtSec: number;
   dwellTimerSec: number;
   customsBlocked?: boolean;
+  blockedContainerId?: string;
 }
 
 export type RailPhase = 'ARRIVING' | 'LOADING' | 'DEPARTING';

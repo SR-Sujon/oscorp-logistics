@@ -1,3 +1,4 @@
+import { placeContainerInStack, selectYardStackForContainer } from './tos';
 import type {
   PortDlqEntry,
   PortDlqReason,
@@ -55,11 +56,15 @@ export function runRetryPortDlq(
       }
       for (const truck of state.trucks) {
         if (
-          truck.container?.id === entry.containerId &&
-          truck.customsBlocked
+          truck.customsBlocked &&
+          (truck.container?.id === entry.containerId ||
+            truck.blockedContainerId === entry.containerId)
         ) {
           truck.customsBlocked = false;
-          truck.container.customsStatus = 'CLEARED';
+          truck.blockedContainerId = undefined;
+          if (truck.container) {
+            truck.container.customsStatus = 'CLEARED';
+          }
         }
       }
     }
@@ -106,8 +111,54 @@ export function triggerStsCraneFault(
     return false;
   }
 
+  if (candidate.activeContainer) {
+    const inFlight = candidate.activeContainer;
+    if (candidate.state === 'DISCHARGING' || candidate.state === 'DUAL_CYCLING') {
+      const targetVessel = state.vessels.find(
+        (v) => v.id === candidate.targetVesselId
+      );
+      if (targetVessel) {
+        targetVessel.importManifest.unshift(inFlight);
+      } else {
+        const stack = selectYardStackForContainer(state, inFlight, candidate.x);
+        if (stack) placeContainerInStack(state, stack.id, inFlight);
+      }
+    } else {
+      const stack = selectYardStackForContainer(state, inFlight, candidate.x);
+      if (stack) placeContainerInStack(state, stack.id, inFlight);
+    }
+    candidate.activeContainer = null;
+  }
+  candidate.cycleTimerSec = 0;
   candidate.state = 'FAULTED';
   candidate.faultRemainingSec = 6;
+  // Release any tractor assigned to wait under or drive to this faulted crane (conserving export boxes!)
+  for (const t of state.tractors) {
+    if (
+      t.targetCraneId === candidate.id &&
+      (t.state === 'TO_QUAY' || t.state === 'WAITING_CRANE' || t.state === 'TO_YARD_PICKUP' || t.state === 'WAITING_YARD_CRANE') &&
+      t.taskKind !== 'RAIL_HAUL'
+    ) {
+      if (t.carrying) {
+        const stack = selectYardStackForContainer(state, t.carrying, t.x);
+        if (stack) placeContainerInStack(state, stack.id, t.carrying);
+        t.carrying = null;
+      }
+      if (t.pendingPickupContainer) {
+        const stack =
+          (t.targetStackId ? state.yardStacks[t.targetStackId] : null) ??
+          selectYardStackForContainer(state, t.pendingPickupContainer, t.x);
+        if (stack) placeContainerInStack(state, stack.id, t.pendingPickupContainer);
+        t.pendingPickupContainer = null;
+      }
+      t.state = 'IDLE';
+      t.targetCraneId = undefined;
+      t.targetStackId = undefined;
+      t.waypoints = [];
+      t.dwellTimerSec = 0;
+      t.dwellTotalSec = undefined;
+    }
+  }
   if (!state.chaos.faultedCraneIds.includes(candidate.id)) {
     state.chaos.faultedCraneIds.push(candidate.id);
   }
@@ -168,6 +219,8 @@ export function repairStsCraneImmediate(
   const crane = state.stsCranes.find((c) => c.id === craneId);
   if (crane) {
     crane.state = 'IDLE';
+    crane.activeContainer = null;
+    crane.cycleTimerSec = 0;
     crane.faultRemainingSec = 0;
   }
   state.chaos.faultedCraneIds = state.chaos.faultedCraneIds.filter(
@@ -241,6 +294,12 @@ export function toggleCustomsEdiOutage(
     }
   } else {
     state.incidents = state.incidents.filter((i) => i.kind !== 'CUSTOMS_EDI');
+    for (const truck of state.trucks) {
+      if (truck.customsBlocked) {
+        truck.customsBlocked = false;
+        truck.blockedContainerId = undefined;
+      }
+    }
     if (state.resilience.idempotentEdiRetryDlq) {
       runRetryPortDlq(state, emitEvent);
     }
@@ -335,6 +394,12 @@ export function stepPortIncidents(
       state.chaos.customsEdiOutage = false;
       state.incidents.splice(i, 1);
       state.incidentsResolvedCount += 1;
+      for (const truck of state.trucks) {
+        if (truck.customsBlocked) {
+          truck.customsBlocked = false;
+          truck.blockedContainerId = undefined;
+        }
+      }
       runRetryPortDlq(state, emitEvent);
       if (emitEvent) {
         emitEvent('INCIDENT_RESOLVED', 'Customs EDI gateway restored');

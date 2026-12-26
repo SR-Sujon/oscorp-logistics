@@ -24,6 +24,8 @@ import {
   createInitialPortSimulation,
   dispatchRailNow,
   executePortManualAction,
+  rebuildManualPrompts,
+  recomputePortMetrics,
   runPortYardGrooming,
   runPortYardScramble,
   runRetryPortDlq,
@@ -90,6 +92,7 @@ interface PortPlayPageProps {
   onSelectMission: (missionId: number) => void;
   onSwitchToSandbox: () => void;
   onOpenCompare: () => void;
+  onOpenManual?: () => void;
   onMissionComplete: (result: PortMissionResult) => void;
 }
 
@@ -185,6 +188,7 @@ export function PortPlayPage({
   onSelectMission,
   onSwitchToSandbox,
   onOpenCompare,
+  onOpenManual,
   onMissionComplete,
 }: PortPlayPageProps) {
   const initial = buildInitial(missionId);
@@ -269,8 +273,9 @@ export function PortPlayPage({
     let rafId = 0;
     let lastTime = performance.now();
     let accStep = 0;
+    let accPrompt = 0;
     let accUi = 0;
-    const FIXED = 1 / 30;
+    const FIXED = 1 / 60;
 
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - lastTime) / 1000);
@@ -281,8 +286,7 @@ export function PortPlayPage({
         let sub = 0;
         while (accStep >= FIXED && sub < 10) {
           const m = missionRef.current;
-          const isLast = accStep - FIXED < FIXED || sub === 9;
-          stepPortSimulation(simRef.current, FIXED, { skipMetrics: !isLast });
+          stepPortSimulation(simRef.current, FIXED, { skipMetrics: true });
           if (m) {
             const alert = processPortMissionTick(simRef.current, m, firedEventsRef.current);
             if (alert) {
@@ -290,12 +294,22 @@ export function PortPlayPage({
               playUiTone('alert', soundRef.current);
             }
             if (simRef.current.simSeconds >= m.durationSec) {
+              recomputePortMetrics(simRef.current);
               const graded = gradePortMissionResult(simRef.current, m);
               resultRef.current = graded;
               setMissionResult(graded);
               setIsPlaying(false);
               playUiTone(graded.passed ? 'success' : 'alert', soundRef.current);
               onCompleteRef.current(graded);
+              setUi(
+                takeSnapshot(
+                  simRef.current,
+                  selectedRef.current,
+                  missionRef.current,
+                  leftHudOpenRef.current,
+                  rightHudOpenRef.current
+                )
+              );
               break;
             }
           }
@@ -303,9 +317,16 @@ export function PortPlayPage({
           sub += 1;
         }
 
+        accPrompt += dt;
+        if (accPrompt >= 0.2) {
+          accPrompt = 0;
+          rebuildManualPrompts(simRef.current);
+        }
+
         accUi += dt;
-        if (accUi >= 0.25) {
+        if (accUi >= 0.4) {
           accUi = 0;
+          recomputePortMetrics(simRef.current);
           setUi(
             takeSnapshot(
               simRef.current,
@@ -697,6 +718,14 @@ export function PortPlayPage({
               onSelectMission(mId);
             }}
             onLaunchSandbox={onSwitchToSandbox}
+            onOpenManual={
+              onOpenManual
+                ? () => {
+                    setGuideOpen(false);
+                    onOpenManual();
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}

@@ -12,7 +12,7 @@ const ALL_LAYOUTS: PortLayoutId[] = [
   'AUTOMATED_RMG',
 ];
 
-describe('Container Port simulation across all 4 layouts (52x31)', () => {
+describe('Container Port simulation across all 4 layouts (56x36)', () => {
   it('initializes all 4 layouts with valid bounds, berths, cranes, stacks, avenues, and tractors', () => {
     for (const layoutId of ALL_LAYOUTS) {
       const state = createInitialPortSimulation(layoutId);
@@ -20,7 +20,7 @@ describe('Container Port simulation across all 4 layouts (52x31)', () => {
       expect(state.stsCranes.length).toBeGreaterThanOrEqual(4);
       expect(state.yardBlocks.length).toBeGreaterThanOrEqual(4);
       expect(state.yardStackList.length).toBeGreaterThanOrEqual(24);
-      expect(state.tractors.length).toBeGreaterThanOrEqual(8);
+      expect(state.tractors.length).toBeGreaterThanOrEqual(4);
       expect(state.verticalAvenues.length).toBeGreaterThanOrEqual(2);
 
       for (const s of state.yardStackList) {

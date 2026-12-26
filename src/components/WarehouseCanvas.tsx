@@ -121,8 +121,9 @@ function drawTruck(
 
   const cabW = tw * 0.24;
   const trailerW = tw - cabW - 2;
-  const trailerX = isInbound ? tx : tx + cabW + 2;
-  const cabX = isInbound ? tx + trailerW + 2 : tx;
+  // Trailer doors face the loading dock wall; tractor cab faces the road
+  const cabX = isInbound ? tx : tx + trailerW + 2;
+  const trailerX = isInbound ? tx + cabW + 2 : tx;
 
   // Trailer body
   ctx.fillStyle = truck.delayed ? '#FFF1F2' : '#FFFFFF';
@@ -133,11 +134,29 @@ function drawTruck(
   ctx.fill();
   ctx.stroke();
 
+  // Subtle dock-door bumper strip on dock-facing end of trailer
+  const bumperX = isInbound ? trailerX + trailerW - 2.2 : trailerX + 0.6;
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(bumperX, topY + 2, 1.6, th - 4);
+
   // Cab
   ctx.fillStyle = accent;
   ctx.beginPath();
   ctx.roundRect(cabX, topY + 1.5, cabW, th - 3, 3);
   ctx.fill();
+
+  // Dark tinted windshield on road-facing front of cab
+  const windshieldX = isInbound ? cabX + 1.8 : cabX + cabW - 4.0;
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.roundRect(windshieldX, topY + 4, 2.2, th - 8, 1);
+  ctx.fill();
+
+  // Twin headlights on road-facing nose edge
+  const headlightX = isInbound ? cabX + 0.2 : cabX + cabW - 1.4;
+  ctx.fillStyle = '#FEF08A';
+  ctx.fillRect(headlightX, topY + 3.2, 1.2, 2.4);
+  ctx.fillRect(headlightX, topY + th - 5.6, 1.2, 2.4);
 
   // Truck label (include cargo ratio for docked outbound trucks filling toward capacity)
   const labelText =
@@ -913,8 +932,8 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(
-          originX + (worker.x + 0.5) * cellSize,
-          originY + (worker.y + 0.5) * cellSize
+          originX + (worker.x + (worker.laneOffsetX ?? 0) + 0.5) * cellSize,
+          originY + (worker.y + (worker.laneOffsetY ?? 0) + 0.5) * cellSize
         );
         for (let i = worker.pathIndex + 1; i < worker.path.length; i++) {
           const pt = worker.path[i];
@@ -928,12 +947,16 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
       }
     }
 
-    // Workers (Pickers & AMRs)
+    // Workers (Pickers, AMRs & Material Handling Equipment)
     const pulse = (Math.sin(performance.now() * 0.008) + 1) / 2;
     for (const worker of state.workers) {
-      const wx = originX + (worker.x + 0.5) * cellSize;
-      const wy = originY + (worker.y + 0.5) * cellSize;
+      const wx =
+        originX + (worker.x + (worker.laneOffsetX ?? 0) + 0.5) * cellSize;
+      const wy =
+        originY + (worker.y + (worker.laneOffsetY ?? 0) + 0.5) * cellSize;
       const radius = Math.max(5, cellSize * 0.3);
+      const heading =
+        worker.headingRad ?? (worker.kind === 'PALLET_JACK' ? Math.PI : 0);
       const isSelected =
         activeSelected?.kind === 'WORKER' && activeSelected.id === worker.id;
 
@@ -1000,22 +1023,30 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
                   ? '#059669'
                   : '#4F46E5';
 
-        // Twin forks / clamp ahead (left on EPJ at receiving, right on Forklift & Dock Loader)
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(heading);
+
+        // Twin steel forks / clamps pointing forward along +x
+        const forkStart = mw * 0.35;
+        const forkEnd = mw * 0.85;
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 1.6;
-        const forkDir = isForklift || isLoader ? 1 : -1;
-        const forkStart = wx + forkDir * (mw * 0.35);
-        const forkEnd = wx + forkDir * (mw * 0.82);
         ctx.beginPath();
-        ctx.moveTo(forkStart, wy - 2.4);
-        ctx.lineTo(forkEnd, wy - 2.4);
-        ctx.moveTo(forkStart, wy + 2.4);
-        ctx.lineTo(forkEnd, wy + 2.4);
+        ctx.moveTo(forkStart, -2.4);
+        ctx.lineTo(forkEnd, -2.4);
+        ctx.moveTo(forkStart, 2.4);
+        ctx.lineTo(forkEnd, 2.4);
         ctx.stroke();
 
-        // Carried pallet / outbound carton load
+        // Dock Loader front clamp bumper bar
+        if (isLoader) {
+          ctx.fillStyle = '#047857';
+          ctx.fillRect(forkStart - 0.5, -3.5, 1.8, 7.0);
+        }
+
+        // Carried pallet / outbound carton load on +x forks
         if (worker.carryingPallet) {
-          const px = Math.min(forkStart, forkEnd) + 0.5;
           ctx.fillStyle = isForklift
             ? '#FDE68A'
             : isLoader
@@ -1024,7 +1055,13 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
           ctx.strokeStyle = frameColor;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.roundRect(px, wy - 3.6, Math.abs(forkEnd - forkStart) + 1.5, 7.2, 1.5);
+          ctx.roundRect(
+            forkStart + 0.5,
+            -3.6,
+            forkEnd - forkStart + 1.5,
+            7.2,
+            1.5
+          );
           ctx.fill();
           ctx.stroke();
         }
@@ -1032,58 +1069,134 @@ export const WarehouseCanvas = memo(function WarehouseCanvas({
         // White halo + machine chassis
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.roundRect(wx - mw / 2 - 1.2, wy - mh / 2 - 1.2, mw + 2.4, mh + 2.4, 3);
+        ctx.roundRect(-mw / 2 - 1.2, -mh / 2 - 1.2, mw + 2.4, mh + 2.4, 3);
         ctx.fill();
 
         ctx.fillStyle = frameColor;
         ctx.beginPath();
-        ctx.roundRect(wx - mw / 2, wy - mh / 2, mw, mh, 2.5);
+        ctx.roundRect(-mw / 2, -mh / 2, mw, mh, 2.5);
         ctx.fill();
 
-        // Operator cab helmet dot inside machine
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.arc(wx - forkDir * 1.8, wy, Math.max(2, radius * 0.42), 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        if (worker.kind === 'AMR') {
-          ctx.roundRect(
-            wx - radius - 1.5,
-            wy - radius - 1.5,
-            (radius + 1.5) * 2,
-            (radius + 1.5) * 2,
-            3.5
-          );
-        } else {
-          ctx.arc(wx, wy, radius + 1.5, 0, Math.PI * 2);
+        // Machine-specific visual cues
+        if (isForklift) {
+          // Rear counterweight stripe
+          ctx.fillStyle = '#78350F';
+          ctx.fillRect(-mw / 2, -mh / 2 + 1, 2.6, mh - 2);
+          // Overhead ROPS guard bars
+          ctx.strokeStyle = '#1E293B';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-mw / 2 + 3.2, -mh / 2 + 1.6, mw * 0.52, mh - 3.2);
+        } else if (!isLoader) {
+          // Compact rear operator platform dot on EPJ
+          ctx.fillStyle = '#312E81';
+          ctx.beginPath();
+          ctx.roundRect(-mw / 2 - 0.6, -mh * 0.28, 2.2, mh * 0.56, 1);
+          ctx.fill();
         }
+
+        // Operator cab helmet dot positioned slightly aft
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(-1.8, 0, Math.max(2, radius * 0.4), 0, Math.PI * 2);
         ctx.fill();
 
+        ctx.restore();
+      } else if (worker.kind === 'AMR') {
         const bodyColor =
           worker.state === 'BLOCKED'
             ? '#E11D48'
             : worker.state === 'IDLE'
               ? '#94A3B8'
-              : worker.kind === 'AMR'
-                ? '#0D9488'
-                : '#2563EB';
-        ctx.fillStyle = bodyColor;
+              : '#0D9488';
+
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(heading);
+
+        // White halo
+        ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        if (worker.kind === 'AMR') {
-          ctx.roundRect(wx - radius, wy - radius, radius * 2, radius * 2, 3);
-        } else {
-          ctx.arc(wx, wy, radius, 0, Math.PI * 2);
-        }
+        ctx.roundRect(
+          -radius - 1.5,
+          -radius - 1.5,
+          (radius + 1.5) * 2,
+          (radius + 1.5) * 2,
+          3.5
+        );
         ctx.fill();
 
+        // Teal AMR deck
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        ctx.roundRect(-radius, -radius, radius * 2, radius * 2, 3);
+        ctx.fill();
+
+        // Directional LED nose bar along +x front edge
+        ctx.fillStyle = worker.state === 'BLOCKED' ? '#FECDD3' : '#67E8F9';
+        ctx.fillRect(radius - 2.0, -radius + 2.2, 1.5, (radius - 2.2) * 2);
+
+        // Subtle payload indicator when carrying tote to pack
         if (worker.state === 'TRAVELING_TO_PACK') {
           ctx.fillStyle = '#F59E0B';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
-          ctx.arc(wx + radius * 0.65, wy - radius * 0.65, 2.8, 0, Math.PI * 2);
+          ctx.roundRect(-radius * 0.55, -radius * 0.5, radius * 1.0, radius, 1.5);
           ctx.fill();
+          ctx.stroke();
         }
+
+        ctx.restore();
+      } else {
+        const bodyColor =
+          worker.state === 'BLOCKED'
+            ? '#E11D48'
+            : worker.state === 'IDLE'
+              ? '#94A3B8'
+              : '#2563EB';
+
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(heading);
+
+        // Hi-vis safety vest shoulders rotated subtly along heading
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius * 0.82 + 1.2, radius * 1.08 + 1.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius * 0.78, radius * 1.05, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hi-vis shoulder stripes
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(-1.2, -radius * 0.88, 2.2, 1.6);
+        ctx.fillRect(-1.2, radius * 0.88 - 1.6, 2.2, 1.6);
+
+        // Hard-hat crown
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(0.4, 0, Math.max(2.2, radius * 0.48), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#EAB308';
+        ctx.beginPath();
+        ctx.arc(0.4, 0, Math.max(1.7, radius * 0.36), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Carried amber tote when traveling to pack
+        if (worker.state === 'TRAVELING_TO_PACK') {
+          ctx.fillStyle = '#F59E0B';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.roundRect(radius * 0.35, -2.5, 4.2, 5.0, 1);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        ctx.restore();
       }
 
       ctx.fillStyle =

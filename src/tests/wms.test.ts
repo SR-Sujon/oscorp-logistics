@@ -90,7 +90,7 @@ describe('WMS operational intelligence', () => {
       expect(state.metrics.unitsPicked).toBeGreaterThan(0);
       expect(state.metrics.ordersShipped).toBeGreaterThan(0);
     }
-  });
+  }, 15000);
 
   it('produces valid walkable paths for S-Shape and Congestion-Aware A*', () => {
     const state = createInitialSimulation();

@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  ExternalLink,
   Flame,
   Keyboard,
   Play,
@@ -10,15 +11,23 @@ import {
 import { useEffect, useState } from 'react';
 import {
   PORT_GLOSSARY_ITEMS,
+  PORT_LIFECYCLE_OPERATIONS,
   PORT_MACHINES_GUIDE,
   PORT_SCENARIO_PLAYBOOKS,
   type PortGlossaryCategory,
+  type PortLifecycleStage,
   type PortMachineIconId,
 } from '../../data/portHelpContent';
+import type { PortLessonId } from '../../data/portTutorials';
 import type { PortScenarioId } from '../../engine/port/types';
 import { PortTutorialsPanel } from './PortTutorialsPanel';
 
-type PortGuideTab = 'TUTORIALS' | 'MACHINES' | 'PLAYBOOKS' | 'GLOSSARY';
+type PortGuideTab =
+  | 'TUTORIALS'
+  | 'LIFECYCLE'
+  | 'MACHINES'
+  | 'PLAYBOOKS'
+  | 'GLOSSARY';
 
 interface PortOperationalGuideModalProps {
   open: boolean;
@@ -26,6 +35,7 @@ interface PortOperationalGuideModalProps {
   onLaunchScenario: (id: PortScenarioId) => void;
   onLaunchMission?: (missionId: number) => void;
   onLaunchSandbox?: () => void;
+  onOpenManual?: () => void;
 }
 
 function MachineMiniSvg({ id }: { id: PortMachineIconId }) {
@@ -118,6 +128,30 @@ function MachineMiniSvg({ id }: { id: PortMachineIconId }) {
           <text x="44" y="25" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#FFFFFF">! HAZMAT</text>
         </>
       )}
+      {id === 'straddle' && (
+        <>
+          <rect x="28" y="22" width="32" height="12" rx="2" fill="#0284C7" />
+          <path d="M22 36 L22 10 L66 10 L66 36" fill="none" stroke="#334155" strokeWidth="3.5" />
+          <circle cx="22" cy="36" r="3.2" fill="#0F172A" />
+          <circle cx="66" cy="36" r="3.2" fill="#0F172A" />
+        </>
+      )}
+      {id === 'reach_stacker' && (
+        <>
+          <rect x="12" y="23" width="30" height="11" rx="2" fill="#D97706" />
+          <line x1="28" y1="24" x2="62" y2="11" stroke="#0F172A" strokeWidth="3.2" />
+          <rect x="50" y="12" width="26" height="12" rx="1.5" fill="#0D9488" />
+          <circle cx="18" cy="35" r="3.5" fill="#0F172A" />
+          <circle cx="38" cy="35" r="3.5" fill="#0F172A" />
+        </>
+      )}
+      {id === 'oog' && (
+        <>
+          <rect x="12" y="26" width="64" height="7" rx="1.5" fill="#334155" />
+          <rect x="18" y="12" width="52" height="14" rx="2" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" />
+          <text x="44" y="22" textAnchor="middle" fontSize="8" fontWeight="700" fill="#78350F">WIDE OOG</text>
+        </>
+      )}
     </svg>
   );
 }
@@ -128,8 +162,17 @@ export function PortOperationalGuideModal({
   onLaunchScenario,
   onLaunchMission,
   onLaunchSandbox,
+  onOpenManual,
 }: PortOperationalGuideModalProps) {
   const [tab, setTab] = useState<PortGuideTab>('TUTORIALS');
+  const [activeLessonId, setActiveLessonId] =
+    useState<PortLessonId>('berthing');
+  const [lifecycleStage, setLifecycleStage] = useState<
+    'ALL' | PortLifecycleStage
+  >('ALL');
+  const [lifecycleScope, setLifecycleScope] = useState<
+    'ALL' | 'LIVE_IN_SIM' | 'REAL_WORLD_OPS'
+  >('ALL');
   const [glossaryCategory, setGlossaryCategory] = useState<
     'ALL' | PortGlossaryCategory
   >('ALL');
@@ -192,21 +235,34 @@ export function PortOperationalGuideModal({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close port guide"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenManual && (
+              <button
+                type="button"
+                onClick={onOpenManual}
+                className="inline-flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100"
+              >
+                Full Web Manual
+                <ExternalLink className="h-3 w-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close port guide"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Tabs */}
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50 px-6 py-2">
           {(
             [
-              { id: 'TUTORIALS', label: 'Visual Basics (7 Lessons)' },
+              { id: 'TUTORIALS', label: 'Visual Basics (10 Lessons)' },
+              { id: 'LIFECYCLE', label: 'Full Port Lifecycle (12 Ops)' },
               { id: 'MACHINES', label: 'Meet the Machines & Cargo' },
               { id: 'PLAYBOOKS', label: 'Scenario Playbooks' },
               { id: 'GLOSSARY', label: 'Port Glossary & Controls' },
@@ -231,6 +287,7 @@ export function PortOperationalGuideModal({
         <div className="flex-1 overflow-y-auto bg-slate-50/40 p-6 text-xs text-slate-600">
           {tab === 'TUTORIALS' && (
             <PortTutorialsPanel
+              initialLessonId={activeLessonId}
               onLaunchMission={
                 onLaunchMission
                   ? (mId) => {
@@ -250,6 +307,139 @@ export function PortOperationalGuideModal({
             />
           )}
 
+          {tab === 'LIFECYCLE' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
+                  {(
+                    [
+                      'ALL',
+                      'Waterside & Berth',
+                      'Quay & Stowage',
+                      'Yard & Special Cargo',
+                      'Gate, Customs & Commercial',
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setLifecycleStage(st)}
+                      className={`rounded-md px-2.5 py-1 text-[10.5px] font-semibold transition-colors ${
+                        lifecycleStage === st
+                          ? 'bg-cyan-600 text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
+                  {(
+                    [
+                      { id: 'ALL', label: 'All (12)' },
+                      { id: 'LIVE_IN_SIM', label: 'Live in Sim' },
+                      { id: 'REAL_WORLD_OPS', label: 'Real-World Ops' },
+                    ] as const
+                  ).map((sc) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => setLifecycleScope(sc.id)}
+                      className={`rounded-md px-2 py-1 text-[10.5px] font-semibold transition-colors ${
+                        lifecycleScope === sc.id
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {sc.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {PORT_LIFECYCLE_OPERATIONS.filter(
+                  (op) =>
+                    (lifecycleStage === 'ALL' || op.stage === lifecycleStage) &&
+                    (lifecycleScope === 'ALL' || op.simStatus === lifecycleScope)
+                ).map((op) => (
+                  <div
+                    key={op.id}
+                    className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold text-slate-500">
+                          <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-900 text-[9.5px] text-white">
+                            {String(op.stepOrder).padStart(2, '0')}
+                          </span>
+                          {op.stage}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold ${
+                            op.simStatus === 'LIVE_IN_SIM'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                          }`}
+                        >
+                          {op.simStatus === 'LIVE_IN_SIM'
+                            ? 'LIVE IN SIM'
+                            : 'REAL-WORLD OPS'}
+                        </span>
+                      </div>
+
+                      <h3 className="text-xs font-bold text-slate-900">
+                        {op.title}
+                      </h3>
+
+                      <div className="flex flex-wrap gap-1">
+                        {op.codes.map((code) => (
+                          <span
+                            key={code}
+                            className="rounded bg-cyan-50 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-800"
+                          >
+                            {code}
+                          </span>
+                        ))}
+                      </div>
+
+                      <p className="text-[11px] leading-relaxed text-slate-700">
+                        {op.plainSummary}
+                      </p>
+                      <p className="text-[10.5px] text-amber-800">
+                        <strong>Everyday:</strong> {op.everydayAnalogy}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2 border-t border-slate-100 pt-2">
+                      <div className="text-[10.5px] text-slate-600">
+                        <strong className="text-slate-800">Role:</strong>{' '}
+                        {op.ownerRole} ·{' '}
+                        <strong className="text-cyan-800">Check:</strong>{' '}
+                        {op.keyCheck}
+                      </div>
+                      {op.relatedLessonId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveLessonId(op.relatedLessonId!);
+                            setTab('TUTORIALS');
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-[10.5px] font-semibold text-cyan-800 transition-colors hover:bg-cyan-100"
+                        >
+                          <Play className="h-3 w-3" />
+                          Watch Animated Lesson
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {tab === 'MACHINES' && (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {PORT_MACHINES_GUIDE.map((m) => (
@@ -266,6 +456,17 @@ export function PortOperationalGuideModal({
                         </h3>
                         <span className="rounded bg-cyan-50 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-cyan-800">
                           {m.acronym}
+                        </span>
+                        <span
+                          className={`rounded-full border px-1.5 py-0.2 font-mono text-[8.5px] font-bold ${
+                            m.simStatus === 'REAL_WORLD_OPS'
+                              ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {m.simStatus === 'REAL_WORLD_OPS'
+                            ? 'REAL-WORLD OPS'
+                            : 'LIVE IN SIM'}
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] leading-snug text-slate-600">
@@ -400,6 +601,7 @@ export function PortOperationalGuideModal({
                       'KPIs',
                       'TOS Strategies',
                       'Chaos & Resilience',
+                      'Docs & Commercial',
                     ] as const
                   ).map((cat) => (
                     <button

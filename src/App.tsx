@@ -34,20 +34,26 @@ const PortDualComparePage = lazy(() =>
     default: m.PortDualComparePage,
   }))
 );
+const ManualPage = lazy(() =>
+  import('./components/ManualPage').then((m) => ({
+    default: m.ManualPage,
+  }))
+);
 
 interface RouteState {
-  page: 'HOME' | 'WAREHOUSE_PLAY' | 'PORT_PLAY';
+  page: 'HOME' | 'WAREHOUSE_PLAY' | 'PORT_PLAY' | 'MANUAL';
   homeCategory: LogisticsCategory;
   missionId: number | null;
   practiceMode: boolean;
   compareMode: boolean;
+  manualSection?: 'all' | 'port' | 'warehouse';
 }
 
 function parseRouteFromLocation(): RouteState {
   if (typeof window === 'undefined') {
     return {
       page: 'HOME',
-      homeCategory: 'WAREHOUSE',
+      homeCategory: 'CONTAINER_PORT',
       missionId: null,
       practiceMode: false,
       compareMode: false,
@@ -56,6 +62,20 @@ function parseRouteFromLocation(): RouteState {
   const { pathname, search } = window.location;
   const params = new URLSearchParams(search);
   const mode = params.get('mode');
+
+  if (pathname.startsWith('/manual')) {
+    const rawSec = params.get('section');
+    const manualSection: 'all' | 'port' | 'warehouse' =
+      rawSec === 'port' || rawSec === 'warehouse' ? rawSec : 'all';
+    return {
+      page: 'MANUAL',
+      homeCategory: manualSection === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+      manualSection,
+    };
+  }
 
   if (pathname.startsWith('/port')) {
     if (mode === 'compare') {
@@ -142,8 +162,9 @@ function parseRouteFromLocation(): RouteState {
     };
   }
 
+  const catParam = params.get('category');
   const homeCategory: LogisticsCategory =
-    params.get('category') === 'port' ? 'CONTAINER_PORT' : 'WAREHOUSE';
+    catParam === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT';
   return {
     page: 'HOME',
     homeCategory,
@@ -184,7 +205,7 @@ export function App() {
 
   const handleChangeCategory = useCallback(
     (category: LogisticsCategory) => {
-      const url = category === 'CONTAINER_PORT' ? '/?category=port' : '/';
+      const url = category === 'WAREHOUSE' ? '/?category=warehouse' : '/';
       try {
         window.history.replaceState({}, '', url);
       } catch {
@@ -198,7 +219,7 @@ export function App() {
   const handleGoHome = useCallback(
     (category?: LogisticsCategory) => {
       const targetCat = category ?? route.homeCategory;
-      navigateTo(targetCat === 'CONTAINER_PORT' ? '/?category=port' : '/', {
+      navigateTo(targetCat === 'WAREHOUSE' ? '/?category=warehouse' : '/', {
         page: 'HOME',
         homeCategory: targetCat,
         missionId: null,
@@ -287,6 +308,21 @@ export function App() {
     });
   }, [navigateTo]);
 
+  const handleOpenManual = useCallback(
+    (section: 'all' | 'port' | 'warehouse' = 'all') => {
+      const url = section === 'all' ? '/manual' : `/manual?section=${section}`;
+      navigateTo(url, {
+        page: 'MANUAL',
+        homeCategory: section === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT',
+        missionId: null,
+        practiceMode: false,
+        compareMode: false,
+        manualSection: section,
+      });
+    },
+    [navigateTo]
+  );
+
   // Progress handlers
   const handleToggleUnlockAll = useCallback(() => {
     setProgress((prev) => setUnlockAllMissions(prev, !prev.unlockAll));
@@ -330,6 +366,31 @@ export function App() {
     );
   }, []);
 
+  if (route.page === 'MANUAL') {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-slate-900" />
+            <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+              Loading Logistics Handbook...
+            </p>
+          </div>
+        }
+      >
+        <ManualPage
+          initialSection={route.manualSection ?? 'all'}
+          onGoHome={handleGoHome}
+          onLaunchPortSandbox={handleLaunchPortSandbox}
+          onLaunchPortMission={handleLaunchPortMission}
+          onLaunchWarehouseSandbox={handleLaunchSandbox}
+          onLaunchWarehouseMission={handleLaunchMission}
+          onLaunchPractice={handleLaunchPractice}
+        />
+      </Suspense>
+    );
+  }
+
   if (route.page === 'HOME') {
     return (
       <HomePage
@@ -348,6 +409,7 @@ export function App() {
         onLaunchPortMission={handleLaunchPortMission}
         onLaunchPortSandbox={handleLaunchPortSandbox}
         onLaunchPortCompare={handleLaunchPortCompare}
+        onOpenManual={handleOpenManual}
       />
     );
   }
@@ -391,6 +453,7 @@ export function App() {
           onSelectMission={handleLaunchPortMission}
           onSwitchToSandbox={handleLaunchPortSandbox}
           onOpenCompare={handleLaunchPortCompare}
+          onOpenManual={() => handleOpenManual('port')}
           onMissionComplete={handlePortMissionComplete}
         />
       </Suspense>
@@ -435,6 +498,7 @@ export function App() {
         onSelectMission={handleLaunchMission}
         onSwitchToSandbox={handleLaunchSandbox}
         onOpenCompareMode={handleLaunchCompare}
+        onOpenManual={() => handleOpenManual('warehouse')}
         onMissionComplete={handleMissionComplete}
       />
     </Suspense>

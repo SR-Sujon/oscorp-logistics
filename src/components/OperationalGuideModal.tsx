@@ -2,6 +2,7 @@ import {
   BookOpen,
   Bot,
   Compass,
+  ExternalLink,
   Flame,
   MapPin,
   Play,
@@ -26,6 +27,7 @@ interface OperationalGuideModalProps {
   onClose: () => void;
   onLaunchScenario: (id: ScenarioId) => void;
   onLaunchMission?: (missionId: number) => void;
+  onOpenManual?: () => void;
 }
 
 export function OperationalGuideModal({
@@ -33,6 +35,7 @@ export function OperationalGuideModal({
   onClose,
   onLaunchScenario,
   onLaunchMission,
+  onOpenManual,
 }: OperationalGuideModalProps) {
   const [tab, setTab] = useState<GuideTab>('TUTORIALS');
   const [glossaryCategory, setGlossaryCategory] = useState<
@@ -96,14 +99,26 @@ export function OperationalGuideModal({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close guide"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenManual && (
+              <button
+                type="button"
+                onClick={onOpenManual}
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+              >
+                Full Web Manual
+                <ExternalLink className="h-3 w-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close guide"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Tab Bar */}

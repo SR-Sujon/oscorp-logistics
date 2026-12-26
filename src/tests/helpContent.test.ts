@@ -5,8 +5,15 @@ import {
   TOOLTIPS,
   TOUR_STEPS,
   TOUR_STORAGE_KEY,
+  WAREHOUSE_LIFECYCLE_OPERATIONS,
+  WAREHOUSE_MACHINES_GUIDE,
 } from '../data/helpContent';
 import { LOGISTICS_LESSONS } from '../data/logisticsTutorials';
+import {
+  PORT_GLOSSARY_ITEMS,
+  PORT_LIFECYCLE_OPERATIONS,
+} from '../data/portHelpContent';
+import { PORT_LESSONS } from '../data/portTutorials';
 
 describe('Onboarding tour, tooltips, and operational guide content', () => {
   it('defines 5 unique tour steps with non-empty targets and descriptions', () => {
@@ -89,5 +96,43 @@ describe('Onboarding tour, tooltips, and operational guide content', () => {
       ids.add(lesson.id);
     }
     expect(ids.size).toBe(7);
+  });
+
+  it('defines 10 warehouse lifecycle ops and 8 fleet/equipment cards with unique IDs', () => {
+    expect(WAREHOUSE_LIFECYCLE_OPERATIONS).toHaveLength(10);
+    const stages = new Set(WAREHOUSE_LIFECYCLE_OPERATIONS.map((o) => o.stage));
+    expect(stages.has('Inbound & Putaway')).toBe(true);
+    expect(stages.has('Storage & Slotting')).toBe(true);
+    expect(stages.has('Picking & Routing')).toBe(true);
+    expect(stages.has('Packing, Shipping & Resilience')).toBe(true);
+
+    const scopes = new Set(WAREHOUSE_LIFECYCLE_OPERATIONS.map((o) => o.simStatus));
+    expect(scopes.has('LIVE_IN_SIM')).toBe(true);
+    expect(scopes.has('REAL_WORLD_OPS')).toBe(true);
+
+    const lessonIds = new Set(LOGISTICS_LESSONS.map((l) => l.id));
+    const opIds = new Set<string>();
+    WAREHOUSE_LIFECYCLE_OPERATIONS.forEach((op, idx) => {
+      expect(op.stepOrder).toBe(idx + 1);
+      expect(op.codes.length).toBeGreaterThan(0);
+      if (op.relatedLessonId) {
+        expect(lessonIds.has(op.relatedLessonId)).toBe(true);
+      }
+      opIds.add(op.id);
+    });
+    expect(opIds.size).toBe(10);
+
+    expect(WAREHOUSE_MACHINES_GUIDE).toHaveLength(8);
+    const machineIds = new Set(WAREHOUSE_MACHINES_GUIDE.map((m) => m.id));
+    expect(machineIds.size).toBe(8);
+    for (const req of ['picker', 'amr', 'epj', 'forklift', 'loader', 'conveyor', 'supply_semi', 'outbound_truck']) {
+      expect(machineIds.has(req as never)).toBe(true);
+    }
+  });
+
+  it('powers the unified /manual handbook with complete Port TOS + WMS content', () => {
+    expect(PORT_LIFECYCLE_OPERATIONS.length + WAREHOUSE_LIFECYCLE_OPERATIONS.length).toBe(22);
+    expect(PORT_LESSONS.length + LOGISTICS_LESSONS.length).toBe(17);
+    expect(PORT_GLOSSARY_ITEMS.length + GLOSSARY_ITEMS.length).toBeGreaterThanOrEqual(45);
   });
 });

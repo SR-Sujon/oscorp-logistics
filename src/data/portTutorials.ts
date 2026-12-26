@@ -5,13 +5,17 @@ export type PortLessonId =
   | 'stacking'
   | 'dual_cycling'
   | 'reefer_customs'
-  | 'gate_rail';
+  | 'gate_rail'
+  | 'stowage_lashing'
+  | 'transshipment_depot'
+  | 'eir_demurrage';
 
 export interface PortLesson {
   id: PortLessonId;
   stepNumber: number;
   simpleTitle: string;
   industryTerm: string;
+  simScope?: 'LIVE_IN_SIM' | 'REAL_WORLD_OPS';
   plainSummary: string;
   everydayAnalogy: string;
   whatHappens: string;
@@ -26,6 +30,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 1,
     simpleTitle: 'Parking Giant Ships Safely',
     industryTerm: 'Fairway Traffic & Berthing',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'Huge container ships travel along an outer one-way sea lane, wait their turn without bumping neighbors, and slide down into a dedicated parking pocket beside the dock wall.',
     everydayAnalogy:
@@ -46,6 +51,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 2,
     simpleTitle: 'Lifting Steel Boxes Off the Ship',
     industryTerm: 'STS Quay Cranes (Ship-to-Shore)',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'Tall orange dockside cranes roll along steel rails right next to the ship, latch onto heavy 20-foot or 40-foot containers, and lower them onto waiting yard trucks.',
     everydayAnalogy:
@@ -66,6 +72,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 3,
     simpleTitle: 'Driving Boxes Along Painted Roads',
     industryTerm: 'Yard Tractors · ITV & AGV',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'Shuttle vehicles carry freshly unloaded containers from the ship apron strictly along paved horizontal lanes and vertical cross-avenues—never cutting across stacked boxes.',
     everydayAnalogy:
@@ -86,6 +93,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 4,
     simpleTitle: 'Stacking High Without Burying Urgent Boxes',
     industryTerm: 'RTG / RMG Gantries & Rehandles',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'Because dockside land is limited, containers stack 4 to 5 boxes high. Putting a soon-to-leave box on the bottom forces cranes to lift top boxes out of the way later.',
     everydayAnalogy:
@@ -106,6 +114,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 5,
     simpleTitle: 'Working Both Ways in One Swing',
     industryTerm: 'Dual-Cycling & Pooled Dispatch',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'Normally, a crane carries one box off the ship and swings back empty. Dual-Cycling loads an outgoing export box on the return trip instead of wasting half the cycle.',
     everydayAnalogy:
@@ -126,6 +135,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 6,
     simpleTitle: 'Frozen Cargo, Hazmat & Customs Checks',
     industryTerm: 'Reefers, Hazmat & Customs EDI DLQ',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'Refrigerated boxes ("Reefers") carry food or medicine and need wall power to stay frozen (-18°C). Dangerous goods ("Hazmat") stay segregated, and Customs computers approve every box.',
     everydayAnalogy:
@@ -146,6 +156,7 @@ export const PORT_LESSONS: PortLesson[] = [
     stepNumber: 7,
     simpleTitle: 'Leaving by Truck or Freight Train',
     industryTerm: 'Gatehouse OCR, Drayage, Rail & TAS',
+    simScope: 'LIVE_IN_SIM',
     plainSummary:
       'At the back edge of the port, highway semi-trucks scan through camera gate booths (OCR) to drop exports or pick up imports—while freight trains carry bulk boxes inland by rail.',
     everydayAnalogy:
@@ -159,6 +170,69 @@ export const PORT_LESSONS: PortLesson[] = [
       'Highway semi-trucks turn from the road into camera-scanned OCR gate booths.',
       'Cleared import boxes load onto trucks while trains fill up on the Rail Spur.',
       'With TAS Backpressure ON, timed gate slots keep traffic flowing smoothly.',
+    ],
+  },
+  {
+    id: 'stowage_lashing',
+    stepNumber: 8,
+    simpleTitle: 'Balancing Ship Weight & Locking Boxes',
+    industryTerm: 'Stowage Plan, VGM, Twistlocks & Lashing',
+    simScope: 'REAL_WORLD_OPS',
+    plainSummary:
+      'Before loading starts, every box’s verified weight (VGM) is checked and mapped onto a 3D ship plan (BAPLIE) so heavy boxes ride on the bottom and lighter ones on top—then steel twistlocks and diagonal rods lock the stack tight for open ocean storms.',
+    everydayAnalogy:
+      'Like packing heavy textbooks at the bottom of a backpack, light snacks on top, and strapping the chest buckle so nothing shifts while running.',
+    whatHappens:
+      'Stowage planners balance port-to-starboard weight and port rotation order so the next port’s cargo sits on top. Lashing crews unlock twistlocks before STS cranes lift, then re-lash every loaded deck tier before departure.',
+    ifIgnored:
+      'Unverified weights or inverted heavy-on-top stacks risk vessel instability, collapsed container towers in rough seas, and legal SOLAS load blocks.',
+    missionId: 2,
+    steps: [
+      'Shippers submit VGM weight and TOS builds the Bay-Row-Tier BAPLIE map.',
+      'Heavy 28t boxes seat at the bottom tier; lighter 12t boxes stack safely above.',
+      'Stevedores lock corner twistlocks and tighten diagonal steel lashing rods.',
+    ],
+  },
+  {
+    id: 'transshipment_depot',
+    stepNumber: 9,
+    simpleTitle: 'Ship-to-Ship Hub Transfers & Empty Boxes',
+    industryTerm: 'Transshipment & Empty Container Depots',
+    simScope: 'REAL_WORLD_OPS',
+    plainSummary:
+      'At major hub ports, many containers never leave through the highway gate—they hop off a giant "mother" ship into a buffer zone and wait for a smaller regional "feeder" ship. Meanwhile, empty boxes flow to dedicated depots for cleaning, repair, and reuse.',
+    everydayAnalogy:
+      'Like changing planes at a connecting hub airport—your suitcase moves directly between flights without ever going to baggage claim.',
+    whatHappens:
+      'Transshipment (T/S) containers are tagged with a connecting vessel cutoff in the yard buffer. Empty containers get inspected, washed, patched (M&R), and graded before going back out for export stuffing or repositioning.',
+    ifIgnored:
+      'Missed feeder connections trigger costly cargo rollovers, and uninspected empty boxes cause export delays when damaged units reach factory docks.',
+    missionId: 3,
+    steps: [
+      'A giant Mother Ship unloads purple T/S boxes into a central buffer stack.',
+      'Meanwhile, the Empty Depot inspects, cleans, and repairs returning empties.',
+      'A regional Feeder Ship loads the T/S boxes directly—zero highway gate trips.',
+    ],
+  },
+  {
+    id: 'eir_demurrage',
+    stepNumber: 10,
+    simpleTitle: 'Gate Damage Checks, X-Rays & Overtime Fees',
+    industryTerm: 'EIR, Customs VACIS Scan & Demurrage vs. Detention',
+    simScope: 'REAL_WORLD_OPS',
+    plainSummary:
+      'Every container leaving or entering by truck gets a legal condition receipt (EIR) and may roll through a giant Customs X-ray arch. Two ticking clocks protect terminal fluidity: Demurrage penalizes sitting too long inside the port, while Detention penalizes returning an empty box late.',
+    everydayAnalogy:
+      'Like inspecting a rental car for dents at pickup, passing airport security screening, and paying late fees if you return the car past your free hours.',
+    whatHappens:
+      'Gate OCR & inspectors verify container IDs, seal integrity, and damage remarks to print the EIR (triggering CODECO EDI messages). Customs can divert flagged boxes to VACIS X-ray scans before final release.',
+    ifIgnored:
+      'Missing damage photos cause costly liability disputes, and forgetting free-time clocks turns into thousands of dollars in Demurrage & Detention penalties.',
+    missionId: 5,
+    steps: [
+      'A flagged truck rolls through the Customs VACIS X-ray inspection portal.',
+      'Gatehouse OCR & EIR receipt log seal status and pre-existing damage marks.',
+      'Free-time clocks split: Demurrage (inside port) vs. Detention (outside port).',
     ],
   },
 ];

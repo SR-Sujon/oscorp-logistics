@@ -1,4 +1,5 @@
 import type { ScenarioId } from '../engine/types';
+import type { LogisticsLessonId } from './logisticsTutorials';
 
 export const TOUR_STORAGE_KEY = 'oscorp_logistics_tour_v1';
 
@@ -441,5 +442,286 @@ export const SCENARIO_PLAYBOOKS: ScenarioPlaybook[] = [
     ],
     expectedOutcome:
       'Stalled workers resume picking automatically, pending DLQ drops to 0, and On-Time SLA recovers.',
+  },
+];
+
+export type WarehouseLifecycleStage =
+  | 'Inbound & Putaway'
+  | 'Storage & Slotting'
+  | 'Picking & Routing'
+  | 'Packing, Shipping & Resilience';
+
+export interface WarehouseLifecycleOperation {
+  id: string;
+  stepOrder: number;
+  stage: WarehouseLifecycleStage;
+  title: string;
+  codes: string[];
+  simStatus: 'LIVE_IN_SIM' | 'REAL_WORLD_OPS';
+  ownerRole: string;
+  plainSummary: string;
+  everydayAnalogy: string;
+  keyCheck: string;
+  relatedLessonId?: LogisticsLessonId;
+}
+
+export const WAREHOUSE_LIFECYCLE_OPERATIONS: WarehouseLifecycleOperation[] = [
+  {
+    id: 'asn_dock_scheduling',
+    stepOrder: 1,
+    stage: 'Inbound & Putaway',
+    title: 'Pre-Arrival ASN & Dock Appointment Scheduling',
+    codes: ['ASN', 'EDI 856', 'Yard Gate'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Receiving Clerk & Yard Coordinator',
+    plainSummary:
+      'Suppliers send an Advance Ship Notice (ASN) before delivery semis arrive, listing exact SKUs, lot codes, expiry dates, and pallet counts so the warehouse assigns the right dock door ahead of time.',
+    everydayAnalogy:
+      'Like a restaurant reading a supplier delivery invoice before the morning van backs into the alley.',
+    keyCheck: 'Match dock appointments with available EPJ operators and open staging slots to prevent yard queues.',
+    relatedLessonId: 'receiving',
+  },
+  {
+    id: 'inbound_receiving_staging',
+    stepOrder: 2,
+    stage: 'Inbound & Putaway',
+    title: 'Inbound Unloading & Temporary Staging',
+    codes: ['SUPPLY_SEMI', 'EPJ', 'STG-1..8'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'EPJ Receiving Operator',
+    plainSummary:
+      'Inbound semi-trucks back trailer-doors-first into West Receiving bays. Electric Pallet Jacks (EPJ) discharge pallets into temporary staging slots (STG-1..8) so trucks clear the dock rapidly.',
+    everydayAnalogy:
+      'Setting grocery bags on the kitchen counter first so you can free up the car trunk right away.',
+    keyCheck: 'Keep single-lane dock aprons clear and unload incoming trucks promptly before shelves run dry.',
+    relatedLessonId: 'receiving',
+  },
+  {
+    id: 'putaway_abc_slotting',
+    stepOrder: 3,
+    stage: 'Storage & Slotting',
+    title: 'Putaway, Restock & ABC Velocity Slotting',
+    codes: ['FORKLIFT', 'ABC Class A/B/C', 'Auto-Reslot'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Reach Forklift & Inventory Planner',
+    plainSummary:
+      'Putaway forklifts haul pallets from Staging into rack bins. Auto-Reslot (ABC) places fast-selling Class A SKUs closest to Pack Stations and slow Class C items farthest away.',
+    everydayAnalogy:
+      'Keeping your everyday coffee mug right at the front of the cabinet instead of the top back shelf.',
+    keyCheck: 'Respond quickly to RESTOCK alerts and run Auto-Reslot to slash average pick travel meters.',
+    relatedLessonId: 'restock',
+  },
+  {
+    id: 'lot_allocation_cycle_count',
+    stepOrder: 4,
+    stage: 'Storage & Slotting',
+    title: 'Lot Control (FIFO / FEFO) & Cycle Counts',
+    codes: ['FIFO', 'FEFO', 'Ghost Stock'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Inventory Control & WMS Engine',
+    plainSummary:
+      'Every bin tracks individual lot batches with receive timestamps and expiry dates. FIFO pulls oldest stock first; FEFO pulls soonest-expiring stock first; cycle counts catch missing Ghost Stock.',
+    everydayAnalogy:
+      'Drinking the milk expiring tomorrow before opening a new carton—and checking your pantry list matches reality.',
+    keyCheck: 'Turn on Idempotent Retry + DLQ so Ghost Stock short-picks reallocate automatically with zero lost orders.',
+    relatedLessonId: 'slotting',
+  },
+  {
+    id: 'order_picking_strategies',
+    stepOrder: 5,
+    stage: 'Picking & Routing',
+    title: 'Order Picking — Single, Batch, Wave & Zone',
+    codes: ['UPH', 'WIP', 'Wave Release'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Human Pickers & AMRs',
+    plainSummary:
+      'Choose how pickers and robots gather customer items: Single (1 order/trip), Batch (up to 3/trip), Wave (timed 12s releases), or Zone (specialists stay inside Zones A, B, or C).',
+    everydayAnalogy:
+      'Shopping for 3 neighbors in one supermarket run instead of walking every aisle 3 separate times.',
+    keyCheck: 'Use Batch or Wave picking during 3× surges to multiply Throughput (UPH) without adding headcount.',
+    relatedLessonId: 'picking',
+  },
+  {
+    id: 'corridor_routing_congestion',
+    stepOrder: 6,
+    stage: 'Picking & Routing',
+    title: 'Smart Pathfinding & Congestion Avoidance',
+    codes: ['A*', 'Congestion A*', 'S-Shape'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'WMS Routing Engine & Fleet',
+    plainSummary:
+      'Units navigate aisles with A* shortest path, Congestion-Aware A* (avoiding crowded heatmap corridors), or classic S-Shape snake traversal—using right-hand passing offsets to prevent clumping.',
+    everydayAnalogy:
+      'Using a live traffic map app to route around a crowded main road before you get stuck in a jam.',
+    keyCheck: 'Keep Dynamic Congestion Re-routing ON so spilled or blocked aisles never trap pickers.',
+    relatedLessonId: 'picking',
+  },
+  {
+    id: 'packing_conveyor_sortation',
+    stepOrder: 7,
+    stage: 'Packing, Shipping & Resilience',
+    title: 'Packing, Label Print & Motorized Sortation Belts',
+    codes: ['Pack 1..5', 'Conveyor x=39', 'Print Error'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Pack Station Operators',
+    plainSummary:
+      'Picked totes arrive at Pack Stations to be boxed, weighed, and labeled. Finished parcels ride motorized outfeed conveyors onto the x=39 sortation spine routed straight to matching carrier bays.',
+    everydayAnalogy:
+      'Airport luggage gliding down a moving belt that automatically sorts suitcases onto the right flight chute.',
+    keyCheck: 'Clear jammed pack stations and printer faults quickly—network outages freeze belt rollers immediately.',
+    relatedLessonId: 'packing',
+  },
+  {
+    id: 'outbound_loading_cutoffs',
+    stepOrder: 8,
+    stage: 'Packing, Shipping & Resilience',
+    title: 'Outbound Dock Loading & Carrier SLA Cutoffs',
+    codes: ['LDR', 'EXP/GND/LTL', 'SLA Cutoff'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Outbound Dock Loaders',
+    plainSummary:
+      'Green Dock Loaders pull boxed orders off the sortation belt and load Express Vans, Ground Box Trucks, and LTL Freight Semis parked trailer-first along the East docks.',
+    everydayAnalogy:
+      'Loading a delivery van before the 5 PM post-office cutoff so promised next-day orders leave on time.',
+    keyCheck: 'Dispatch full trucks promptly—or trigger amber SLA cutoff override when ≤15s remains on an Express order.',
+    relatedLessonId: 'shipping',
+  },
+  {
+    id: 'returns_kitting_vas',
+    stepOrder: 9,
+    stage: 'Packing, Shipping & Resilience',
+    title: 'Reverse Logistics (Returns) & Value-Added Kitting',
+    codes: ['RMA', 'VAS', 'QC Grading'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Returns & QA Specialists',
+    plainSummary:
+      'Returned customer parcels (RMA) pass inspection, grading (restock, refurbish, recycle), and repackaging. Value-Added Services (VAS) assemble gift bundles, custom labels, or retail displays.',
+    everydayAnalogy:
+      'A store’s returns desk deciding whether a returned shirt goes back on the rack or into clearance.',
+    keyCheck: 'Keep returned inventory quarantined until QC grading completes so defective stock never re-enters pick bins.',
+  },
+  {
+    id: 'charging_chaos_guardrails',
+    stepOrder: 10,
+    stage: 'Packing, Shipping & Resilience',
+    title: 'Fleet Charging, Floor Safety & Chaos Guardrails',
+    codes: ['AMR Charging', 'DLQ Retry', 'Wave Backpressure'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Floor Supervisor & Resilience Stack',
+    plainSummary:
+      'Electric AMRs and MHE rotate through charging bays between waves while 3 self-healing guardrails—Dynamic Re-routing, Idempotent DLQ Retry, and Wave Backpressure—absorb 3× surges and outages.',
+    everydayAnalogy:
+      'Swapping cordless tool batteries between shifts while circuit breakers protect the house from a power spike.',
+    keyCheck: 'Monitor pending DLQ count, blocked workers, and network/printer incident badges during peak shifts.',
+    relatedLessonId: 'charging',
+  },
+];
+
+export type WarehouseMachineCategory =
+  | 'Order Fulfillment'
+  | 'Dock & Yard'
+  | 'Automation';
+
+export type WarehouseMachineIconId =
+  | 'picker'
+  | 'amr'
+  | 'epj'
+  | 'forklift'
+  | 'loader'
+  | 'conveyor'
+  | 'supply_semi'
+  | 'outbound_truck';
+
+export interface WarehouseMachineGuideEntry {
+  id: WarehouseMachineIconId;
+  plainName: string;
+  acronym: string;
+  category: WarehouseMachineCategory;
+  simStatus: 'LIVE_IN_SIM' | 'REAL_WORLD_OPS';
+  whatItLooksLike: string;
+  whatItDoes: string;
+  tip: string;
+}
+
+export const WAREHOUSE_MACHINES_GUIDE: WarehouseMachineGuideEntry[] = [
+  {
+    id: 'picker',
+    plainName: 'Human Order Picker',
+    acronym: 'PICKER',
+    category: 'Order Fulfillment',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Blue hi-vis vest silhouette with yellow safety stripes, hard hat, and amber tote when carrying.',
+    whatItDoes: 'Walks rack aisles collecting SKUs for Single, Batch, Wave, or Zone orders and delivers them to Pack Stations.',
+    tip: 'Switch to Batch Picking and run Auto-Reslot (ABC) to cut picker walking meters dramatically.',
+  },
+  {
+    id: 'amr',
+    plainName: 'Autonomous Mobile Robot',
+    acronym: 'AMR',
+    category: 'Automation',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Teal rounded-square robot deck with a bright cyan front LED directional bar.',
+    whatItDoes: 'Shares picking duties with humans using fast shortest-path routing and smooth right-hand passing.',
+    tip: 'Rotates smoothly along travel heading; watch its dashed trail to see Congestion A* rerouting.',
+  },
+  {
+    id: 'epj',
+    plainName: 'Electric Pallet Jack',
+    acronym: 'EPJ',
+    category: 'Dock & Yard',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Indigo compact chassis with front steel forks and a rear standing operator platform.',
+    whatItDoes: 'Unloads fresh inbound pallets from West Receiving semis into Temporary Staging slots (STG-1..8).',
+    tip: 'Discharges incoming trucks quickly so bays stay free for the next supply semi.',
+  },
+  {
+    id: 'forklift',
+    plainName: 'Putaway Reach Forklift',
+    acronym: 'FORKLIFT',
+    category: 'Dock & Yard',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Amber industrial chassis with overhead ROPS guard bars, rear counterweight stripe, and twin steel forks.',
+    whatItDoes: 'Moves staged pallets from STG-1..8 down aisles to refill low-stock rack bins before pickers run short.',
+    tip: 'Click pulsing RESTOCK badges on the floorplan to dispatch a Reach Forklift immediately.',
+  },
+  {
+    id: 'loader',
+    plainName: 'Outbound Dock Loader',
+    acronym: 'LDR',
+    category: 'Dock & Yard',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Emerald loader chassis with front clamp bumper bar carrying green outbound carton stacks.',
+    whatItDoes: 'Picks completed parcels off the sortation conveyor spine and loads them into East Outbound trailers.',
+    tip: 'Keeps Pack Stations from backing up by steadily clearing the x=39 conveyor belt.',
+  },
+  {
+    id: 'conveyor',
+    plainName: 'Motorized Conveyor Belt',
+    acronym: 'CONV / SORT',
+    category: 'Automation',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Moving roller lane linking Pack Stations into the vertical x=39 sortation spine.',
+    whatItDoes: 'Transports boxed, labeled parcels cleanly toward the matching Express, Ground, or Freight dock.',
+    tip: 'Freezes automatically during a Network Outage and maintains spacing so parcels never stack.',
+  },
+  {
+    id: 'supply_semi',
+    plainName: 'Inbound Supply Semi-Truck',
+    acronym: 'SUP-##',
+    category: 'Dock & Yard',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Indigo-accented cab facing West road with rear white trailer backed flush against the West dock.',
+    whatItDoes: 'Delivers fresh inventory pallets (240 units) to replenish low-stock rack bins.',
+    tip: 'Single-lane headway prevents replacement semis from overlapping departing trucks.',
+  },
+  {
+    id: 'outbound_truck',
+    plainName: 'Outbound Carrier Fleet',
+    acronym: 'EXP / GND / LTL',
+    category: 'Dock & Yard',
+    simStatus: 'LIVE_IN_SIM',
+    whatItLooksLike: 'Blue (Express Van), Teal (Ground Box), or Slate (Freight Semi) docked trailer-first on East bays.',
+    whatItDoes: 'Hauls packed customer orders to carriers before strict Express (60s) and Standard (110s) SLA cutoffs.',
+    tip: 'Trailer progress bars show fill %; click DISPATCH when full or amber CUTOFF when a deadline nears.',
   },
 ];

@@ -224,6 +224,9 @@ export interface Worker {
   assignedZone: StorageZone;
   x: number;
   y: number;
+  headingRad?: number;
+  laneOffsetX?: number;
+  laneOffsetY?: number;
   homePoint: Point;
   speedCellsPerSec: number;
   state: WorkerState;

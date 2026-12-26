@@ -199,18 +199,35 @@
 }
 
 @keyframes oscorp-itv-loop {
-  0%,
+  0% {
+    transform: translate(120px, 91px) rotate(0deg);
+  }
+  22% {
+    transform: translate(258px, 91px) rotate(0deg);
+  }
+  26% {
+    transform: translate(258px, 91px) rotate(90deg);
+  }
+  44% {
+    transform: translate(258px, 155px) rotate(90deg);
+  }
+  48% {
+    transform: translate(258px, 155px) rotate(180deg);
+  }
+  74% {
+    transform: translate(12px, 155px) rotate(180deg);
+  }
+  78% {
+    transform: translate(12px, 155px) rotate(270deg);
+  }
+  90% {
+    transform: translate(12px, 91px) rotate(270deg);
+  }
+  94% {
+    transform: translate(12px, 91px) rotate(360deg);
+  }
   100% {
-    transform: translate(0px, 0px);
-  }
-  25% {
-    transform: translate(118px, 0px);
-  }
-  50% {
-    transform: translate(118px, 38px);
-  }
-  75% {
-    transform: translate(0px, 38px);
+    transform: translate(120px, 91px) rotate(360deg);
   }
 }
 
@@ -246,7 +263,7 @@
 }
 
 .anim-itv-loop {
-  animation: oscorp-itv-loop 6.4s ease-in-out infinite;
+  animation: oscorp-itv-loop 10s linear infinite;
 }
 
 .anim-port-truck {
@@ -272,5 +289,20 @@
   .anim-itv-loop,
   .anim-port-truck {
     animation: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
   }
 }

@@ -120,6 +120,7 @@ interface PlayPageProps {
   onSelectMission: (missionId: number) => void;
   onSwitchToSandbox: () => void;
   onOpenCompareMode?: () => void;
+  onOpenManual?: () => void;
   onMissionComplete: (result: MissionResult) => void;
 }
 
@@ -233,6 +234,7 @@ export function PlayPage({
   onSelectMission,
   onSwitchToSandbox,
   onOpenCompareMode,
+  onOpenManual,
   onMissionComplete,
 }: PlayPageProps) {
   const initialBundle = buildInitialState(missionId, practiceMode);
@@ -1215,6 +1217,14 @@ export function PlayPage({
               setGuideOpen(false);
               onSelectMission(mId);
             }}
+            onOpenManual={
+              onOpenManual
+                ? () => {
+                    setGuideOpen(false);
+                    onOpenManual();
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}

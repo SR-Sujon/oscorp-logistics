@@ -1166,6 +1166,238 @@ function PortLessonAnimation({
             </text>
           </>
         )}
+
+        {/* 8. STOWAGE PLAN, VGM, TWISTLOCKS & LASHING */}
+        {lessonId === 'stowage_lashing' && (
+          <>
+            <rect x="0" y="128" width="460" height="37" fill="#BAE6FD" />
+            {/* Ship Bay Cross-Section */}
+            <path d="M90 120 L370 120 L345 148 L115 148 Z" fill="#0F172A" />
+            <text
+              x="230"
+              y="138"
+              textAnchor="middle"
+              fontSize="8.5"
+              fontWeight="700"
+              fontFamily="JetBrains Mono, monospace"
+              fill="#E0F2FE"
+            >
+              BAY 14 · BAPLIE STABILITY CHECK
+            </text>
+
+            {/* Tier 1: Heavy boxes seated firmly at bottom */}
+            <rect x="132" y="88" width="88" height="28" rx="3" fill="#1E3A8A" />
+            <text x="176" y="105" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#FFFFFF">
+              28t HEAVY · VGM OK
+            </text>
+            <rect x="240" y="88" width="88" height="28" rx="3" fill="#0F766E" />
+            <text x="284" y="105" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#FFFFFF">
+              26t HEAVY · VGM OK
+            </text>
+
+            {/* Tier 2: Lighter boxes descending safely onto Tier 1 */}
+            <g
+              style={{
+                transform: phase === 0 ? 'translate(0px, -18px)' : 'translate(0px, 0px)',
+                transition: ease,
+              }}
+            >
+              <rect x="132" y="54" width="88" height="28" rx="3" fill="#0284C7" />
+              <text x="176" y="71" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#FFFFFF">
+                12t LIGHT · TOP
+              </text>
+              <rect x="240" y="54" width="88" height="28" rx="3" fill="#0D9488" />
+              <text x="284" y="71" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#FFFFFF">
+                11t LIGHT · TOP
+              </text>
+            </g>
+
+            {/* Yellow Twistlocks & Diagonal Steel Lashing Rods */}
+            <g style={{ opacity: phase === 2 ? 1 : 0.25, transition: ease }}>
+              {[136, 214, 244, 322].map((tx) => (
+                <circle key={tx} cx={tx} cy="85" r="4.5" fill="#FACC15" stroke="#854D0E" strokeWidth="1.2" />
+              ))}
+              <line x1="120" y1="120" x2="132" y2="58" stroke="#F59E0B" strokeWidth="2.4" />
+              <line x1="340" y1="120" x2="328" y2="58" stroke="#F59E0B" strokeWidth="2.4" />
+              <line x1="222" y1="116" x2="238" y2="58" stroke="#F59E0B" strokeWidth="2.0" />
+            </g>
+
+            {/* Top Status Badge */}
+            <rect
+              x="148"
+              y="14"
+              width="164"
+              height="20"
+              rx="10"
+              fill={phase === 0 ? '#0369A1' : phase === 1 ? '#0D9488' : '#059669'}
+            />
+            <text x="230" y="27" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#FFFFFF">
+              {phase === 0
+                ? '1. VGM & BAPLIE VERIFIED'
+                : phase === 1
+                  ? '2. HEAVY LOW · LIGHT TOP'
+                  : '3. TWISTLOCKS & LASHED ✓'}
+            </text>
+          </>
+        )}
+
+        {/* 9. TRANSSHIPMENT HUB & EMPTY DEPOT */}
+        {lessonId === 'transshipment_depot' && (
+          <>
+            {/* Water Strip */}
+            <rect x="0" y="0" width="460" height="58" fill="#BAE6FD" />
+            {/* Yard Ground */}
+            <rect x="0" y="58" width="460" height="107" fill="#F8FAFC" />
+
+            {/* Mother Ship (Left) */}
+            <path d="M16 18 L138 18 L152 34 L138 50 L16 50 Z" fill="#0F172A" />
+            <rect x="22" y="23" width="16" height="22" rx="1.5" fill="#FFFFFF" />
+            <text x="86" y="38" textAnchor="middle" fontSize="8" fontWeight="700" fill="#E0F2FE">
+              MOTHER SHIP
+            </text>
+
+            {/* Feeder Ship (Right) */}
+            <path d="M318 22 L422 22 L434 36 L422 50 L318 50 Z" fill="#1E293B" />
+            <rect x="324" y="27" width="12" height="18" rx="1.5" fill="#FFFFFF" />
+            <text x="380" y="39" textAnchor="middle" fontSize="8" fontWeight="700" fill="#CCFBF1">
+              FEEDER
+            </text>
+
+            {/* Transshipment Buffer Block (Center) */}
+            <rect x="148" y="76" width="164" height="50" rx="8" fill="#F5F3FF" stroke="#8B5CF6" strokeWidth="1.5" />
+            <text x="230" y="92" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#6D28D9">
+              T/S BUFFER (NO GATE)
+            </text>
+            <rect x="164" y="99" width="40" height="18" rx="2" fill="#7C3AED" />
+            <rect x="210" y="99" width="40" height="18" rx="2" fill="#8B5CF6" />
+            <text x="184" y="111" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#FFFFFF">T/S 1</text>
+            <text x="230" y="111" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#FFFFFF">T/S 2</text>
+
+            {/* Empty Depot Block (Bottom) */}
+            <rect x="18" y="134" width="424" height="24" rx="5" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1" />
+            <text x="120" y="149" textAnchor="middle" fontSize="8" fontWeight="700" fill="#334155">
+              EMPTY DEPOT · WASH · M&amp;R INSPECT
+            </text>
+            {[258, 304, 350, 396].map((ex, i) => (
+              <rect
+                key={ex}
+                x={ex}
+                y="139"
+                width="36"
+                height="14"
+                rx="2"
+                fill={phase === 1 && i === 0 ? '#10B981' : '#64748B'}
+              />
+            ))}
+
+            {/* Animated purple T/S container hopping Mother -> Buffer -> Feeder */}
+            <g
+              style={{
+                transform:
+                  phase === 0
+                    ? 'translate(84px, 34px)'
+                    : phase === 1
+                      ? 'translate(256px, 99px)'
+                      : 'translate(358px, 26px)',
+                transition: ease,
+              }}
+            >
+              <rect x="0" y="0" width="40" height="18" rx="3" fill="#6D28D9" stroke="#FFFFFF" strokeWidth="1.5" />
+              <text x="20" y="12" textAnchor="middle" fontSize="8" fontWeight="700" fill="#FFFFFF">
+                T/S →
+              </text>
+            </g>
+          </>
+        )}
+
+        {/* 10. EIR, CUSTOMS X-RAY & DEMURRAGE VS DETENTION */}
+        {lessonId === 'eir_demurrage' && (
+          <>
+            {/* Top Highway Gate Lane */}
+            <rect x="12" y="18" width="436" height="58" rx="8" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1" />
+            <line x1="12" y1="54" x2="448" y2="54" stroke="#94A3B8" strokeDasharray="5 5" strokeWidth="1.2" />
+
+            {/* Customs X-Ray Arch (VACIS) */}
+            <rect x="148" y="20" width="54" height="48" rx="4" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2" />
+            <text x="175" y="34" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#0369A1">
+              VACIS
+            </text>
+            <text x="175" y="44" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#0284C7">
+              X-RAY
+            </text>
+
+            {/* Gatehouse OCR / EIR Booth */}
+            <rect x="304" y="20" width="66" height="48" rx="4" fill="#ECFDF5" stroke="#059669" strokeWidth="2" />
+            <text x="337" y="34" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#065F46">
+              GATE OCR
+            </text>
+            <text x="337" y="44" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#059669">
+              EIR · SEAL
+            </text>
+
+            {/* Animated Drayage Truck */}
+            <g
+              style={{
+                transform:
+                  phase === 0
+                    ? 'translate(38px, 38px)'
+                    : phase === 1
+                      ? 'translate(148px, 38px)'
+                      : 'translate(306px, 38px)',
+                transition: ease,
+              }}
+            >
+              <rect x="0" y="0" width="42" height="18" rx="2" fill="#0D9488" />
+              <rect x="44" y="2" width="16" height="14" rx="2" fill="#0F172A" />
+              <text x="21" y="12" textAnchor="middle" fontSize="7" fontWeight="700" fill="#FFFFFF">
+                {phase === 2 ? 'EIR ✓' : 'SCAN'}
+              </text>
+            </g>
+
+            {/* Bottom Split: Demurrage vs Detention Clocks */}
+            <rect
+              x="16"
+              y="88"
+              width="206"
+              height="62"
+              rx="8"
+              fill="#FFFBEB"
+              stroke={phase === 2 ? '#D97706' : '#FCD34D'}
+              strokeWidth={phase === 2 ? '2.2' : '1.2'}
+            />
+            <text x="119" y="106" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#92400E">
+              DEMURRAGE (Inside Port)
+            </text>
+            <text x="119" y="121" textAnchor="middle" fontSize="8" fill="#B45309">
+              Full box sits in yard past free days
+            </text>
+            <rect x="64" y="129" width="110" height="14" rx="7" fill="#FDE68A" />
+            <text x="119" y="139" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#78350F">
+              CLOCK: YARD STORAGE
+            </text>
+
+            <rect
+              x="238"
+              y="88"
+              width="206"
+              height="62"
+              rx="8"
+              fill="#FFF1F2"
+              stroke={phase === 2 ? '#E11D48' : '#FECDD3'}
+              strokeWidth={phase === 2 ? '2.2' : '1.2'}
+            />
+            <text x="341" y="106" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#9F1239">
+              DETENTION (Outside Port)
+            </text>
+            <text x="341" y="121" textAnchor="middle" fontSize="8" fill="#BE123C">
+              Empty box returned late from warehouse
+            </text>
+            <rect x="286" y="129" width="110" height="14" rx="7" fill="#FECDD3" />
+            <text x="341" y="139" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#881337">
+              CLOCK: EMPTY RETURN
+            </text>
+          </>
+        )}
       </svg>
     </div>
   );
@@ -1249,6 +1481,17 @@ export function PortTutorialsPanel({
               <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                 <Tag className="h-2.5 w-2.5 text-cyan-600" />
                 Industry term: {lesson.industryTerm}
+              </span>
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-bold ${
+                  lesson.simScope === 'REAL_WORLD_OPS'
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {lesson.simScope === 'REAL_WORLD_OPS'
+                  ? 'REAL-WORLD OPS'
+                  : 'LIVE IN SIM'}
               </span>
             </div>
             <h3 className="mt-1 text-base font-bold text-slate-900">

@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import {
   BERTH_POCKET_Y,
+  CRANE_LOAD_Y,
   FAIRWAY_Y,
   GATE_LANE_Y,
   HIGHWAY_Y,
@@ -10,6 +11,7 @@ import {
   QUAY_WALL_Y,
   QUAY_WATER_END_Y,
   RAIL_TRACK_Y,
+  TRACTOR_STANDBY_Y,
   TRUCK_TRANSFER_Y,
   YARD_CENTER_LANE_Y,
 } from '../../engine/port/layout';
@@ -295,7 +297,7 @@ function drawStsCrane(
 ) {
   const cx = px(c.x);
   const boomTop = py(BERTH_POCKET_Y - 1.15);
-  const boomBot = py(ITV_APRON_Y - 0.1);
+  const boomBot = py(CRANE_LOAD_Y + 0.35);
   const portalY = py(QUAY_WALL_Y);
 
   const color =
@@ -397,9 +399,27 @@ function drawYardCrane(
     ctx.fill();
   }
 
-  const hoistY = (topY + botY) / 2 + yc.trolleyOffsetY * cell;
+  const hoistY = py(yc.y + yc.trolleyOffsetY);
   ctx.fillStyle = color;
   ctx.fillRect(gx - halfSpan * 0.9, hoistY - 4, halfSpan * 1.8, 8);
+  if (yc.activeContainer) {
+    drawCorrugatedBox(
+      ctx,
+      gx - cell * 0.56,
+      hoistY - cell * 0.3,
+      cell * 1.12,
+      cell * 0.6,
+      containerColor(yc.activeContainer)
+    );
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(
+      gx - cell * 0.58,
+      hoistY - cell * 0.32,
+      cell * 1.16,
+      cell * 0.64
+    );
+  }
   ctx.fillStyle = '#0F172A';
   ctx.font = `700 ${Math.max(6.2, cell * 0.28)}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
@@ -416,8 +436,11 @@ function drawTractor(
   isSelected: boolean
 ) {
   ctx.save();
-  ctx.translate(px(t.x), py(t.y));
-  ctx.rotate(t.headingRad);
+  ctx.translate(
+    px(t.x + (t.laneOffsetX ?? 0)),
+    py(t.y + (t.laneOffsetY ?? 0))
+  );
+  ctx.rotate(t.renderHeadingRad ?? t.headingRad);
 
   const w = cell * 1.38;
   const h = cell * 0.72;
@@ -475,12 +498,41 @@ function drawTractor(
     );
   }
 
+  // Visual sync indicator when politely waiting for STS or RTG/RMG crane
+  if (
+    (t.state === 'WAITING_CRANE' || t.state === 'WAITING_YARD_CRANE') &&
+    (t.dwellTimerSec ?? 0) <= 0
+  ) {
+    ctx.fillStyle = '#F59E0B';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(w * 0.28, -h * 0.32, Math.max(1.8, cell * 0.12), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   if (isSelected) {
     ctx.strokeStyle = '#2563EB';
     ctx.lineWidth = 2;
     ctx.strokeRect(-w / 2 - 2.5, -h / 2 - 2.5, w + 5, h + 5);
   }
   ctx.restore();
+
+  // Subtle horizontal load/unload progress bar while tractor is dwelling
+  if ((t.dwellTimerSec ?? 0) > 0 && (t.dwellTotalSec ?? 0) > 0) {
+    const pct = Math.max(
+      0,
+      Math.min(1, 1 - (t.dwellTimerSec ?? 0) / (t.dwellTotalSec ?? 1))
+    );
+    const bw = cell * 1.4;
+    const bx = px(t.x) - bw / 2;
+    const by = py(t.y) - cell * 0.68;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.fillRect(bx, by, bw, 3);
+    ctx.fillStyle = '#059669';
+    ctx.fillRect(bx, by, bw * pct, 3);
+  }
 }
 
 function drawDrayageTruck(
@@ -492,7 +544,7 @@ function drawDrayageTruck(
 ) {
   ctx.save();
   ctx.translate(px(tr.x), py(tr.y));
-  ctx.rotate(tr.headingRad);
+  ctx.rotate(tr.renderHeadingRad ?? tr.headingRad);
 
   const w = cell * 2.15;
   const h = cell * 0.88;
@@ -602,12 +654,15 @@ export const PortCanvas = memo(function PortCanvas({
   locatePing = null,
   resetViewSignal = 0,
   isPlaying = true,
-  maxDpr = 2,
+  maxDpr = 1.5,
 }: PortCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticKeyRef = useRef<string>('');
+  const stacksCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stacksKeyRef = useRef<string>('');
+  const lastRenderedTickRef = useRef<number>(-1);
   const sizeRef = useRef<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -760,8 +815,10 @@ export const PortCanvas = memo(function PortCanvas({
         ping && performance.now() - ping.triggeredAt < 2600
       );
 
+      const state = simRef.current;
+
       if (
-        !isPlayingRef.current &&
+        (!isPlayingRef.current || state.tick === lastRenderedTickRef.current) &&
         !dirtyRef.current &&
         !insetsLerping &&
         !hasActivePing
@@ -774,7 +831,6 @@ export const PortCanvas = memo(function PortCanvas({
       const ch = Math.max(240, Math.floor(sizeRef.current.height));
       if (sizeRef.current.width <= 0 || sizeRef.current.height <= 0) return;
 
-      const state = simRef.current;
       const ov = overlaysRef.current;
       const sel = selectedRef.current;
       const dpr = Math.min(maxDprRef.current, window.devicePixelRatio || 1);
@@ -905,35 +961,98 @@ export const PortCanvas = memo(function PortCanvas({
           sctx.lineTo(originX + gridPxW, py(QUAY_WALL_Y + 0.18));
           sctx.stroke();
 
-          // Yard floor & roads
+          // Yard floor & expanded multi-lane digital-twin roads
           sctx.fillStyle = '#F8FAFC';
           sctx.fillRect(originX, py(QUAY_WALL_Y + 0.55), gridPxW, (state.height - QUAY_WALL_Y) * cell);
 
+          // Widened 4-lane Quay Apron Highway + Crane Loading Bay (y: 8.8 .. 14.3)
           sctx.fillStyle = '#E2E8F0';
-          sctx.fillRect(originX, py(8.9), gridPxW, 2.75 * cell);
-          sctx.fillRect(originX, py(16.0), gridPxW, 2.0 * cell);
+          sctx.fillRect(originX, py(8.8), gridPxW, 5.5 * cell);
+          // Dedicated shaded Crane Loading Bay under STS booms
+          sctx.fillStyle = '#D6DEE8';
+          sctx.fillRect(originX, py(CRANE_LOAD_Y - 0.65), gridPxW, 1.3 * cell);
+          // Upper Yard Access lane strip
+          sctx.fillStyle = '#E2E8F0';
+          sctx.fillRect(originX, py(14.4), gridPxW, 1.8 * cell);
+          // Central Boulevard + distanced Tractor Staging Bay + Lower Yard Access
+          sctx.fillRect(originX, py(19.75), gridPxW, 2.95 * cell);
+          // Dedicated Tractor Staging Bay painted band
+          sctx.fillStyle = '#DBE4EE';
+          sctx.fillRect(originX, py(TRACTOR_STANDBY_Y - 0.45), gridPxW, 0.9 * cell);
+          // 2-Lane Rail Apron
+          sctx.fillStyle = '#E2E8F0';
+          sctx.fillRect(originX, py(26.3), gridPxW, 1.65 * cell);
+
+          // Wide multi-lane vertical perimeter ring roads & interior cross-avenues
           for (const ax of state.verticalAvenues) {
-            sctx.fillRect(px(ax - 0.9), py(9.0), 1.8 * cell, 13.8 * cell);
+            sctx.fillRect(
+              px(ax - 1.5),
+              py(9.0),
+              3.0 * cell,
+              (RAIL_TRACK_Y - 0.9 - 9.0) * cell
+            );
           }
 
+          // Solid curb divider between Crane Loading Bay and 4-Lane Quay Apron Highway
           sctx.strokeStyle = '#94A3B8';
-          sctx.setLineDash([6, 6]);
           sctx.lineWidth = 1;
           sctx.beginPath();
-          sctx.moveTo(originX, py(ITV_APRON_Y));
-          sctx.lineTo(originX + gridPxW, py(ITV_APRON_Y));
-          sctx.moveTo(originX, py(YARD_CENTER_LANE_Y));
-          sctx.lineTo(originX + gridPxW, py(YARD_CENTER_LANE_Y));
+          sctx.moveTo(originX, py(10.4));
+          sctx.lineTo(originX + gridPxW, py(10.4));
+          sctx.stroke();
+
+          // Double amber centerline separating 2 Westbound & 2 Eastbound apron lanes
+          sctx.strokeStyle = 'rgba(217, 119, 6, 0.55)';
+          sctx.lineWidth = 1;
+          sctx.beginPath();
+          sctx.moveTo(originX, py(ITV_APRON_Y - 0.08));
+          sctx.lineTo(originX + gridPxW, py(ITV_APRON_Y - 0.08));
+          sctx.moveTo(originX, py(ITV_APRON_Y + 0.08));
+          sctx.lineTo(originX + gridPxW, py(ITV_APRON_Y + 0.08));
+          sctx.stroke();
+
+          // Dashed intra-direction & corridor lane dividers
+          sctx.strokeStyle = '#94A3B8';
+          sctx.setLineDash([6, 6]);
+          sctx.lineWidth = 0.9;
+          sctx.beginPath();
+          // 4-lane apron dividers (between fast & local lanes)
+          sctx.moveTo(originX, py(11.4));
+          sctx.lineTo(originX + gridPxW, py(11.4));
+          sctx.moveTo(originX, py(13.4));
+          sctx.lineTo(originX + gridPxW, py(13.4));
+          // Upper & lower yard access centerlines
+          sctx.moveTo(originX, py(15.3));
+          sctx.lineTo(originX + gridPxW, py(15.3));
+          sctx.moveTo(originX, py(21.85));
+          sctx.lineTo(originX + gridPxW, py(21.85));
+          // Rail apron divider
+          sctx.moveTo(originX, py(27.15));
+          sctx.lineTo(originX + gridPxW, py(27.15));
+          // Vertical avenue centerlines & inner/outer lane stripes
           for (const ax of state.verticalAvenues) {
-            sctx.moveTo(px(ax), py(9.4));
-            sctx.lineTo(px(ax), py(22.4));
+            sctx.moveTo(px(ax), py(10.4));
+            sctx.lineTo(px(ax), py(RAIL_TRACK_Y - 0.95));
           }
+          sctx.stroke();
+
+          // Staging bay painted top/bottom border
+          sctx.strokeStyle = '#64748B';
+          sctx.setLineDash([4, 4]);
+          sctx.beginPath();
+          sctx.moveTo(originX + 4.1 * cell, py(TRACTOR_STANDBY_Y - 0.45));
+          sctx.lineTo(originX + gridPxW - 4.1 * cell, py(TRACTOR_STANDBY_Y - 0.45));
+          sctx.moveTo(originX + 4.1 * cell, py(TRACTOR_STANDBY_Y + 0.45));
+          sctx.lineTo(originX + gridPxW - 4.1 * cell, py(TRACTOR_STANDBY_Y + 0.45));
           sctx.stroke();
           sctx.setLineDash([]);
 
           sctx.fillStyle = '#475569';
-          sctx.font = `700 ${Math.max(7.2, cell * 0.34)}px "JetBrains Mono", monospace`;
-          sctx.fillText('QUAY TRANSFER APRON · ITV / AGV LANE', px(2.6), py(9.55));
+          sctx.font = `700 ${Math.max(6.8, cell * 0.31)}px "JetBrains Mono", monospace`;
+          sctx.fillText('CRANE LOADING BAY · WAIT FOR SPREADER', px(4.1), py(CRANE_LOAD_Y - 0.72));
+          sctx.fillText('4-LANE QUAY APRON (◀ W EXPRESS/LOCAL · E LOCAL/EXPRESS ▶)', px(4.1), py(10.8));
+          sctx.fillStyle = '#334155';
+          sctx.fillText('TRACTOR STAGING BAY', px(4.2), py(YARD_CENTER_LANE_Y + 0.1));
 
           // Yard block frames (normal state)
           for (const blk of state.yardBlocks) {
@@ -1062,7 +1181,7 @@ export const PortCanvas = memo(function PortCanvas({
 
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(originX, originY, gridPxW, gridPxH, 10);
+      ctx.rect(originX, originY, gridPxW, gridPxH);
       ctx.clip();
 
       // Dynamic water waves
@@ -1079,101 +1198,129 @@ export const PortCanvas = memo(function PortCanvas({
       }
       ctx.setLineDash([]);
 
-      // Dynamic Reefer block status overlay & label
-      for (const blk of state.yardBlocks) {
-        if (!blk.hasReeferPower) continue;
-        const isTrip = state.chaos.reeferPowerOutage;
-        if (isTrip) {
-          ctx.fillStyle = '#FFE4E6';
-          ctx.strokeStyle = '#E11D48';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(
-            px(blk.xStart - 0.25),
-            py(blk.yStart - 0.52),
-            (blk.xEnd - blk.xStart + 0.5) * cell,
-            (blk.yEnd - blk.yStart + 1.05) * cell,
-            6
-          );
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.fillStyle = isTrip ? '#BE123C' : '#334155';
-        ctx.font = `700 ${Math.max(7, cell * 0.34)}px "JetBrains Mono", monospace`;
-        ctx.fillText(
-          `${blk.label.toUpperCase()}${isTrip ? ' · PWR OFF' : ' · PWR ON'}`,
-          px(blk.xStart + 0.1),
-          py(blk.yStart - 0.1)
-        );
+      // Offscreen cached yard stacks + reefer block status overlay
+      const stacksKey = `${state.layoutId}|${cw}x${ch}|${dpr}|${originX.toFixed(1)}|${originY.toFixed(1)}|${cell.toFixed(2)}|${ov.stackHeatmap}|${ov.rehandleRisk}|${ov.reeferCustoms}|${sel?.kind === 'STACK' ? sel.id : ''}|${state.grossMoves}|${state.totalRehandles}|${state.groomingsUsed}|${state.isYardGroomed}|${state.trucksServed}|${state.chaos.reeferPowerOutage}|${state.chaos.customsEdiOutage}`;
+      let stacksCanvas = stacksCanvasRef.current;
+      if (!stacksCanvas) {
+        stacksCanvas = document.createElement('canvas');
+        stacksCanvasRef.current = stacksCanvas;
       }
-
-      // Dynamic Yard Stacks (reads cached stack.hasRehandleRisk in O(1))
-      for (const stack of state.yardStackList) {
-        const w = cell * 1.55;
-        const h = cell * 0.88;
-        const sx = px(stack.x) - w / 2;
-        const sy = py(stack.y) - h / 2;
-        const isSelected = sel?.kind === 'STACK' && sel.id === stack.id;
-
-        if (ov.stackHeatmap && stack.tiers.length > 0) {
-          const ratio = stack.tiers.length / stack.maxTiers;
-          ctx.fillStyle =
-            ratio >= 0.8
-              ? 'rgba(225, 29, 72, 0.24)'
-              : ratio >= 0.5
-                ? 'rgba(245, 158, 11, 0.22)'
-                : 'rgba(16, 185, 129, 0.2)';
-          ctx.fillRect(sx - 2, sy - 2, w + 4, h + 4);
+      if (stacksKeyRef.current !== stacksKey) {
+        if (stacksCanvas.width !== targetW || stacksCanvas.height !== targetH) {
+          stacksCanvas.width = targetW;
+          stacksCanvas.height = targetH;
         }
+        const yctx = stacksCanvas.getContext('2d');
+        if (yctx) {
+          yctx.setTransform(1, 0, 0, 1, 0, 0);
+          yctx.clearRect(0, 0, targetW, targetH);
+          yctx.save();
+          yctx.scale(dpr, dpr);
 
-        if (stack.tiers.length === 0) {
-          ctx.strokeStyle = 'rgba(148,163,184,0.45)';
-          ctx.setLineDash([2, 2]);
-          ctx.lineWidth = 0.8;
-          ctx.strokeRect(sx, sy, w, h);
-          ctx.setLineDash([]);
-        } else {
-          const lift = Math.min(stack.tiers.length * 1.5, 7);
-          ctx.fillStyle = 'rgba(15,23,42,0.16)';
-          ctx.beginPath();
-          ctx.roundRect(sx + 1, sy + 2, w, h, 2.5);
-          ctx.fill();
-
-          const topC = stack.tiers[stack.tiers.length - 1];
-          drawCorrugatedBox(ctx, sx, sy - lift * 0.35, w, h, containerColor(topC));
-
-          if (isSelected) {
-            ctx.strokeStyle = '#1D4ED8';
-            ctx.lineWidth = 2.2;
-            ctx.strokeRect(sx - 2, sy - lift * 0.35 - 2, w + 4, h + 4);
-          } else if (ov.rehandleRisk && stack.hasRehandleRisk) {
-            ctx.strokeStyle = '#E11D48';
-            ctx.lineWidth = 1.9;
-            ctx.strokeRect(sx - 1.5, sy - lift * 0.35 - 1.5, w + 3, h + 3);
+          // Reefer block status overlay & label
+          const blkFont = `700 ${Math.max(7, cell * 0.34)}px "JetBrains Mono", monospace`;
+          yctx.font = blkFont;
+          for (const blk of state.yardBlocks) {
+            if (!blk.hasReeferPower) continue;
+            const isTrip = state.chaos.reeferPowerOutage;
+            if (isTrip) {
+              yctx.fillStyle = '#FFE4E6';
+              yctx.strokeStyle = '#E11D48';
+              yctx.lineWidth = 2;
+              yctx.beginPath();
+              yctx.roundRect(
+                px(blk.xStart - 0.25),
+                py(blk.yStart - 0.52),
+                (blk.xEnd - blk.xStart + 0.5) * cell,
+                (blk.yEnd - blk.yStart + 1.05) * cell,
+                6
+              );
+              yctx.fill();
+              yctx.stroke();
+            }
+            yctx.fillStyle = isTrip ? '#BE123C' : '#334155';
+            yctx.fillText(
+              `${blk.label.toUpperCase()}${isTrip ? ' · PWR OFF' : ' · PWR ON'}`,
+              px(blk.xStart + 0.1),
+              py(blk.yStart - 0.1)
+            );
           }
 
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = `700 ${Math.max(6.8, cell * 0.34)}px "JetBrains Mono", monospace`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const badge =
-            topC.cargoType === 'REEFER'
-              ? `*T${stack.tiers.length}`
-              : topC.cargoType === 'HAZMAT'
-                ? `!T${stack.tiers.length}`
-                : `T${stack.tiers.length}`;
-          ctx.fillText(badge, sx + w / 2, sy - lift * 0.35 + h / 2 + 0.5);
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'alphabetic';
+          // Set text alignment & font once outside the stack loop
+          const stackFont = `700 ${Math.max(6.8, cell * 0.34)}px "JetBrains Mono", monospace`;
+          yctx.font = stackFont;
+          yctx.textAlign = 'center';
+          yctx.textBaseline = 'middle';
 
-          if (ov.reeferCustoms && stack.tiers.some((c) => c.customsStatus === 'PENDING')) {
-            ctx.fillStyle = '#F59E0B';
-            ctx.beginPath();
-            ctx.arc(sx + w - 2, sy - lift * 0.35 + 2, Math.max(2.4, cell * 0.14), 0, Math.PI * 2);
-            ctx.fill();
+          for (const stack of state.yardStackList) {
+            const w = cell * 1.55;
+            const h = cell * 0.88;
+            const sx = px(stack.x) - w / 2;
+            const sy = py(stack.y) - h / 2;
+            const isSelected = sel?.kind === 'STACK' && sel.id === stack.id;
+
+            if (ov.stackHeatmap && stack.tiers.length > 0) {
+              const ratio = stack.tiers.length / stack.maxTiers;
+              yctx.fillStyle =
+                ratio >= 0.8
+                  ? 'rgba(225, 29, 72, 0.24)'
+                  : ratio >= 0.5
+                    ? 'rgba(245, 158, 11, 0.22)'
+                    : 'rgba(16, 185, 129, 0.2)';
+              yctx.fillRect(sx - 2, sy - 2, w + 4, h + 4);
+            }
+
+            if (stack.tiers.length === 0) {
+              yctx.strokeStyle = 'rgba(148,163,184,0.45)';
+              yctx.setLineDash([2, 2]);
+              yctx.lineWidth = 0.8;
+              yctx.strokeRect(sx, sy, w, h);
+              yctx.setLineDash([]);
+            } else {
+              const lift = Math.min(stack.tiers.length * 1.5, 7);
+              yctx.fillStyle = 'rgba(15,23,42,0.16)';
+              yctx.beginPath();
+              yctx.roundRect(sx + 1, sy + 2, w, h, 2.5);
+              yctx.fill();
+
+              const topC = stack.tiers[stack.tiers.length - 1];
+              drawCorrugatedBox(yctx, sx, sy - lift * 0.35, w, h, containerColor(topC));
+
+              if (isSelected) {
+                yctx.strokeStyle = '#1D4ED8';
+                yctx.lineWidth = 2.2;
+                yctx.strokeRect(sx - 2, sy - lift * 0.35 - 2, w + 4, h + 4);
+              } else if (ov.rehandleRisk && stack.hasRehandleRisk) {
+                yctx.strokeStyle = '#E11D48';
+                yctx.lineWidth = 1.9;
+                yctx.strokeRect(sx - 1.5, sy - lift * 0.35 - 1.5, w + 3, h + 3);
+              }
+
+              yctx.fillStyle = '#FFFFFF';
+              const badge =
+                topC.cargoType === 'REEFER'
+                  ? `*T${stack.tiers.length}`
+                  : topC.cargoType === 'HAZMAT'
+                    ? `!T${stack.tiers.length}`
+                    : `T${stack.tiers.length}`;
+              yctx.fillText(badge, sx + w / 2, sy - lift * 0.35 + h / 2 + 0.5);
+
+              if (ov.reeferCustoms && stack.tiers.some((c) => c.customsStatus === 'PENDING')) {
+                yctx.fillStyle = '#F59E0B';
+                yctx.beginPath();
+                yctx.arc(sx + w - 2, sy - lift * 0.35 + 2, Math.max(2.4, cell * 0.14), 0, Math.PI * 2);
+                yctx.fill();
+              }
+            }
           }
+
+          yctx.textAlign = 'left';
+          yctx.textBaseline = 'alphabetic';
+          yctx.restore();
         }
+        stacksKeyRef.current = stacksKey;
       }
+      ctx.drawImage(stacksCanvas, 0, 0, cw, ch);
 
       // Dynamic RTG / RMG Yard Cranes
       for (const yc of state.yardCranes) {
@@ -1186,7 +1333,9 @@ export const PortCanvas = memo(function PortCanvas({
         drawRailTrain(ctx, state.railTrain, px, py, cell);
       }
 
-      // Dynamic OCR Gate Booths (status lamps)
+      // Dynamic OCR Gate Booths (status lamps, font set once outside loop)
+      ctx.font = `700 ${Math.max(6.8, cell * 0.32)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
       for (const lane of state.gateLanes) {
         ctx.fillStyle = lane.activeTruckId ? '#DBEAFE' : '#FFFFFF';
         ctx.strokeStyle = lane.activeTruckId ? '#2563EB' : '#64748B';
@@ -1201,11 +1350,9 @@ export const PortCanvas = memo(function PortCanvas({
         ctx.arc(px(lane.x - 1.05), py(GATE_LANE_Y), Math.max(2, cell * 0.14), 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#1E293B';
-        ctx.font = `700 ${Math.max(6.8, cell * 0.32)}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
         ctx.fillText(lane.label, px(lane.x + 0.18), py(GATE_LANE_Y + 0.12));
-        ctx.textAlign = 'left';
       }
+      ctx.textAlign = 'left';
 
       // Dynamic Customs EDI Hub
       const edi = state.ediHub;
@@ -1333,6 +1480,7 @@ export const PortCanvas = memo(function PortCanvas({
         }
       }
       actionBoxesRef.current = boxes;
+      lastRenderedTickRef.current = state.tick;
 
       ctx.restore();
       ctx.restore();
@@ -1383,7 +1531,7 @@ export const PortCanvas = memo(function PortCanvas({
       }
 
       for (const c of state.stsCranes) {
-        if (Math.abs(gx - c.x) < 0.85 && gy >= 4.2 && gy <= 9.2) {
+        if (Math.abs(gx - c.x) < 0.85 && gy >= 4.2 && gy <= CRANE_LOAD_Y + 0.6) {
           return {
             kind: 'ENTITY' as const,
             entity: { kind: 'CRANE' as const, id: c.id },

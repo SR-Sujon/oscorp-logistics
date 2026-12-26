@@ -112,7 +112,7 @@ export function dispatchInboundSupplyTruck(
 ): DeliveryTruck | null {
   const occupiedDockIds = new Set(
     state.trucks
-      .filter((t) => t.direction === 'INBOUND' && t.phase !== 'DEPARTING')
+      .filter((t) => t.direction === 'INBOUND')
       .map((t) => t.dockId)
   );
 
@@ -267,6 +267,33 @@ function replenishLowestBinsFromTruck(state: SimulationState): number {
   return totalAdded;
 }
 
+function computeAllowedHorizontalStep(
+  allTrucks: DeliveryTruck[],
+  truck: DeliveryTruck,
+  targetX: number,
+  maxStep: number
+): number {
+  const dx = targetX - truck.x;
+  if (Math.abs(dx) <= 1e-6) return 0;
+  const dir = Math.sign(dx);
+  let allowed = Math.min(Math.abs(dx), maxStep);
+  const MIN_HEADWAY = 3.2;
+
+  for (const other of allTrucks) {
+    if (other.id === truck.id) continue;
+    const sameLane =
+      other.dockId === truck.dockId || Math.abs(other.y - truck.y) < 1.2;
+    if (!sameLane) continue;
+    const delta = other.x - truck.x;
+    if (Math.sign(delta) !== dir) continue;
+    const gap = Math.abs(delta);
+    if (gap < MIN_HEADWAY + allowed) {
+      allowed = Math.max(0, Math.min(allowed, gap - MIN_HEADWAY));
+    }
+  }
+  return dir * allowed;
+}
+
 export function stepTrucks(
   state: SimulationState,
   dtSeconds: number,
@@ -322,7 +349,12 @@ export function stepTrucks(
           }
         }
       } else {
-        truck.x += Math.sign(dx) * step;
+        truck.x += computeAllowedHorizontalStep(
+          state.trucks,
+          truck,
+          truck.dockX,
+          step
+        );
       }
       remaining.push(truck);
       continue;
@@ -446,19 +478,21 @@ export function stepTrucks(
       // Truck exited yard; remove from active list
       continue;
     }
-    truck.x += Math.sign(dx) * step;
+    truck.x += computeAllowedHorizontalStep(
+      state.trucks,
+      truck,
+      truck.spawnX,
+      step
+    );
     remaining.push(truck);
   }
 
   state.trucks = remaining;
 
-  // Ensure every OutboundDock has an active or arriving outbound truck
+  // Ensure every OutboundDock has an active, arriving, or clearing outbound truck
   for (const dock of state.outboundDocks) {
     const hasTruck = state.trucks.some(
-      (t) =>
-        t.direction === 'OUTBOUND' &&
-        t.dockId === dock.id &&
-        t.phase !== 'DEPARTING'
+      (t) => t.direction === 'OUTBOUND' && t.dockId === dock.id
     );
     if (!hasTruck) {
       state.trucks.push(spawnOutboundTruck(state, dock, false));

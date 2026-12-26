@@ -1,4 +1,5 @@
 import type { PortScenarioId } from '../engine/port/types';
+import type { PortLessonId } from './portTutorials';
 
 export interface PortTooltipEntry {
   title: string;
@@ -114,13 +115,17 @@ export type PortMachineIconId =
   | 'rail'
   | 'dry_teu'
   | 'reefer'
-  | 'hazmat';
+  | 'hazmat'
+  | 'straddle'
+  | 'reach_stacker'
+  | 'oog';
 
 export interface PortMachineGuideEntry {
   id: PortMachineIconId;
   plainName: string;
   acronym: string;
   category: PortMachineCategory;
+  simStatus?: 'LIVE_IN_SIM' | 'REAL_WORLD_OPS';
   whatItLooksLike: string;
   whatItDoes: string;
   tip: string;
@@ -213,9 +218,40 @@ export const PORT_MACHINES_GUIDE: PortMachineGuideEntry[] = [
     plainName: 'Hazardous Cargo Box',
     acronym: 'Hazmat (!)',
     category: 'Container Types',
+    simStatus: 'LIVE_IN_SIM',
     whatItLooksLike: 'Amber box marked with an exclamation mark (!T#).',
     whatItDoes: 'Carries regulated chemicals or flammable freight that must stay segregated from general cargo.',
     tip: 'Segregated & Departure-Aware stacking keep Hazmat boxes inside their safe zone.',
+  },
+  {
+    id: 'straddle',
+    plainName: 'Straddle Carrier',
+    acronym: 'STRADDLE',
+    category: 'Yard Fleet',
+    simStatus: 'REAL_WORLD_OPS',
+    whatItLooksLike: 'Tall leggy steel arch on wheels that walks directly over a single row of containers.',
+    whatItDoes: 'Lifts, carries, and stacks boxes directly between quay and yard without needing separate ITV tractors.',
+    tip: 'Common at mid-size European and Australian terminals where yard flexibility beats ultra-dense stacking.',
+  },
+  {
+    id: 'reach_stacker',
+    plainName: 'Reach Stacker',
+    acronym: 'RS',
+    category: 'Yard Fleet',
+    simStatus: 'REAL_WORLD_OPS',
+    whatItLooksLike: 'Heavy industrial truck with a telescoping angled boom and top-lift spreader.',
+    whatItDoes: 'Loads railcars, shifts empties in depots, and digs out odd boxes across 2–3 rows deep.',
+    tip: 'Priced lower than an RTG gantry and highly maneuverable for intermodal yards and empty depots.',
+  },
+  {
+    id: 'oog',
+    plainName: 'Oversized / Flat-Rack Cargo',
+    acronym: 'OOG',
+    category: 'Container Types',
+    simStatus: 'REAL_WORLD_OPS',
+    whatItLooksLike: 'Open-top or flat steel deck with yellow-black wide load stripes carrying turbines or yachts.',
+    whatItDoes: 'Moves cargo too wide, tall, or heavy to fit inside a standard enclosed 20ft or 40ft container.',
+    tip: 'Cannot be stacked normally—must be placed on top tiers or dedicated flat-rack bays with special crane gear.',
   },
 ];
 
@@ -326,7 +362,8 @@ export type PortGlossaryCategory =
   | 'Machines'
   | 'KPIs'
   | 'TOS Strategies'
-  | 'Chaos & Resilience';
+  | 'Chaos & Resilience'
+  | 'Docs & Commercial';
 
 export interface PortGlossaryItem {
   term: string;
@@ -460,5 +497,325 @@ export const PORT_GLOSSARY_ITEMS: PortGlossaryItem[] = [
     shortDef: 'EDI Retry replays failed customs messages safely from a Dead-Letter Queue; TAS caps concurrent gate trucks during surges.',
     everydayExample: 'Retrying a declined card safely once Wi-Fi returns—and handing out timed tickets during a concert rush.',
     whyItMatters: 'Mirrors production distributed-systems patterns (Kafka DLT + API rate limiting) so outages never stall the port.',
+  },
+  {
+    term: 'Bayplan / Stowage Map Message',
+    acronym: 'BAPLIE',
+    category: 'Docs & Commercial',
+    shortDef: 'UN/EDIFACT electronic blueprint listing the exact Bay-Row-Tier position, weight, and cargo type of every box aboard a ship.',
+    everydayExample: 'Like a detailed airplane seating chart—except for thousands of steel cargo boxes.',
+    whyItMatters: 'Sent before arrival so planners can sequence cranes and confirm ship stability ahead of docking.',
+  },
+  {
+    term: 'Container Announcement Message',
+    acronym: 'COPARN',
+    category: 'Docs & Commercial',
+    shortDef: 'Pre-arrival EDI instruction announcing an export container booking, release order, or pickup authorization.',
+    everydayExample: 'Like telling a hotel reception in advance which guests are checking in today.',
+    whyItMatters: 'Lets the gatehouse OCR verify trucks automatically instead of turning them away at the booth.',
+  },
+  {
+    term: 'Container Delivery & Condition Report',
+    acronym: 'CODECO',
+    category: 'Docs & Commercial',
+    shortDef: 'EDI message sent by the terminal to the shipping line whenever a box physically enters or exits the gate.',
+    everydayExample: 'An instant delivery scan notification confirming a parcel crossed the depot door.',
+    whyItMatters: 'Keeps carrier billing, tracking websites, and Free Time / Demurrage clocks synchronized in real time.',
+  },
+  {
+    term: 'Verified Gross Mass',
+    acronym: 'VGM (SOLAS)',
+    category: 'Docs & Commercial',
+    shortDef: 'Legally certified total weight of a loaded container (cargo + box tare) required before a vessel may load it.',
+    everydayExample: 'Weighing checked luggage at the airport counter before it enters the cargo hold.',
+    whyItMatters: 'Prevents overloaded upper tiers, collapsed stacks at sea, and dangerous vessel listing.',
+  },
+  {
+    term: 'Equipment Interchange Report',
+    acronym: 'EIR',
+    category: 'Docs & Commercial',
+    shortDef: 'Legal gate receipt documenting container ID, chassis, seal number, timestamp, and any existing physical damage.',
+    everydayExample: 'The walk-around scratch-and-dent diagram you sign when picking up a rental car.',
+    whyItMatters: 'Transfers liability cleanly between the terminal, shipping line, and trucking company.',
+  },
+  {
+    term: 'Pilotage & Mooring',
+    category: 'Machines',
+    shortDef: 'Local harbor pilots guide mega-ships through narrow channels while tugboats push them flush and line handlers tie mooring ropes.',
+    everydayExample: 'Like a local valet parking your oversized RV in a tight spot while helpers tie it down.',
+    whyItMatters: 'Container ships have massive windage and momentum; safe mooring protects the quay wall and cranes.',
+  },
+  {
+    term: 'Twistlocks & Lashing',
+    category: 'Machines',
+    shortDef: 'Steel corner locking pins (twistlocks) and diagonal tension rods/turnbuckles securing stacked containers on deck.',
+    everydayExample: 'Heavy-duty bungee straps and corner latches locking crates inside a moving pickup truck.',
+    whyItMatters: 'Lashing gangs must unlock them before cranes start—and re-lock every loaded tier before sailing.',
+  },
+  {
+    term: 'Stowage & Bay-Row-Tier Addressing',
+    category: 'TOS Strategies',
+    shortDef: '3D ship coordinate map (Bay = front-to-back, Row = side-to-side, Tier = height) optimizing stability and discharge order.',
+    everydayExample: 'Like Battleship coordinates combined with a multi-floor parking garage.',
+    whyItMatters: 'Prevents overstowing next-port boxes and keeps heavy containers low to stabilize the hull.',
+  },
+  {
+    term: 'Transshipment',
+    acronym: 'T/S',
+    category: 'TOS Strategies',
+    shortDef: 'Containers transferred from one ocean ship ("mother") through a yard buffer onto a connecting ship ("feeder") without exiting the gate.',
+    everydayExample: 'Making a connecting flight inside an international hub airport.',
+    whyItMatters: 'Powers global hub ports like Singapore, Rotterdam, and Busan where most boxes never touch local roads.',
+  },
+  {
+    term: 'Reefer Pre-Trip Inspection',
+    acronym: 'PTI',
+    category: 'Chaos & Resilience',
+    shortDef: 'Diagnostic check verifying a refrigerated container’s compressor, thermostat, cleanliness, and seal before cargo loading.',
+    everydayExample: 'Testing a camping fridge and door gasket before filling it with frozen groceries.',
+    whyItMatters: 'Prevents spoiled pharmaceuticals or produce mid-ocean where repairs are far harder.',
+  },
+  {
+    term: 'Dangerous Goods Code',
+    acronym: 'IMDG',
+    category: 'Chaos & Resilience',
+    shortDef: 'International Maritime Dangerous Goods rules governing labeling, documentation, and mandatory separation of hazardous cargo.',
+    everydayExample: 'Storing fireworks and cleaning bleach far apart from food and open sparks.',
+    whyItMatters: 'Prevents chemical fires or toxic leaks inside dense container stacks and aboard vessels.',
+  },
+  {
+    term: 'Out-of-Gauge Cargo',
+    acronym: 'OOG',
+    category: 'Machines',
+    shortDef: 'Freight taller, wider, or longer than a standard enclosed box, shipped on open-top or flat-rack steel platforms.',
+    everydayExample: 'Hauling a wide bulldozer or yacht frame on an open flatbed with wide-load warning flags.',
+    whyItMatters: 'Requires special over-height crane frames and cannot sit underneath standard container stacks.',
+  },
+  {
+    term: 'Demurrage vs. Detention',
+    acronym: 'D&D',
+    category: 'Docs & Commercial',
+    shortDef: 'Demurrage charges for keeping a container inside the port past free days; Detention charges for returning the empty box late outside the port.',
+    everydayExample: 'Airport long-term parking fees (Demurrage) vs. late rental-car return fees (Detention).',
+    whyItMatters: 'Encourages fast cargo pickup and quick empty returns so yards never fill to gridlock.',
+  },
+  {
+    term: 'Container Freight Station & Empty Depot',
+    acronym: 'CFS / M&R',
+    category: 'Docs & Commercial',
+    shortDef: 'CFS consolidates or strips shared LCL shipments; Empty Depots inspect, wash, repair (M&R), and store idle empty boxes.',
+    everydayExample: 'A shared moving van hub (CFS) and a car-wash/body shop for returning rental boxes (Empty Depot).',
+    whyItMatters: 'Allows small businesses to share a container and keeps healthy empty supply ready for exporters.',
+  },
+  {
+    term: 'Cold Ironing (AMP) & Bunkering',
+    acronym: 'AMP',
+    category: 'Machines',
+    shortDef: 'Cold Ironing plugs docked ships into dockside shore electricity so diesel engines turn off; Bunkering refuels vessels via barge or truck.',
+    everydayExample: 'Plugging an RV into a campground outlet while a fuel truck tops off the tank.',
+    whyItMatters: 'Cuts harbor air pollution dramatically while preparing ships for their next ocean leg.',
+  },
+];
+
+export type PortLifecycleStage =
+  | 'Waterside & Berth'
+  | 'Quay & Stowage'
+  | 'Yard & Special Cargo'
+  | 'Gate, Customs & Commercial';
+
+export interface PortLifecycleOperation {
+  id: string;
+  stepOrder: number;
+  stage: PortLifecycleStage;
+  title: string;
+  codes: string[];
+  simStatus: 'LIVE_IN_SIM' | 'REAL_WORLD_OPS';
+  ownerRole: string;
+  plainSummary: string;
+  everydayAnalogy: string;
+  keyCheck: string;
+  relatedLessonId?: PortLessonId;
+}
+
+export const PORT_LIFECYCLE_OPERATIONS: PortLifecycleOperation[] = [
+  {
+    id: 'pre_arrival_edi',
+    stepOrder: 1,
+    stage: 'Waterside & Berth',
+    title: 'Pre-Arrival Digital Handshake & VGM',
+    codes: ['BAPLIE', 'COPARN', 'SOLAS VGM'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Shipping Line & TOS Planner',
+    plainSummary:
+      'Before a ship even enters the harbor, electronic files arrive listing every box on board, export bookings, customs flags, and SOLAS-verified weights (VGM).',
+    everydayAnalogy:
+      'Sending a hotel your guest list, allergies, and luggage count before the tour bus pulls up.',
+    keyCheck: 'Containers lacking a verified VGM are legally barred from loading onto the vessel.',
+    relatedLessonId: 'stowage_lashing',
+  },
+  {
+    id: 'pilotage_mooring',
+    stepOrder: 2,
+    stage: 'Waterside & Berth',
+    title: 'Pilotage, Tugs, Fairway & Mooring',
+    codes: ['ETA', 'Berth Window', 'Bollards'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Marine Pilot & Mooring Gang',
+    plainSummary:
+      'A local harbor pilot guides the ship through the one-way fairway while tugs ease it sideways into its berth pocket and crews tie heavy mooring lines to bollards.',
+    everydayAnalogy:
+      'A local harbor valet steering an oversized RV cleanly into a tight dockside bay and securing it.',
+    keyCheck: 'Confirm berth clearance and fairway right-of-way so arriving and departing ships never cross.',
+    relatedLessonId: 'berthing',
+  },
+  {
+    id: 'unlashing_twistlocks',
+    stepOrder: 3,
+    stage: 'Quay & Stowage',
+    title: 'Unlashing, Twistlocks & Gangway Safety',
+    codes: ['Twistlocks', 'Lashing Rods', 'Turnbuckles'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Stevedore Lashing Gang',
+    plainSummary:
+      'Once moored and gangways are secured, lashing crews climb aboard to loosen diagonal steel rods and unlock corner twistlocks holding deck boxes together.',
+    everydayAnalogy:
+      'Unbuckling every strap on a roof rack before you start lifting suitcases down.',
+    keyCheck: 'Cranes cannot safely hoist deck tiers until lashing clearance is signed off.',
+    relatedLessonId: 'stowage_lashing',
+  },
+  {
+    id: 'sts_discharge_dual',
+    stepOrder: 4,
+    stage: 'Quay & Stowage',
+    title: 'STS Discharge, Loading & Dual-Cycling',
+    codes: ['STS', 'GMPH', 'Dual-Cycle'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'STS Crane Operators',
+    plainSummary:
+      'Rail-mounted quay cranes lift import boxes off the ship and load export boxes back aboard—pairing both moves in one swing under Dual-Cycling.',
+    everydayAnalogy:
+      'Taking out the trash and grabbing groceries on the return walk instead of walking empty.',
+    keyCheck: 'Watch Gross Moves Per Hour (GMPH) and keep cranes healthy during high winds or faults.',
+    relatedLessonId: 'sts_cranes',
+  },
+  {
+    id: 'vessel_stowage',
+    stepOrder: 5,
+    stage: 'Quay & Stowage',
+    title: 'Vessel Stowage & Stability Planning',
+    codes: ['Bay-Row-Tier', 'Stack Weight', 'Overstow'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Vessel Stowage Planner',
+    plainSummary:
+      'Planners build a 3D map balancing port-to-starboard weight, placing heavier containers low in the bay and next-port discharge cargo on top.',
+    everydayAnalogy:
+      'Packing heavy books at the bottom of a backpack and putting what you need first right on top.',
+    keyCheck: 'Prevent overstowing (blocking earlier ports’ cargo) and keep deck stacks within weight limits.',
+    relatedLessonId: 'stowage_lashing',
+  },
+  {
+    id: 'yard_haulage_stacking',
+    stepOrder: 6,
+    stage: 'Yard & Special Cargo',
+    title: 'Road Haulage, 3D Yard Stacking & Grooming',
+    codes: ['ITV/AGV', 'RTG/RMG', 'Rehandles'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Yard Ops & TOS Dispatcher',
+    plainSummary:
+      'Shuttles travel strictly along paved roads to deliver boxes to yard blocks where RTG/RMG gantries stack them 4–5 high using Departure-Aware rules.',
+    everydayAnalogy:
+      'Organizing a tight outdoor closet so tomorrow’s jacket sits on top rather than buried at the bottom.',
+    keyCheck: 'Run Groom Stacks to cut wasted reshuffles (Rehandle Rate %) before peak trucks arrive.',
+    relatedLessonId: 'stacking',
+  },
+  {
+    id: 'transshipment_hub',
+    stepOrder: 7,
+    stage: 'Yard & Special Cargo',
+    title: 'Transshipment Buffer (Mother → Feeder)',
+    codes: ['T/S', 'Rollover Risk', 'Feeder Connect'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Transshipment Coordinator',
+    plainSummary:
+      'Hub terminals hold connecting boxes in temporary yard buffers so they transfer directly from mega "mother" ships onto smaller regional "feeder" vessels.',
+    everydayAnalogy:
+      'Connecting luggage moving from an international jet to a regional plane inside one airport.',
+    keyCheck: 'Track connecting feeder cutoffs tightly to avoid cargo rollovers onto next week’s sailing.',
+    relatedLessonId: 'transshipment_depot',
+  },
+  {
+    id: 'special_cargo_pti',
+    stepOrder: 8,
+    stage: 'Yard & Special Cargo',
+    title: 'Reefer PTI, IMDG Hazmat & OOG Cargo',
+    codes: ['Reefer PTI', 'IMDG', 'OOG Flat-Rack'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Reefer Tech & Safety Officer',
+    plainSummary:
+      'Frozen cargo plugs into powered racks after a Pre-Trip Inspection (PTI); hazardous goods follow IMDG segregation; oversized OOG cargo rides flat-racks.',
+    everydayAnalogy:
+      'Testing a freezer plug, separating chemicals from food, and giving wide loads their own lane.',
+    keyCheck: 'Restore Reefer shore power before temps rise above -14°C and isolate IMDG classes.',
+    relatedLessonId: 'reefer_customs',
+  },
+  {
+    id: 'empty_depot_cfs',
+    stepOrder: 9,
+    stage: 'Yard & Special Cargo',
+    title: 'Empty Container Depot, M&R & CFS',
+    codes: ['Empty Depot', 'M&R', 'CFS LCL'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Depot & CFS Manager',
+    plainSummary:
+      'Empty boxes go to dedicated depots for cleaning, repair (M&R), and grading, while Container Freight Stations (CFS) stuff or strip shared LCL cargo.',
+    everydayAnalogy:
+      'A wash-and-repair bay for returning moving crates alongside a sorting room for shared boxes.',
+    keyCheck: 'Maintain steady empty supply so exporters always have clean, seaworthy boxes ready.',
+    relatedLessonId: 'transshipment_depot',
+  },
+  {
+    id: 'customs_xray_edi',
+    stepOrder: 10,
+    stage: 'Gate, Customs & Commercial',
+    title: 'Customs EDI Clearance & X-Ray Inspection',
+    codes: ['Customs EDI', 'DLQ', 'VACIS / X-Ray'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Customs Broker & Security',
+    plainSummary:
+      'Authorities screen manifests electronically via EDI and pull flagged boxes through high-energy X-ray arches (VACIS) before releasing them to inland roads.',
+    everydayAnalogy:
+      'Passport control plus baggage X-ray before stepping out into the arrival hall.',
+    keyCheck: 'Keep Idempotent EDI Retry + DLQ enabled so network hiccups never drop clearance records.',
+    relatedLessonId: 'eir_demurrage',
+  },
+  {
+    id: 'gate_eir_demurrage',
+    stepOrder: 11,
+    stage: 'Gate, Customs & Commercial',
+    title: 'Gatehouse OCR, EIR Liability & Demurrage/Detention',
+    codes: ['EIR', 'CODECO', 'TAS', 'Demurrage', 'Detention'],
+    simStatus: 'REAL_WORLD_OPS',
+    ownerRole: 'Gatehouse & Commercial Ops',
+    plainSummary:
+      'Trucks arrive in TAS-scheduled slots, pass OCR cameras, verify seals, and receive a legal EIR receipt that logs damage and fires CODECO & Demurrage/Detention clocks.',
+    everydayAnalogy:
+      'Signing a rental-car scratch inspection sheet with timed return deadlines to avoid late fees.',
+    keyCheck: 'Keep TAS Backpressure ON during 3× surges to protect Truck Turn Time (TTT).',
+    relatedLessonId: 'eir_demurrage',
+  },
+  {
+    id: 'intermodal_cold_ironing',
+    stepOrder: 12,
+    stage: 'Gate, Customs & Commercial',
+    title: 'Intermodal Rail, Cold Ironing (AMP) & Bunkering',
+    codes: ['Rail Spur', 'AMP', 'Bunkering'],
+    simStatus: 'LIVE_IN_SIM',
+    ownerRole: 'Rail & Marine Services',
+    plainSummary:
+      'Bulk export trains load directly along the terminal rail spur while docked vessels plug into clean shore electricity (AMP) or refuel via bunker barges.',
+    everydayAnalogy:
+      'Loading suitcases onto one express train while plugging an RV into campground power to refuel.',
+    keyCheck: 'Balance rail consist cutoffs with road haulage so trains depart on time with zero lost boxes.',
+    relatedLessonId: 'gate_rail',
   },
 ];

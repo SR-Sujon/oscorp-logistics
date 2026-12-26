@@ -33,7 +33,7 @@ export function HeroPortPreview({
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-cyan-600" />
           </span>
           <span className="font-mono text-[10.5px] font-semibold tracking-wide text-slate-700">
-            52×31 PORT TOS TWIN
+            56×36 PORT TOS TWIN
           </span>
         </div>
 
@@ -118,8 +118,10 @@ export function HeroPortPreview({
             <rect x="361" y="70" width="18" height="9" rx="2" fill="#EA580C" />
           </g>
 
-          {/* Container Yard & Vertical Cross-Avenues */}
+          {/* Container Yard, Perimeter Road, Mid-Yard Boulevard & Vertical Cross-Avenue */}
           <rect x="0" y="108" width="520" height="94" fill="#F8FAFC" />
+          <rect x="4" y="108" width="16" height="94" fill="#E2E8F0" />
+          <rect x="4" y="150" width="512" height="10" fill="#E2E8F0" />
           <rect x="249" y="108" width="22" height="94" fill="#E2E8F0" />
           <line x1="260" y1="108" x2="260" y2="202" stroke="#94A3B8" strokeWidth="1" strokeDasharray="5 5" />
 
@@ -158,11 +160,12 @@ export function HeroPortPreview({
             <rect key={`hz-${i}`} x={290 + i * 38} y="175" width="30" height="12" rx="2" fill="#D97706" />
           ))}
 
-          {/* ITV Tractor with cab */}
+          {/* ITV Tractor centered at (0,0) so cab always leads forward around turns */}
           <g className="anim-itv-loop">
-            <rect x="120" y="88" width="18" height="10" rx="2" fill="#334155" />
-            <rect x="122" y="89.5" width="13" height="7" rx="1" fill="#0284C7" />
-            <rect x="139" y="88" width="8" height="10" rx="2" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1" />
+            <rect x="-13" y="-5" width="12" height="10" rx="2" fill="#334155" />
+            <rect x="-12" y="-3.5" width="10" height="7" rx="1" fill="#0284C7" />
+            <rect x="0" y="-5" width="8" height="10" rx="2" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1" />
+            <rect x="4" y="-3" width="3" height="6" rx="0.6" fill="#38BDF8" />
           </g>
 
           {/* Rail Spur */}
