@@ -238,7 +238,7 @@ export const PORT_MACHINES_GUIDE: PortMachineGuideEntry[] = [
     plainName: 'Reach Stacker',
     acronym: 'RS',
     category: 'Yard Fleet',
-    simStatus: 'REAL_WORLD_OPS',
+    simStatus: 'LIVE_IN_SIM',
     whatItLooksLike: 'Heavy industrial truck with a telescoping angled boom and top-lift spreader.',
     whatItDoes: 'Loads railcars, shifts empties in depots, and digs out odd boxes across 2–3 rows deep.',
     tip: 'Priced lower than an RTG gantry and highly maneuverable for intermodal yards and empty depots.',

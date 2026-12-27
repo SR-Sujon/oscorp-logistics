@@ -47,7 +47,7 @@ export const PortLeftHudDrawer = memo(function PortLeftHudDrawer({
   const badgeTotal = metrics.activeExceptions + manualPrompts.length;
 
   return (
-    <div className="relative flex h-full shrink-0 items-start">
+    <div className="relative flex max-h-full shrink-0 items-start">
       <div
         className={`absolute top-0 left-0 transition-all duration-200 ${
           open
@@ -71,10 +71,10 @@ export const PortLeftHudDrawer = memo(function PortLeftHudDrawer({
       </div>
 
       <aside
-        className={`flex max-h-full w-60 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg transition-all duration-200 ${
+        className={`flex max-h-full flex-col overflow-hidden rounded-2xl border bg-white transition-all duration-200 ${
           open
-            ? 'translate-x-0 opacity-100'
-            : 'pointer-events-none -translate-x-6 opacity-0'
+            ? 'w-60 translate-x-0 border-slate-200 opacity-100 shadow-lg'
+            : 'pointer-events-none h-8 w-0 -translate-x-6 border-transparent opacity-0 shadow-none'
         }`}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">

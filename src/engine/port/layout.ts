@@ -1,6 +1,7 @@
 import type {
   Berth,
   GateLane,
+  LandsideCrane,
   PortLayoutId,
   PortLayoutMeta,
   StsCrane,
@@ -169,6 +170,7 @@ export interface PortBlueprint {
   yardStacks: Record<string, YardStack>;
   yardStackList: YardStack[];
   yardCranes: YardCrane[];
+  landsideCranes: LandsideCrane[];
   tractors: YardTractor[];
   verticalAvenues: number[];
   gateLanes: GateLane[];
@@ -391,6 +393,94 @@ export function buildPortBlueprint(layoutId: PortLayoutId): PortBlueprint {
     });
   }
 
+  // Landside Cranes: Intermodal Rail Gantry (RAIL-RMG) + Gate Reach Stackers (RS-1 / RS-2)
+  const landsideCranes: LandsideCrane[] = [];
+  if (spec.hasRail) {
+    landsideCranes.push({
+      id: 'RAIL-RMG-1',
+      label: 'RAIL-RMG',
+      kind: 'RAIL_RMG',
+      x: 20.0,
+      y: RAIL_TRACK_Y - 0.55,
+      minX: 6.0,
+      maxX: 46.0,
+      targetX: 20.0,
+      speed: 3.2,
+      trolleyY: RAIL_TRACK_Y - 0.55,
+      fromY: RAIL_TRACK_Y - 1.15,
+      toY: RAIL_TRACK_Y,
+      state: 'IDLE',
+      activeContainer: null,
+      timerSec: 0,
+      totalTimerSec: 0,
+      movesCompleted: 0,
+    });
+  }
+  const rsY = TRUCK_TRANSFER_Y - 0.9;
+  if (spec.gateLaneCount <= 3) {
+    landsideCranes.push({
+      id: 'RS-1',
+      label: 'RS-1',
+      kind: 'REACH_STACKER',
+      x: 14.8,
+      y: rsY,
+      minX: 4.5,
+      maxX: 28.0,
+      targetX: 14.8,
+      speed: 3.8,
+      trolleyY: rsY,
+      fromY: rsY,
+      toY: TRUCK_TRANSFER_Y,
+      state: 'IDLE',
+      activeContainer: null,
+      timerSec: 0,
+      totalTimerSec: 0,
+      movesCompleted: 0,
+    });
+  } else {
+    // Disjoint left & right Reach Stacker zones so two handlers never overlap
+    landsideCranes.push(
+      {
+        id: 'RS-1',
+        label: 'RS-1',
+        kind: 'REACH_STACKER',
+        x: 11.0,
+        y: rsY,
+        minX: 4.5,
+        maxX: 19.5,
+        targetX: 11.0,
+        speed: 3.8,
+        trolleyY: rsY,
+        fromY: rsY,
+        toY: TRUCK_TRANSFER_Y,
+        state: 'IDLE',
+        activeContainer: null,
+        timerSec: 0,
+        totalTimerSec: 0,
+        movesCompleted: 0,
+      },
+      {
+        id: 'RS-2',
+        label: 'RS-2',
+        kind: 'REACH_STACKER',
+        x: 30.0,
+        y: rsY,
+        minX: 21.5,
+        maxX: 42.5,
+        targetX: 30.0,
+        speed: 3.8,
+        trolleyY: rsY,
+        fromY: rsY,
+        toY: TRUCK_TRANSFER_Y,
+        state: 'IDLE',
+        activeContainer: null,
+        timerSec: 0,
+        totalTimerSec: 0,
+        movesCompleted: 0,
+      }
+    );
+  }
+
   return {
     layoutId,
     width: PORT_GRID_WIDTH,
@@ -402,6 +492,7 @@ export function buildPortBlueprint(layoutId: PortLayoutId): PortBlueprint {
     yardStacks,
     yardStackList,
     yardCranes,
+    landsideCranes,
     tractors,
     verticalAvenues,
     gateLanes,

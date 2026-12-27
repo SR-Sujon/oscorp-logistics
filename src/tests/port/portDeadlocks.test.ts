@@ -33,6 +33,7 @@ function countContainers(state: PortSimulationState): number {
   }
   for (const tr of state.trucks) {
     if (tr.container) total += 1;
+    if (tr.pendingImportContainer) total += 1;
   }
   for (const v of state.vessels) {
     total += v.importManifest.length;
@@ -434,7 +435,8 @@ describe('Port TOS Deadlock & Container Conservation Guarantees', () => {
           if (
             (t.dwellTimerSec ?? 0) > 0 ||
             t.state === 'WAITING_CRANE' ||
-            t.state === 'WAITING_YARD_CRANE'
+            t.state === 'WAITING_YARD_CRANE' ||
+            t.state === 'WAITING_RAIL_CRANE'
           ) {
             if ((t.dwellTimerSec ?? 0) > 0) sawDwell = true;
             stuckSec.set(t.id, 0);
@@ -620,5 +622,36 @@ describe('Port TOS Deadlock & Container Conservation Guarantees', () => {
       }
       expect(violations).toEqual([]);
     }
+  });
+
+  it('smoothly operates RAIL-RMG and disjoint Reach Stackers for rail and gate transfers', () => {
+    const dt = 1 / 15;
+    const state = createInitialPortSimulation('INTERMODAL_GATEWAY', {
+      manualOperations: false,
+      seed: 505,
+    });
+
+    const railRmg = state.landsideCranes.find((c) => c.kind === 'RAIL_RMG');
+    const stackers = state.landsideCranes.filter((c) => c.kind === 'REACH_STACKER');
+    expect(railRmg).toBeDefined();
+    expect(stackers).toHaveLength(2);
+    expect(stackers[0].maxX).toBeLessThan(stackers[1].minX);
+
+    const prevX = new Map<string, number>();
+    for (const lc of state.landsideCranes) prevX.set(lc.id, lc.x);
+
+    for (let step = 0; step < Math.round(120 / dt); step++) {
+      stepPortSimulation(state, dt, { skipMetrics: step % 10 !== 0 });
+      for (const lc of state.landsideCranes) {
+        const dx = Math.abs(lc.x - (prevX.get(lc.id) ?? lc.x));
+        expect(dx).toBeLessThanOrEqual(lc.speed * dt + 0.05);
+        prevX.set(lc.id, lc.x);
+      }
+    }
+
+    expect(railRmg!.movesCompleted).toBeGreaterThan(0);
+    expect(stackers.reduce((sum, s) => sum + s.movesCompleted, 0)).toBeGreaterThan(0);
+    expect(state.railTeuLoaded).toBeGreaterThan(0);
+    expect(state.trucksServed).toBeGreaterThan(0);
   });
 });

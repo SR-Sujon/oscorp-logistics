@@ -96,6 +96,7 @@ export interface Vessel {
   cutoffSec: number;
   awaitingAction?: 'BERTH' | 'DISPATCH' | null;
   dispatchTimerSec?: number;
+  overdueWarned?: boolean;
 }
 
 export type StsCraneState =
@@ -151,6 +152,30 @@ export interface YardCrane {
   rehandlesCount: number;
 }
 
+export type LandsideCraneKind = 'RAIL_RMG' | 'REACH_STACKER';
+export type LandsideCraneState = 'IDLE' | 'MOVING' | 'LOADING' | 'UNLOADING';
+
+export interface LandsideCrane {
+  id: string;
+  label: string;
+  kind: LandsideCraneKind;
+  x: number;
+  y: number;
+  minX: number;
+  maxX: number;
+  targetX: number;
+  speed: number;
+  trolleyY: number;
+  fromY: number;
+  toY: number;
+  state: LandsideCraneState;
+  activeContainer?: Container | null;
+  assignedEntityId?: string;
+  timerSec: number;
+  totalTimerSec: number;
+  movesCompleted: number;
+}
+
 export type YardTractorState =
   | 'IDLE'
   | 'TO_QUAY'
@@ -158,7 +183,8 @@ export type YardTractorState =
   | 'TO_YARD'
   | 'TO_RAIL'
   | 'WAITING_CRANE'
-  | 'WAITING_YARD_CRANE';
+  | 'WAITING_YARD_CRANE'
+  | 'WAITING_RAIL_CRANE';
 
 export interface YardTractor {
   id: string;
@@ -219,6 +245,8 @@ export interface DrayageTruck {
   targetStackId?: string;
   arrivedAtSec: number;
   dwellTimerSec: number;
+  transferStarted?: boolean;
+  pendingImportContainer?: Container | null;
   customsBlocked?: boolean;
   blockedContainerId?: string;
 }
@@ -465,6 +493,7 @@ export interface PortSimulationState {
   yardStacks: Record<string, YardStack>;
   yardStackList: YardStack[];
   yardCranes: YardCrane[];
+  landsideCranes: LandsideCrane[];
   tractors: YardTractor[];
   verticalAvenues: number[];
   gateLanes: GateLane[];
@@ -494,6 +523,7 @@ export interface PortSimulationState {
   railTeuLoaded: number;
   cranesRepairedCount: number;
   incidentsResolvedCount: number;
+  manualActionsCount: number;
   ediRetryAccumulatorSec: number;
   telemetry: PortTelemetryPoint[];
   telemetryAccumulatorSec: number;
