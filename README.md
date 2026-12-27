@@ -7,7 +7,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-83_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-85_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
 
 **Live Demo:** [`oscorp-logistics.vercel.app`](https://oscorp-logistics.vercel.app) · **Author:** Saidur Rahman Sujon ([sr-sujon.com](https://sr-sujon.com)) · Author of [*Architecting for Scale & Chaos*](https://sujoncyb.gumroad.com/l/the-solution-architects-handbook)
 
@@ -102,7 +102,7 @@ Built on an isolated, framework-agnostic **`56 × 36` logical grid** inside `src
 ### Physics Realism, Deadlock Freedom & Visual Clarity
 * **Acyclic Two-Lane Shipping Channel (Zero Deadlocks):** Separates the **Outer Fairway (`FAIRWAY_Y = 1.7`, committed north of `3.55`, one-way east)** from recessed **Berth Pockets (`BERTH_POCKET_Y = 5.9`)** with a hold line (`3.55–4.05`). Vessels follow a 5-phase lifecycle (**`APPROACHING` → `DOCKING` → `BERTHED` → `UNDOCKING` → `DEPARTING`**) with a DAG right-of-way guarantee: undocking ships yield *only* south of `3.55` (with extra `+4.2` upstream clearance for oncoming traffic) and commit uninterrupted once cleared, while Eastbound fairway ships never stop for holding ships—eliminating staggered dual/triple dispatch freezes.
 * **Disjoint Cargo-Deck STS Cranes & Synchronized Under-Crane Handoff:** Each berth partitions its vessel's container-bay deck span (clearing both stern bridge and bow taper) into non-overlapping per-crane rail zones with physical bumper separation (`STS_MIN_SEPARATION = 2.0`), deterministic phase-based trolley animation, and subtle bay repositioning. STS cranes **wait** until an assigned tractor physically arrives in `WAITING_CRANE` underneath the spreader before discharging, support **physical `EXPORT_HAUL` (`Yard → RTG/RMG → Tractor → STS → Vessel`)** and **true Dual-Cycling**, keep working through the `18s` cutoff dispatch alert, and conserve 100% of in-flight containers across crane faults or vessel departures.
-* **Smooth Non-Teleporting RTG/RMG Yard Cranes:** Yard gantries roll realistically along block rails (`2.2` cells/s RTG, `3.4` cells/s RMG) to pre-position for approaching tractors. Trucks physically wait in `WAITING_YARD_CRANE` (with an amber cab sync beacon) until aligned; the trolley then lifts and carries the rendered corrugated container between the truck transfer lane and exact stack row (`1.45s` ITV / `1.15s` AGV).
+* **Smooth Non-Teleporting RTG/RMG & Landside Lifting Cranes:** Yard gantries roll realistically along block rails (`2.2` cells/s RTG, `3.4` cells/s RMG) to pre-position for approaching tractors (`WAITING_YARD_CRANE`). On the landside, a synchronized **Intermodal Rail Gantry (`RAIL-RMG`)** loads flatbed railcars from `WAITING_RAIL_CRANE` tractors, while disjoint **Landside Reach Stackers (`RS-1` / `RS-2`)** extend telescopic booms to load/unload gatehouse drayage semi-trucks (`YARD_TRANSFER`).
 * **Multi-Lane Roads, Distanced Staging Bay & Smooth Steering:** `buildOrthogonalRoadPath` routes **ITVs (`2.8` cells/s)** and **AGVs (`3.4` cells/s)** from the distanced central **Tractor Staging Bay (`TRACTOR_STANDBY_Y = 20.3`)** across a **dedicated Crane Loading Bay (`9.7`)**, **4-Lane Quay Apron Highway** (express/local per direction, double-amber centerline), **wide perimeter ring roads & interior cross-avenues** (`±0.55` inner / `±1.1` express lanes), and **2-Lane Rail Apron** (`26.75` / `27.55`)—with `lerpAngle` smooth steering (`renderHeadingRad`), `0.62×` corner deceleration, polite yielding (`2.4s` watchdog), and exact wait-graph cycle breaking. `GATE_OUT` drayage trucks yield cleanly at the highway merge band; Customs EDI DLQ retry unblocks **both** `DROP_EXPORT` and `PICKUP_IMPORT` trucks; and rail-bound tractors automatically **re-stack export boxes** if the train departs mid-haul.
 * **Recognizable Fleet & Cargo Art + Collapsible Legend:**
   * **Container Ships:** Tapered bulbous bow, red waterline trim, white aft bridge + cyan windows + funnel, corrugated deck bays, mooring lines when berthed, animated wake trails when moving, and **high-contrast dark navy pill labels**.
@@ -136,12 +136,12 @@ Built on an isolated, framework-agnostic **`56 × 36` logical grid** inside `src
 ### 6-Mission Progressive Port Campaign (`P01–P06`)
 | Code | Mission | Tier | Shift | Layout | Key Objectives & Challenges |
 | :-: | :--- | :--- | :-: | :--- | :--- |
-| **P01** | **First Vessel Call** | Easy | `90s` | `FEEDER_PORT` | Berth feeder ship, handle `≥ 10 TEU`, serve `≥ 2` gate trucks, Berth SLA `≥ 85%` |
-| **P02** | **The Rehandle Trap** | Easy+ | `120s` | `FEEDER_PORT` | Scrambled yard; run `Yard Grooming` + `Departure-Aware`, `≥ 16 TEU`, Rehandle Rate `≤ 18%` |
-| **P03** | **Dual-Cycle Express** | Medium | `150s` | `DEEPWATER_HUB` | Unlock `Dual-Cycling` & `Pooled` ITVs; `≥ 2` dual-cycles, `≥ 24 TEU`, Berth SLA `≥ 85%` |
-| **P04** | **Cold Chain & Customs** | Hard | `170s` | `DEEPWATER_HUB` | Scripted `Reefer Power Trip` + `EDI Outage`; resolve `≥ 2` incidents, `0` DLQ, Reefer SLA `≥ 85%` |
-| **P05** | **Intermodal Gridlock** | Very Hard | `200s` | `INTERMODAL_GATEWAY` | `3×` surge + `STS Crane Fault`; repair crane, `≥ 30 TEU`, Avg Truck Turn `≤ 35s` |
-| **P06** | **Typhoon Mega-Call** | Boss | `240s` | `AUTOMATED_RMG` | Wind + Crane Fault + EDI Outage + Reefer Trip + `3×` Surge; `≥ 38 TEU`, `≥ 3` resolved, Rehandle `≤ 20%`, `0` DLQ |
+| **P01** | **First Vessel Call** | Easy | `110s` | `FEEDER_PORT` | Berth & turn `≥ 1` ship, `≥ 16 TEU`, clear Wind Gust, Berth SLA `≥ 85%` |
+| **P02** | **The Rehandle Trap** | Easy+ | `130s` | `FEEDER_PORT` | Scrambled yard; run `Yard Grooming`, repair Crane Fault, turn `≥ 1` ship, `≥ 18 TEU`, Rehandle `≤ 18%` |
+| **P03** | **Dual-Cycle Express** | Medium | `155s` | `DEEPWATER_HUB` | Enable `Dual-Cycling` & `Pooled` ITVs; `≥ 2` dual-cycles, turn `≥ 1` ship, `≥ 24 TEU`, clear Wind, SLA `≥ 85%` |
+| **P04** | **Cold Chain & Customs** | Hard | `175s` | `DEEPWATER_HUB` | Scripted `Reefer Power Trip` + `EDI Outage`; turn `≥ 1` ship, resolve `≥ 2` incidents, `0` DLQ, Reefer SLA `≥ 85%` |
+| **P05** | **Intermodal Gridlock** | Very Hard | `200s` | `INTERMODAL_GATEWAY` | `3×` surge + `STS Crane Fault` + Wind; repair crane, turn `≥ 1` ship, load `≥ 4 TEU` rail, Truck Turn `≤ 35s` |
+| **P06** | **Typhoon Mega-Call** | Boss | `240s` | `AUTOMATED_RMG` | Wind + Crane Fault + EDI Outage + Reefer Trip + `3×` Surge; turn `≥ 2` ships, `≥ 36 TEU`, `≥ 3` resolved, Rehandle `≤ 20%` & `0` DLQ |
 
 ### Beginner-Friendly Port Guide (5 Tabs + 10 Animated Lessons)
 * **`Port Guide` Modal (`PortOperationalGuideModal.tsx`):** Accessible inside `/port` with 5 lazy-loaded tabs clearly tagging **`LIVE IN SIM`** vs. **`REAL-WORLD OPS`**:
@@ -182,7 +182,7 @@ flowchart TD
 ## 5. Tech Stack & Project Structure
 
 * **Frontend:** React 19, TypeScript 5.8 (Strict), Tailwind CSS v4, Lucide Icons
-* **Simulation & Testing:** Pure TypeScript (`src/engine/` & `src/engine/port/`) + Vitest 3 (**`83` tests across `18` suites**)
+* **Simulation & Testing:** Pure TypeScript (`src/engine/` & `src/engine/port/`) + Vitest 3 (**`85` tests across `18` suites**)
 * **Build Tooling:** Vite 7 (route-level & modal-level `React.lazy` code-splitting; initial entry chunk **`300.54 kB` / `88.30 kB` gzip**)
 
 ```text
@@ -234,11 +234,11 @@ oscorp-logistics/
 │   │       ├── PortPlayPage.tsx              # Fixed-viewport TOS Control Tower & shortcuts
 │   │       ├── PortDualComparePage.tsx       # Side-by-side Terminal A vs B benchmark
 │   │       ├── PortTopBar.tsx, PortKpiStrip.tsx, PortLeftHudDrawer.tsx, PortControlSidebar.tsx (React.memo)
-│   │       ├── PortMissionHudBar.tsx         # Mission timer, objectives & debrief modal
+│   │       ├── PortMissionHudBar.tsx         # Top-left Mission Objectives & timer panel + debrief modal
 │   │       ├── PortTutorialsPanel.tsx        # 10 interactive 3-phase animated SVG Port lessons
 │   │       ├── PortTutorialsModal.tsx        # Modal wrapper for Homepage Port Basics
 │   │       └── PortOperationalGuideModal.tsx # 5-tab Port Guide (Basics, Lifecycle, Machines, Playbooks, Glossary)
-│   └── tests/                                # Vitest suite (18 files, 83 tests)
+│   └── tests/                                # Vitest suite (18 files, 85 tests)
 │       ├── pathfinding.test.ts, simulation.test.ts, wms.test.ts, chaos.test.ts
 │       ├── trucks.test.ts, wmsPhysics.test.ts, missions.test.ts, comparison.test.ts
 │       ├── practice.test.ts, helpContent.test.ts, catalogSync.test.ts

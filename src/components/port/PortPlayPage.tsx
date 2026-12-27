@@ -588,24 +588,6 @@ export function PortPlayPage({
 
       {topHudOpen && (
         <div className="relative z-20 shrink-0 border-b border-slate-200 bg-white">
-          {missionRef.current && (
-            <PortMissionHudBar
-              mission={missionRef.current}
-              simSeconds={ui.simSeconds}
-              objectives={ui.objectives}
-              latestAlert={latestAlert}
-              onFinishEarly={() => {
-                const m = missionRef.current;
-                if (!m) return;
-                const graded = gradePortMissionResult(simRef.current, m);
-                resultRef.current = graded;
-                setMissionResult(graded);
-                setIsPlaying(false);
-                onCompleteRef.current(graded);
-                syncUi();
-              }}
-            />
-          )}
           <PortKpiStrip metrics={ui.metrics} telemetry={ui.telemetry} compact />
         </div>
       )}
@@ -624,9 +606,19 @@ export function PortPlayPage({
           isPlaying={isPlaying}
         />
 
-        {/* Floating Left HUD */}
-        <div className="pointer-events-none absolute inset-y-3 left-3 z-20 flex flex-col">
-          <div className="pointer-events-auto h-full">
+        {/* Floating Left HUD (Mission Objectives on top + Terminal Monitor below) */}
+        <div className="pointer-events-none absolute inset-y-3 left-3 z-20 flex flex-col gap-2.5">
+          {missionRef.current && (
+            <div className="pointer-events-auto min-h-0 shrink">
+              <PortMissionHudBar
+                mission={missionRef.current}
+                simSeconds={ui.simSeconds}
+                objectives={ui.objectives}
+                latestAlert={latestAlert}
+              />
+            </div>
+          )}
+          <div className="pointer-events-auto min-h-0 shrink">
             <PortLeftHudDrawer
               open={leftHudOpen}
               onToggle={handleToggleLeftHud}

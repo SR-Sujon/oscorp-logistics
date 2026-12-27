@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "src/components/HomePage.tsx": {
-    "mtime": 1798293325.77898,
-    "seen": 1798293351.3403864,
-    "ast_hash": "61572ba87ed5cdb15f66a075ec225710",
+    "mtime": 1798306300.1683476,
+    "seen": 1798359000.9121635,
+    "ast_hash": "2c07fdf8b92e3da0c98629eed3adfd06",
     "semantic_hash": ""
   },
   "src/components/InfoTooltip.tsx": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798293326.8336055,
-    "seen": 1798293351.3409011,
-    "ast_hash": "a3e88211b50e8f1c49c40150476fbb99",
+    "mtime": 1798358992.4939325,
+    "seen": 1798359000.9125037,
+    "ast_hash": "67396c3540e463d9e85865568619e5a2",
     "semantic_hash": ""
   },
   "index.html": {
@@ -354,9 +354,9 @@
     "semantic_hash": ""
   },
   "src/components/port/PortCanvas.tsx": {
-    "mtime": 1798289698.4759424,
-    "seen": 1798293351.3404937,
-    "ast_hash": "67d548b76ed97cce9a70046d5a250682",
+    "mtime": 1798346295.8141873,
+    "seen": 1798359000.912242,
+    "ast_hash": "c0dc06581a5cd22e4b88902a54c982a9",
     "semantic_hash": ""
   },
   "src/components/port/PortControlSidebar.tsx": {
@@ -378,15 +378,15 @@
     "semantic_hash": ""
   },
   "src/components/port/PortLeftHudDrawer.tsx": {
-    "mtime": 1798193090.9544637,
-    "seen": 1798265231.8964612,
-    "ast_hash": "e2131a7f7376efaded822679801fa77b",
+    "mtime": 1798354361.7022648,
+    "seen": 1798359000.912258,
+    "ast_hash": "d3c30985e8bbed1c665aaf947610a42a",
     "semantic_hash": ""
   },
   "src/components/port/PortMissionHudBar.tsx": {
-    "mtime": 1798184117.4061096,
-    "seen": 1798265231.8964677,
-    "ast_hash": "336f91e04d8bd5adbcf6fdbea125c639",
+    "mtime": 1798355180.4590216,
+    "seen": 1798359000.9122615,
+    "ast_hash": "1f08e1522ab1195e8693cf550532b3f1",
     "semantic_hash": ""
   },
   "src/components/port/PortOperationalGuideModal.tsx": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "src/components/port/PortPlayPage.tsx": {
-    "mtime": 1798287469.2850459,
-    "seen": 1798293351.3405347,
-    "ast_hash": "e8837bd69718b3bce2f8733d18ce7a2a",
+    "mtime": 1798355180.9457977,
+    "seen": 1798359000.912269,
+    "ast_hash": "3709b52d509c1b09d33d1880f2807e33",
     "semantic_hash": ""
   },
   "src/components/port/PortTopBar.tsx": {
@@ -426,15 +426,15 @@
     "semantic_hash": ""
   },
   "src/data/portHelpContent.ts": {
-    "mtime": 1798268635.8829894,
-    "seen": 1798293351.3405755,
-    "ast_hash": "c6c7288521d24ab111d2fe55e5d9bdf9",
+    "mtime": 1798346296.2439132,
+    "seen": 1798359000.9122975,
+    "ast_hash": "051519c8f01787f4cd36937a582326dd",
     "semantic_hash": ""
   },
   "src/data/portMissionCatalog.ts": {
-    "mtime": 1798192988.976671,
-    "seen": 1798265231.8965414,
-    "ast_hash": "3544c9a1ef56556fe6f80ceb496a67f3",
+    "mtime": 1798348908.7821786,
+    "seen": 1798359000.9123008,
+    "ast_hash": "245662753d81f2db2fad2f9a6fd4f887",
     "semantic_hash": ""
   },
   "src/data/portTutorials.ts": {
@@ -456,15 +456,15 @@
     "semantic_hash": ""
   },
   "src/engine/port/layout.ts": {
-    "mtime": 1798290562.288153,
-    "seen": 1798293351.340638,
-    "ast_hash": "cc2f3cc42014403f91cf5785f1b44d3a",
+    "mtime": 1798346250.439266,
+    "seen": 1798359000.9123416,
+    "ast_hash": "1ccee9e11b0b498973443ae1a6429321",
     "semantic_hash": ""
   },
   "src/engine/port/missions.ts": {
-    "mtime": 1798183960.6609733,
-    "seen": 1798265231.896624,
-    "ast_hash": "3c0df99e92266ffc3a9a809990c82da4",
+    "mtime": 1798348908.4195306,
+    "seen": 1798359000.9123452,
+    "ast_hash": "02edbe60013bb6cb07ebd9d8a2268f2a",
     "semantic_hash": ""
   },
   "src/engine/port/scenarios.ts": {
@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "src/engine/port/simulation.ts": {
-    "mtime": 1798290563.5648668,
-    "seen": 1798293351.3406549,
-    "ast_hash": "d285d3da9ff31816268e262dc92c2c72",
+    "mtime": 1798348956.165248,
+    "seen": 1798359000.9123528,
+    "ast_hash": "c970c7e6f8bc7fc5ede4560777bc9286",
     "semantic_hash": ""
   },
   "src/engine/port/tos.ts": {
@@ -486,9 +486,9 @@
     "semantic_hash": ""
   },
   "src/engine/port/types.ts": {
-    "mtime": 1798289594.4282563,
-    "seen": 1798293351.3406675,
-    "ast_hash": "d81d667f409dd50652fac8aee30d55dc",
+    "mtime": 1798348907.8139906,
+    "seen": 1798359000.9123647,
+    "ast_hash": "3ff6088076d11b54f21e1114bdbddebc",
     "semantic_hash": ""
   },
   "src/tests/catalogSync.test.ts": {
@@ -516,9 +516,9 @@
     "semantic_hash": ""
   },
   "src/tests/port/portDeadlocks.test.ts": {
-    "mtime": 1798290564.304243,
-    "seen": 1798293351.3407803,
-    "ast_hash": "20d705f420e794c9fcdb85f855694b78",
+    "mtime": 1798346296.6431372,
+    "seen": 1798359000.9124434,
+    "ast_hash": "82b84809fb82534eca8e5b60f458c2bb",
     "semantic_hash": ""
   },
   "src/tests/port/portHelpContent.test.ts": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "src/tests/port/portMissions.test.ts": {
-    "mtime": 1798184194.3470073,
-    "seen": 1798265231.8968222,
-    "ast_hash": "d173584d33a5aa68f8ba570c8ebd5620",
+    "mtime": 1798348909.0888925,
+    "seen": 1798359000.912451,
+    "ast_hash": "c17ae0a6a804811194195861c6539d0c",
     "semantic_hash": ""
   },
   "src/tests/port/portSimulation.test.ts": {

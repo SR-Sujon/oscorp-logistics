@@ -18,6 +18,7 @@ import {
 import type {
   Container,
   DrayageTruck,
+  LandsideCrane,
   PortManualActionKind,
   PortSelectedEntity,
   PortSimulationState,
@@ -498,9 +499,11 @@ function drawTractor(
     );
   }
 
-  // Visual sync indicator when politely waiting for STS or RTG/RMG crane
+  // Visual sync indicator when politely waiting for STS, RTG/RMG, or Rail RMG crane
   if (
-    (t.state === 'WAITING_CRANE' || t.state === 'WAITING_YARD_CRANE') &&
+    (t.state === 'WAITING_CRANE' ||
+      t.state === 'WAITING_YARD_CRANE' ||
+      t.state === 'WAITING_RAIL_CRANE') &&
     (t.dwellTimerSec ?? 0) <= 0
   ) {
     ctx.fillStyle = '#F59E0B';
@@ -632,6 +635,129 @@ function drawRailTrain(
     x0 + carsArea / 2,
     y0 - 3
   );
+  ctx.textAlign = 'left';
+}
+
+function drawLandsideCrane(
+  ctx: CanvasRenderingContext2D,
+  lc: LandsideCrane,
+  px: (x: number) => number,
+  py: (y: number) => number,
+  cell: number
+) {
+  const cx = px(lc.x);
+  if (lc.kind === 'RAIL_RMG') {
+    const topY = py(RAIL_TRACK_Y - 1.5);
+    const botY = py(RAIL_TRACK_Y + 0.72);
+    const halfSpan = Math.max(5.5, cell * 0.42);
+    const color = lc.state === 'LOADING' ? '#059669' : '#4F46E5';
+
+    // Steel H-frame gantry legs spanning the rail apron and intermodal track
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lc.state === 'IDLE' ? 1.8 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - halfSpan * 0.7, topY);
+    ctx.lineTo(cx - halfSpan * 0.7, botY);
+    ctx.moveTo(cx + halfSpan * 0.7, topY);
+    ctx.lineTo(cx + halfSpan * 0.7, botY);
+    ctx.stroke();
+
+    // Rail bogies
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(cx - halfSpan, topY - 2, halfSpan * 2, 4);
+    ctx.fillRect(cx - halfSpan, botY - 2, halfSpan * 2, 4);
+
+    // Moving spreader trolley & lifted corrugated container
+    const ty = py(lc.trolleyY);
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - halfSpan * 0.9, ty - 4, halfSpan * 1.8, 8);
+    if (lc.activeContainer) {
+      drawCorrugatedBox(
+        ctx,
+        cx - cell * 0.65,
+        ty - cell * 0.3,
+        cell * 1.3,
+        cell * 0.6,
+        containerColor(lc.activeContainer)
+      );
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(cx - cell * 0.67, ty - cell * 0.32, cell * 1.34, cell * 0.64);
+    }
+
+    ctx.fillStyle = '#312E81';
+    ctx.font = `700 ${Math.max(6, cell * 0.27)}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(lc.label, cx, botY + Math.max(7, cell * 0.32));
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  // REACH_STACKER: wheeled industrial chassis + extending telescopic boom over gate trailers
+  const by = py(lc.y);
+  const ty = py(lc.trolleyY);
+  const bodyW = cell * 1.3;
+  const bodyH = cell * 0.75;
+
+  // Heavy rubber tires
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(cx - bodyW * 0.44, by - bodyH * 0.56, cell * 0.34, cell * 0.18);
+  ctx.fillRect(cx + bodyW * 0.1, by - bodyH * 0.56, cell * 0.34, cell * 0.18);
+  ctx.fillRect(cx - bodyW * 0.44, by + bodyH * 0.38, cell * 0.34, cell * 0.18);
+  ctx.fillRect(cx + bodyW * 0.1, by + bodyH * 0.38, cell * 0.34, cell * 0.18);
+
+  // Body & counterweight
+  ctx.fillStyle = '#EA580C';
+  ctx.strokeStyle = '#7C2D12';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(cx - bodyW / 2, by - bodyH / 2, bodyW, bodyH, 2.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Yellow rear counterweight stripe & cab glass
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(cx - bodyW * 0.44, by - bodyH * 0.4, bodyW * 0.88, cell * 0.14);
+  ctx.fillStyle = '#7DD3FC';
+  ctx.fillRect(cx - cell * 0.18, by + cell * 0.04, cell * 0.36, cell * 0.22);
+
+  // Extending telescopic steel boom toward trailer
+  const boomEndY = ty;
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = Math.max(2.2, cell * 0.2);
+  ctx.beginPath();
+  ctx.moveTo(cx, by - cell * 0.08);
+  ctx.lineTo(cx, boomEndY);
+  ctx.stroke();
+
+  // Spreader head bar
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(cx - cell * 0.45, boomEndY - 2, cell * 0.9, 4);
+
+  // Live carried container on spreader
+  if (lc.activeContainer) {
+    drawCorrugatedBox(
+      ctx,
+      cx - cell * 0.42,
+      boomEndY - cell * 0.55,
+      cell * 0.84,
+      cell * 1.1,
+      containerColor(lc.activeContainer)
+    );
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(
+      cx - cell * 0.44,
+      boomEndY - cell * 0.57,
+      cell * 0.88,
+      cell * 1.14
+    );
+  }
+
+  ctx.fillStyle = '#9A3412';
+  ctx.font = `700 ${Math.max(5.8, cell * 0.26)}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText(lc.label, cx, by - bodyH * 0.68);
   ctx.textAlign = 'left';
 }
 
@@ -1415,6 +1541,11 @@ export const PortCanvas = memo(function PortCanvas({
         drawDrayageTruck(ctx, tr, px, py, cell);
       }
 
+      // Landside Lifting Equipment: Intermodal Rail RMG + Gate Reach Stackers (drawn over trains/trucks)
+      for (const lc of state.landsideCranes) {
+        drawLandsideCrane(ctx, lc, px, py, cell);
+      }
+
       // Locate Radar Ping
       if (ping && hasActivePing) {
         const age = (performance.now() - ping.triggeredAt) / 1000;
@@ -1709,6 +1840,14 @@ export const PortCanvas = memo(function PortCanvas({
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-amber-500" />
                 RTG / RMG
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-indigo-600" />
+                Rail RMG
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-orange-600" />
+                Reach Stkr
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-3.5 rounded-xs border border-slate-700 bg-white" />

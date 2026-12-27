@@ -78,9 +78,9 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
     id: 1,
     code: 'P01',
     title: 'First Vessel Call',
-    subtitle: 'Berth the feeder ship, discharge imports & clear gate trucks',
+    subtitle: 'Berth the feeder ship, clear wind gust, discharge & dispatch on time',
     difficulty: 'Easy',
-    durationSec: 90,
+    durationSec: 110,
     layoutId: 'FEEDER_PORT',
     rules: {
       allowChaosTab: false,
@@ -99,16 +99,30 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
     },
     objectives: [
       {
-        id: 'teu',
-        label: 'Handle Container Volume',
-        targetText: '≥ 10 TEU',
-        check: (s) => ({ current: s.teuHandled, target: 10, passed: s.teuHandled >= 10 }),
+        id: 'turn',
+        label: 'Turn Feeder Vessel',
+        targetText: '≥ 1 ship',
+        check: (s) => ({
+          current: s.vesselsTurned,
+          target: 1,
+          passed: s.vesselsTurned >= 1,
+        }),
       },
       {
-        id: 'trucks',
-        label: 'Serve Gate Trucks',
-        targetText: '≥ 2 trucks',
-        check: (s) => ({ current: s.trucksServed, target: 2, passed: s.trucksServed >= 2 }),
+        id: 'teu',
+        label: 'Handle Container Volume',
+        targetText: '≥ 16 TEU',
+        check: (s) => ({ current: s.teuHandled, target: 16, passed: s.teuHandled >= 16 }),
+      },
+      {
+        id: 'wind',
+        label: 'Clear Berth Wind Alert',
+        targetText: '≥ 1 resolved',
+        check: (s) => ({
+          current: s.incidentsResolvedCount,
+          target: 1,
+          passed: s.incidentsResolvedCount >= 1,
+        }),
       },
       {
         id: 'sla',
@@ -117,21 +131,28 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         check: (s) => ({
           current: s.metrics.berthSlaPct,
           target: 85,
-          passed: s.teuHandled >= 10 && s.metrics.berthSlaPct >= 85,
+          passed: s.vesselsTurned >= 1 && s.metrics.berthSlaPct >= 85,
         }),
       },
     ],
-    scriptedEvents: [],
+    scriptedEvents: [
+      {
+        id: 'p1-wind',
+        atSec: 30,
+        alertText: 'ALERT: High-wind gust slowing STS cranes! Click CLEAR WIND on map.',
+        apply: (s) => toggleHighWind(s, emitFor(s)),
+      },
+    ],
     lessonLearned:
-      'Every vessel call coordinates three synchronized loops: STS quay cranes, ITV yard haulage, and landside gatehouse trucks.',
+      'Every vessel call coordinates STS quay cranes, ITV yard haulage, and landside gatehouse trucks—delaying berth or dispatch directly drops your SLA.',
   },
   {
     id: 2,
     code: 'P02',
     title: 'The Rehandle Trap',
-    subtitle: 'Fix scrambled stacks with Departure-Aware stacking & Yard Grooming',
+    subtitle: 'Groom scrambled stacks, repair a crane fault & turn the vessel cleanly',
     difficulty: 'Easy+',
-    durationSec: 120,
+    durationSec: 130,
     layoutId: 'FEEDER_PORT',
     scrambleYard: true,
     rules: {
@@ -157,10 +178,16 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         check: (s) => ({ current: s.groomingsUsed, target: 1, passed: s.groomingsUsed >= 1 }),
       },
       {
+        id: 'turn',
+        label: 'Turn Feeder Vessel',
+        targetText: '≥ 1 ship',
+        check: (s) => ({ current: s.vesselsTurned, target: 1, passed: s.vesselsTurned >= 1 }),
+      },
+      {
         id: 'teu',
         label: 'Handle Container Volume',
-        targetText: '≥ 16 TEU',
-        check: (s) => ({ current: s.teuHandled, target: 16, passed: s.teuHandled >= 16 }),
+        targetText: '≥ 18 TEU',
+        check: (s) => ({ current: s.teuHandled, target: 18, passed: s.teuHandled >= 18 }),
       },
       {
         id: 'rehandle',
@@ -169,11 +196,18 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         check: (s) => ({
           current: s.metrics.rehandleRatePct,
           target: 18,
-          passed: s.grossMoves > 0 && s.metrics.rehandleRatePct <= 18,
+          passed: s.grossMoves >= 8 && s.metrics.rehandleRatePct <= 18,
         }),
       },
     ],
-    scriptedEvents: [],
+    scriptedEvents: [
+      {
+        id: 'p2-crane',
+        atSec: 28,
+        alertText: 'ALERT: STS crane drive fault! Click REPAIR CRANE on the quay wall.',
+        apply: (s) => triggerStsCraneFault(s, undefined, emitFor(s)),
+      },
+    ],
     lessonLearned:
       'Burying an urgent container under a later-departure box forces costly reshuffles. Departure-Aware stacking and off-peak grooming eliminate wasted gantry moves.',
   },
@@ -181,9 +215,9 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
     id: 3,
     code: 'P03',
     title: 'Dual-Cycle Express',
-    subtitle: 'Unlock Dual-Cycling STS cranes & Pooled ITVs across 3 berths',
+    subtitle: 'Enable Dual-Cycling & Pooled ITVs across 3 berths through wind alert',
     difficulty: 'Medium',
-    durationSec: 150,
+    durationSec: 155,
     layoutId: 'DEEPWATER_HUB',
     rules: {
       allowChaosTab: false,
@@ -212,6 +246,12 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         }),
       },
       {
+        id: 'turn',
+        label: 'Turn Deepwater Vessel',
+        targetText: '≥ 1 ship',
+        check: (s) => ({ current: s.vesselsTurned, target: 1, passed: s.vesselsTurned >= 1 }),
+      },
+      {
         id: 'teu',
         label: 'Handle Container Volume',
         targetText: '≥ 24 TEU',
@@ -224,11 +264,18 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         check: (s) => ({
           current: s.metrics.berthSlaPct,
           target: 85,
-          passed: s.teuHandled >= 24 && s.metrics.berthSlaPct >= 85,
+          passed: s.vesselsTurned >= 1 && s.metrics.berthSlaPct >= 85,
         }),
       },
     ],
-    scriptedEvents: [],
+    scriptedEvents: [
+      {
+        id: 'p3-wind',
+        atSec: 34,
+        alertText: 'ALERT: High-wind berth alert! Click CLEAR WIND to keep dual-cycling fast.',
+        apply: (s) => toggleHighWind(s, emitFor(s)),
+      },
+    ],
     lessonLearned:
       'Dual-cycling turns empty crane return swings into productive export loads, dramatically lifting Gross Moves Per Hour (GMPH).',
   },
@@ -238,7 +285,7 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
     title: 'Cold Chain & Customs',
     subtitle: 'Survive a Reefer power trip & Customs EDI outage with DLQ retry',
     difficulty: 'Hard',
-    durationSec: 170,
+    durationSec: 175,
     layoutId: 'DEEPWATER_HUB',
     startGuardrailsOff: true,
     rules: {
@@ -257,6 +304,12 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
       allowRetryDlq: true,
     },
     objectives: [
+      {
+        id: 'turn',
+        label: 'Turn Vessel On Schedule',
+        targetText: '≥ 1 ship',
+        check: (s) => ({ current: s.vesselsTurned, target: 1, passed: s.vesselsTurned >= 1 }),
+      },
       {
         id: 'resolve',
         label: 'Resolve Incidents',
@@ -284,7 +337,7 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         check: (s) => ({
           current: s.metrics.reeferCompliancePct,
           target: 85,
-          passed: s.teuHandled >= 12 && s.metrics.reeferCompliancePct >= 85,
+          passed: s.teuHandled >= 14 && s.metrics.reeferCompliancePct >= 85,
         }),
       },
     ],
@@ -309,7 +362,7 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
     id: 5,
     code: 'P05',
     title: 'Intermodal Gridlock',
-    subtitle: 'Absorb a 3× drayage surge & crane fault using TAS backpressure',
+    subtitle: 'Absorb a 3× surge, repair crane fault & load intermodal rail',
     difficulty: 'Very Hard',
     durationSec: 200,
     layoutId: 'INTERMODAL_GATEWAY',
@@ -342,10 +395,20 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         }),
       },
       {
-        id: 'teu',
-        label: 'Handle Container Volume',
-        targetText: '≥ 30 TEU',
-        check: (s) => ({ current: s.teuHandled, target: 30, passed: s.teuHandled >= 30 }),
+        id: 'turn',
+        label: 'Turn Intermodal Vessel',
+        targetText: '≥ 1 ship',
+        check: (s) => ({ current: s.vesselsTurned, target: 1, passed: s.vesselsTurned >= 1 }),
+      },
+      {
+        id: 'rail',
+        label: 'Load Intermodal Rail',
+        targetText: '≥ 4 TEU',
+        check: (s) => ({
+          current: s.railTeuLoaded,
+          target: 4,
+          passed: s.railTeuLoaded >= 4,
+        }),
       },
       {
         id: 'ttt',
@@ -354,7 +417,7 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         check: (s) => ({
           current: s.metrics.avgTruckTurnSec,
           target: 35,
-          passed: s.trucksServed >= 2 && s.metrics.avgTruckTurnSec <= 35,
+          passed: s.trucksServed >= 3 && s.metrics.avgTruckTurnSec <= 35,
         }),
       },
     ],
@@ -364,6 +427,12 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         atSec: 18,
         alertText: 'ALERT: STS crane drive fault! Click REPAIR CRANE on the quay wall.',
         apply: (s) => triggerStsCraneFault(s, undefined, emitFor(s)),
+      },
+      {
+        id: 'p5-wind',
+        atSec: 58,
+        alertText: 'ALERT: Gusting wind alert! Clear wind to maintain berth turnaround.',
+        apply: (s) => toggleHighWind(s, emitFor(s)),
       },
     ],
     lessonLearned:
@@ -401,10 +470,16 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
     },
     objectives: [
       {
+        id: 'turn',
+        label: 'Turn Mega-Hub Vessels',
+        targetText: '≥ 2 ships',
+        check: (s) => ({ current: s.vesselsTurned, target: 2, passed: s.vesselsTurned >= 2 }),
+      },
+      {
         id: 'teu',
         label: 'Handle Container Volume',
-        targetText: '≥ 38 TEU',
-        check: (s) => ({ current: s.teuHandled, target: 38, passed: s.teuHandled >= 38 }),
+        targetText: '≥ 36 TEU',
+        check: (s) => ({ current: s.teuHandled, target: 36, passed: s.teuHandled >= 36 }),
       },
       {
         id: 'resolve',
@@ -417,23 +492,17 @@ export const PORT_MISSIONS: PortMissionDefinition[] = [
         }),
       },
       {
-        id: 'rehandle',
-        label: 'Keep Rehandle Rate Low',
-        targetText: '≤ 20%',
+        id: 'rehandle_dlq',
+        label: 'Rehandle ≤ 20% & 0 DLQ',
+        targetText: '≤ 20% · 0 DLQ',
         check: (s) => ({
           current: s.metrics.rehandleRatePct,
           target: 20,
-          passed: s.grossMoves >= 10 && s.metrics.rehandleRatePct <= 20,
-        }),
-      },
-      {
-        id: 'dlq',
-        label: 'Zero Pending EDI DLQ',
-        targetText: '0 pending',
-        check: (s) => ({
-          current: s.metrics.dlqPending,
-          target: 0,
-          passed: s.incidentsResolvedCount >= 1 && s.metrics.dlqPending === 0,
+          passed:
+            s.grossMoves >= 10 &&
+            s.metrics.rehandleRatePct <= 20 &&
+            s.incidentsResolvedCount >= 1 &&
+            s.metrics.dlqPending === 0,
         }),
       },
     ],
@@ -541,11 +610,12 @@ export function gradePortMissionResult(
   const objectives = evaluatePortMissionObjectives(state, mission);
   const passedCount = objectives.filter((o) => o.passed).length;
   const total = objectives.length;
-  const passed = passedCount === total;
+  // Strict anti-AFK rule: passive gate trucks alone can NEVER pass a shift
+  const hasManualActivity = state.manualActionsCount > 0;
+  const passed = hasManualActivity && passedCount === total;
 
-  // Strict zero score if no meaningful activity occurred (anti-AFK)
   const score =
-    passedCount === 0 && state.teuHandled === 0
+    !hasManualActivity || (passedCount === 0 && state.teuHandled === 0)
       ? 0
       : Math.min(
           100,

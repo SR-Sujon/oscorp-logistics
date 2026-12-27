@@ -321,13 +321,19 @@ function spawnVesselForBerth(
 
   state.nextVesselSeq += 1;
   const meta = VESSEL_NAMES[(state.nextVesselSeq - 1) % VESSEL_NAMES.length];
-  const manifestCount = 6 + Math.floor(nextSeededRandom(state) * 4);
+  const isMissionOpeningCall =
+    state.missionId !== null && state.nextVesselSeq === 1;
+  const manifestCount = isMissionOpeningCall
+    ? 4
+    : 6 + Math.floor(nextSeededRandom(state) * 4);
   const vesselId = `VSL-${String(state.nextVesselSeq).padStart(2, '0')}`;
   const manifest: Container[] = [];
   for (let i = 0; i < manifestCount; i++) {
     manifest.push(makeContainer(state, 'IMPORT', undefined, 40 + i * 14, vesselId));
   }
-  const exportTargetCount = 4 + Math.floor(nextSeededRandom(state) * 3);
+  const exportTargetCount = isMissionOpeningCall
+    ? 2
+    : 4 + Math.floor(nextSeededRandom(state) * 3);
 
   const vessel: Vessel = {
     id: vesselId,
@@ -355,7 +361,9 @@ function spawnVesselForBerth(
     dischargeTotal: manifest.length,
     dischargedCount: 0,
     arrivalSec: state.simSeconds,
-    cutoffSec: state.simSeconds + 100 + manifestCount * 8,
+    cutoffSec: isMissionOpeningCall
+      ? state.simSeconds + 95
+      : state.simSeconds + 100 + manifestCount * 8,
     awaitingAction: mode === 'WAITING' ? 'BERTH' : null,
   };
 
@@ -420,6 +428,7 @@ export function createInitialPortSimulation(
     yardStacks: bp.yardStacks,
     yardStackList: bp.yardStackList,
     yardCranes: bp.yardCranes,
+    landsideCranes: bp.landsideCranes,
     tractors: bp.tractors,
     verticalAvenues: bp.verticalAvenues,
     gateLanes: bp.gateLanes,
@@ -463,6 +472,7 @@ export function createInitialPortSimulation(
     railTeuLoaded: 0,
     cranesRepairedCount: 0,
     incidentsResolvedCount: 0,
+    manualActionsCount: 0,
     ediRetryAccumulatorSec: 0,
     telemetry: [],
     telemetryAccumulatorSec: 0,
@@ -712,6 +722,15 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
 
     if (v.phase === 'DOCKING') {
       if (state.manualOperations && v.awaitingAction === 'BERTH') {
+        if (!v.overdueWarned && state.simSeconds - v.arrivalSec > 35) {
+          v.overdueWarned = true;
+          appendPortEvent(
+            state,
+            'MISSION_EVENT',
+            `SLA BREACH: ${v.name} overdue awaiting berth clearance — click BERTH VESSEL!`,
+            v.id
+          );
+        }
         continue;
       }
       const dockSpeed = 2.4;
@@ -758,6 +777,15 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
         !v.awaitingAction
       ) {
         v.awaitingAction = 'DISPATCH';
+      }
+      if (state.manualOperations && cutoffExpired && !v.overdueWarned) {
+        v.overdueWarned = true;
+        appendPortEvent(
+          state,
+          'MISSION_EVENT',
+          `SLA BREACH: ${v.name} missed cutoff window — dispatch immediately!`,
+          v.id
+        );
       }
       continue;
     }
@@ -1347,6 +1375,81 @@ function stepYardCranes(state: PortSimulationState, dtSec: number): void {
   }
 }
 
+function requestRailRmg(
+  state: PortSimulationState,
+  tractorId: string,
+  targetX: number
+): void {
+  const rmg = state.landsideCranes.find((c) => c.kind === 'RAIL_RMG');
+  if (!rmg || rmg.timerSec > 0) return;
+  const clampedX = Math.max(rmg.minX, Math.min(rmg.maxX, targetX));
+  if (!rmg.assignedEntityId || rmg.assignedEntityId === tractorId) {
+    rmg.assignedEntityId = tractorId;
+    rmg.targetX = clampedX;
+  } else {
+    const owner = state.tractors.find((t) => t.id === rmg.assignedEntityId);
+    const requester = state.tractors.find((t) => t.id === tractorId);
+    if (
+      requester?.state === 'WAITING_RAIL_CRANE' &&
+      (!owner || owner.state !== 'WAITING_RAIL_CRANE')
+    ) {
+      rmg.assignedEntityId = tractorId;
+      rmg.targetX = clampedX;
+    }
+  }
+}
+
+function findReachStackerForX(
+  state: PortSimulationState,
+  x: number
+) {
+  const stackers = state.landsideCranes.filter((c) => c.kind === 'REACH_STACKER');
+  if (stackers.length === 0) return null;
+  const inZone = stackers.find((c) => x >= c.minX && x <= c.maxX);
+  if (inZone) return inZone;
+  return stackers.reduce((best, c) =>
+    Math.abs(c.x - x) < Math.abs(best.x - x) ? c : best
+  );
+}
+
+function stepLandsideCranes(state: PortSimulationState, dtSec: number): void {
+  for (const lc of state.landsideCranes) {
+    if (lc.timerSec > 0) {
+      lc.timerSec = Math.max(0, lc.timerSec - dtSec);
+      const total = Math.max(0.1, lc.totalTimerSec || 1.2);
+      const p = Math.max(0, Math.min(1, 1 - lc.timerSec / total));
+      lc.trolleyY = lc.fromY + (lc.toY - lc.fromY) * p;
+      if (lc.timerSec === 0) {
+        lc.state = 'IDLE';
+        lc.activeContainer = null;
+        lc.assignedEntityId = undefined;
+        lc.totalTimerSec = 0;
+        lc.movesCompleted += 1;
+      }
+      continue;
+    }
+
+    // Smoothly travel along rail spur or landside transfer apron (zero teleporting!)
+    if (Math.abs(lc.targetX - lc.x) > 0.01) {
+      const dx = lc.targetX - lc.x;
+      const maxStep = lc.speed * dtSec;
+      lc.x = Math.abs(dx) <= maxStep ? lc.targetX : lc.x + Math.sign(dx) * maxStep;
+      lc.state = 'MOVING';
+    } else if (lc.state === 'MOVING') {
+      lc.state = 'IDLE';
+    }
+
+    // Gently retract trolley/boom toward home position when idle
+    if (Math.abs(lc.trolleyY - lc.y) > 0.01) {
+      const recenter = 2.4 * dtSec;
+      lc.trolleyY =
+        Math.abs(lc.trolleyY - lc.y) <= recenter
+          ? lc.y
+          : lc.trolleyY - Math.sign(lc.trolleyY - lc.y) * recenter;
+    }
+  }
+}
+
 function lerpAngle(curr: number, target: number, alpha: number): number {
   let diff = target - curr;
   while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1798,6 +1901,7 @@ function stepTractors(state: PortSimulationState, dtSec: number): void {
               RAIL_TRACK_Y - 1.15,
               state.verticalAvenues
             );
+            requestRailRmg(state, t.id, state.railTrain.x);
           } else {
             // Train departed before pickup — safely return container to yard stack
             const placed =
@@ -1862,6 +1966,116 @@ function stepTractors(state: PortSimulationState, dtSec: number): void {
       continue;
     }
 
+    // Waiting beside intermodal rail spur until RAIL-RMG rolls into alignment and hoists box onto railcar
+    if (t.state === 'WAITING_RAIL_CRANE') {
+      t.headingRad = 0;
+      updateSmoothHeading(t, dtSec);
+
+      if ((t.dwellTimerSec ?? 0) > 0) {
+        t.dwellTimerSec = Math.max(0, (t.dwellTimerSec ?? 0) - dtSec);
+        if (t.dwellTimerSec > 0) continue;
+
+        t.dwellTotalSec = undefined;
+        t.dwellTimerSec = 0;
+        if (t.carrying && state.railTrain && state.railTrain.phase === 'LOADING') {
+          state.railTrain.loadedTeu = Math.min(
+            state.railTrain.capacityTeu,
+            state.railTrain.loadedTeu + t.carrying.teu
+          );
+          state.railTeuLoaded += t.carrying.teu;
+          state.grossMoves += 1;
+          state.teuHandled += t.carrying.teu;
+          appendPortEvent(
+            state,
+            'RAIL_LOADED',
+            `${t.label} loaded ${t.carrying.id} (${t.carrying.teu} TEU) onto ${state.railTrain.label} via RAIL-RMG`,
+            t.carrying.id
+          );
+          t.carrying = null;
+          t.targetStackId = undefined;
+          t.tripsCompleted += 1;
+          t.state = 'IDLE';
+          t.waypoints = routeHomeToStandby(state, t);
+        } else if (t.carrying) {
+          const alt = selectYardStackForContainer(state, t.carrying, t.x);
+          if (alt) {
+            t.state = 'TO_YARD';
+            t.targetStackId = alt.id;
+            t.targetX = alt.x;
+            t.targetY = alt.accessY;
+            t.waypoints = buildOrthogonalRoadPath(
+              t.x,
+              t.y,
+              alt.x,
+              alt.accessY,
+              state.verticalAvenues
+            );
+            requestYardCraneForTractor(state, t.id, alt);
+          } else {
+            t.carrying = null;
+            t.targetStackId = undefined;
+            t.state = 'IDLE';
+            t.waypoints = routeHomeToStandby(state, t);
+          }
+        } else {
+          t.state = 'IDLE';
+          t.waypoints = routeHomeToStandby(state, t);
+        }
+        continue;
+      }
+
+      if (!t.carrying || !state.railTrain || state.railTrain.phase !== 'LOADING') {
+        if (t.carrying) {
+          const alt = selectYardStackForContainer(state, t.carrying, t.x);
+          if (alt) {
+            t.state = 'TO_YARD';
+            t.targetStackId = alt.id;
+            t.targetX = alt.x;
+            t.targetY = alt.accessY;
+            t.waypoints = buildOrthogonalRoadPath(
+              t.x,
+              t.y,
+              alt.x,
+              alt.accessY,
+              state.verticalAvenues
+            );
+            requestYardCraneForTractor(state, t.id, alt);
+            continue;
+          }
+          t.carrying = null;
+        }
+        t.targetStackId = undefined;
+        t.state = 'IDLE';
+        t.waypoints = routeHomeToStandby(state, t);
+        continue;
+      }
+
+      const rmg = state.landsideCranes.find((c) => c.kind === 'RAIL_RMG');
+      if (rmg) {
+        if (rmg.timerSec > 0) continue;
+        if (rmg.assignedEntityId !== t.id) {
+          requestRailRmg(state, t.id, t.x);
+        }
+        if (rmg.assignedEntityId === t.id && Math.abs(rmg.x - t.x) < 0.22) {
+          const dwell = 1.25;
+          rmg.targetX = t.x;
+          rmg.state = 'LOADING';
+          rmg.activeContainer = t.carrying;
+          rmg.fromY = t.y;
+          rmg.toY = RAIL_TRACK_Y;
+          rmg.timerSec = dwell;
+          rmg.totalTimerSec = dwell;
+          t.dwellTimerSec = dwell;
+          t.dwellTotalSec = dwell;
+        }
+      } else {
+        const dwell = 1.25;
+        t.dwellTimerSec = dwell;
+        t.dwellTotalSec = dwell;
+      }
+      continue;
+    }
+
     // Realistic stationary loading / unloading dwell at railcar
     if ((t.dwellTimerSec ?? 0) > 0) {
       t.dwellTimerSec = Math.max(0, (t.dwellTimerSec ?? 0) - dtSec);
@@ -1882,8 +2096,6 @@ function stepTractors(state: PortSimulationState, dtSec: number): void {
     }
 
     if (arrived) {
-      const isAgv = t.kind === 'AGV';
-
       if (t.dwellTotalSec === undefined) {
         // Arrived underneath STS crane loading bay — park and wait for crane handoff
         if (t.state === 'TO_QUAY') {
@@ -1952,62 +2164,17 @@ function stepTractors(state: PortSimulationState, dtSec: number): void {
           continue;
         }
         if (t.state === 'TO_RAIL' && t.carrying) {
-          const dwell = isAgv ? 0.9 : 1.2;
-          t.dwellTimerSec = dwell;
-          t.dwellTotalSec = dwell;
+          t.headingRad = 0;
+          t.state = 'WAITING_RAIL_CRANE';
+          requestRailRmg(state, t.id, t.x);
           continue;
         }
       }
 
-      // Dwell complete — clear timer and finish rail transfer
+      // Dwell complete — clear timer
       t.dwellTotalSec = undefined;
       t.dwellTimerSec = 0;
-
-      if (t.state === 'TO_RAIL' && t.carrying) {
-        if (state.railTrain && state.railTrain.phase === 'LOADING') {
-          state.railTrain.loadedTeu = Math.min(
-            state.railTrain.capacityTeu,
-            state.railTrain.loadedTeu + t.carrying.teu
-          );
-          state.railTeuLoaded += t.carrying.teu;
-          state.grossMoves += 1;
-          state.teuHandled += t.carrying.teu;
-          appendPortEvent(
-            state,
-            'RAIL_LOADED',
-            `${t.label} loaded ${t.carrying.id} (${t.carrying.teu} TEU) onto ${state.railTrain.label}`,
-            t.carrying.id
-          );
-          t.carrying = null;
-          t.targetStackId = undefined;
-          t.tripsCompleted += 1;
-          t.state = 'IDLE';
-          t.waypoints = routeHomeToStandby(state, t);
-        } else {
-          // Train already departed mid-haul — re-stack export container in yard!
-          const alt = selectYardStackForContainer(state, t.carrying, t.x);
-          if (alt) {
-            t.state = 'TO_YARD';
-            t.targetStackId = alt.id;
-            t.targetX = alt.x;
-            t.targetY = alt.accessY;
-            t.waypoints = buildOrthogonalRoadPath(
-              t.x,
-              t.y,
-              alt.x,
-              alt.accessY,
-              state.verticalAvenues
-            );
-          } else {
-            t.carrying = null;
-            t.targetStackId = undefined;
-            t.state = 'IDLE';
-            t.waypoints = routeHomeToStandby(state, t);
-          }
-        }
-      } else {
-        t.state = 'IDLE';
-      }
+      t.state = 'IDLE';
     }
 
     const last = t.trail[t.trail.length - 1];
@@ -2098,13 +2265,46 @@ function stepDrayageTrucks(state: PortSimulationState, dtSec: number): void {
         continue;
       }
       tr.phase = 'YARD_TRANSFER';
+      tr.dwellTimerSec = 0;
+      const rsPre = findReachStackerForX(state, tr.x);
+      if (rsPre && rsPre.timerSec <= 0 && !rsPre.assignedEntityId) {
+        rsPre.assignedEntityId = tr.id;
+        rsPre.targetX = Math.max(rsPre.minX, Math.min(rsPre.maxX, tr.x));
+      }
       continue;
     }
 
     if (tr.phase === 'YARD_TRANSFER') {
       updateSmoothHeading(tr, dtSec);
-      tr.dwellTimerSec -= dtSec;
-      if (tr.dwellTimerSec > 0) continue;
+      if (tr.dwellTimerSec > 0) {
+        tr.dwellTimerSec = Math.max(0, tr.dwellTimerSec - dtSec);
+        if (tr.dwellTimerSec > 0) continue;
+      }
+
+      // Complete synchronized Reach Stacker transfer once boom finishes
+      if (tr.transferStarted) {
+        tr.transferStarted = false;
+        if (tr.flow === 'DROP_EXPORT' && tr.container) {
+          const stack = selectYardStackForContainer(state, tr.container, tr.x);
+          if (stack) {
+            placeContainerInStack(state, stack.id, tr.container);
+            state.grossMoves += 1;
+            state.teuHandled += tr.container.teu;
+            tr.container = null;
+          }
+        } else if (tr.flow === 'PICKUP_IMPORT' && tr.pendingImportContainer) {
+          tr.container = tr.pendingImportContainer;
+          tr.pendingImportContainer = null;
+          state.grossMoves += 1;
+          state.teuHandled += tr.container.teu;
+        }
+        tr.phase = 'GATE_OUT';
+        tr.waypoints = [
+          { x: tr.x, y: HIGHWAY_Y },
+          { x: state.width + 4, y: HIGHWAY_Y },
+        ];
+        continue;
+      }
 
       if (tr.flow === 'DROP_EXPORT' && tr.container) {
         if (state.chaos.customsEdiOutage && !tr.customsBlocked) {
@@ -2120,18 +2320,36 @@ function stepDrayageTrucks(state: PortSimulationState, dtSec: number): void {
         }
         tr.customsBlocked = false;
         tr.blockedContainerId = undefined;
-        const stack = selectYardStackForContainer(state, tr.container, tr.x);
-        if (stack) {
-          placeContainerInStack(state, stack.id, tr.container);
-          state.grossMoves += 1;
-          state.teuHandled += tr.container.teu;
-          tr.container = null;
+
+        const rs = findReachStackerForX(state, tr.x);
+        if (rs) {
+          if (rs.timerSec > 0) continue;
+          if (!rs.assignedEntityId || rs.assignedEntityId === tr.id) {
+            rs.assignedEntityId = tr.id;
+            rs.targetX = Math.max(rs.minX, Math.min(rs.maxX, tr.x));
+          } else {
+            const owner = state.trucks.find((o) => o.id === rs.assignedEntityId);
+            if (!owner || owner.phase !== 'YARD_TRANSFER' || owner.customsBlocked) {
+              rs.assignedEntityId = tr.id;
+              rs.targetX = Math.max(rs.minX, Math.min(rs.maxX, tr.x));
+            }
+          }
+          if (rs.assignedEntityId !== tr.id || Math.abs(rs.x - tr.x) >= 0.25) {
+            continue;
+          }
+          const dwell = 1.15;
+          rs.state = 'UNLOADING';
+          rs.activeContainer = tr.container;
+          rs.fromY = TRUCK_TRANSFER_Y;
+          rs.toY = TRUCK_TRANSFER_Y - 1.15;
+          rs.timerSec = dwell;
+          rs.totalTimerSec = dwell;
+          tr.dwellTimerSec = dwell;
+          tr.transferStarted = true;
+          continue;
         }
-        tr.phase = 'GATE_OUT';
-        tr.waypoints = [
-          { x: tr.x, y: HIGHWAY_Y },
-          { x: state.width + 4, y: HIGHWAY_Y },
-        ];
+        tr.dwellTimerSec = 1.15;
+        tr.transferStarted = true;
       } else {
         const ready = findReadyContainerForFlow(state, 'IMPORT', true);
         if (!ready) {
@@ -2163,6 +2381,42 @@ function stepDrayageTrucks(state: PortSimulationState, dtSec: number): void {
         }
         tr.customsBlocked = false;
         tr.blockedContainerId = undefined;
+
+        const rs = findReachStackerForX(state, tr.x);
+        if (rs) {
+          if (rs.timerSec > 0) continue;
+          if (!rs.assignedEntityId || rs.assignedEntityId === tr.id) {
+            rs.assignedEntityId = tr.id;
+            rs.targetX = Math.max(rs.minX, Math.min(rs.maxX, tr.x));
+          } else {
+            const owner = state.trucks.find((o) => o.id === rs.assignedEntityId);
+            if (!owner || owner.phase !== 'YARD_TRANSFER' || owner.customsBlocked) {
+              rs.assignedEntityId = tr.id;
+              rs.targetX = Math.max(rs.minX, Math.min(rs.maxX, tr.x));
+            }
+          }
+          if (rs.assignedEntityId !== tr.id || Math.abs(rs.x - tr.x) >= 0.25) {
+            continue;
+          }
+          const { container } = extractContainerFromStack(
+            state,
+            ready.stack.id,
+            ready.container.id,
+            emit
+          );
+          if (!container) continue;
+          const dwell = 1.15;
+          tr.pendingImportContainer = container;
+          rs.state = 'LOADING';
+          rs.activeContainer = container;
+          rs.fromY = TRUCK_TRANSFER_Y - 1.15;
+          rs.toY = TRUCK_TRANSFER_Y;
+          rs.timerSec = dwell;
+          rs.totalTimerSec = dwell;
+          tr.dwellTimerSec = dwell;
+          tr.transferStarted = true;
+          continue;
+        }
         const { container } = extractContainerFromStack(
           state,
           ready.stack.id,
@@ -2170,15 +2424,10 @@ function stepDrayageTrucks(state: PortSimulationState, dtSec: number): void {
           emit
         );
         if (container) {
-          tr.container = container;
-          state.grossMoves += 1;
-          state.teuHandled += container.teu;
+          tr.pendingImportContainer = container;
         }
-        tr.phase = 'GATE_OUT';
-        tr.waypoints = [
-          { x: tr.x, y: HIGHWAY_Y },
-          { x: state.width + 4, y: HIGHWAY_Y },
-        ];
+        tr.dwellTimerSec = 1.15;
+        tr.transferStarted = true;
       }
       continue;
     }
@@ -2364,9 +2613,18 @@ export function recomputePortMetrics(state: PortSimulationState): void {
   refreshStackRiskFlags(state);
   const hours = Math.max(1 / 120, state.simSeconds / 3600);
   const gmph = Math.round(state.grossMoves / hours);
+  const overdueCount = state.manualOperations
+    ? state.vessels.filter(
+        (v) =>
+          (v.awaitingAction === 'BERTH' &&
+            state.simSeconds - v.arrivalSec > 35) ||
+          (v.phase === 'BERTHED' && state.simSeconds > v.cutoffSec)
+      ).length
+    : 0;
+  const totalSlaVessels = state.vesselsTurned + overdueCount;
   const berthSlaPct =
-    state.vesselsTurned > 0
-      ? Math.round((state.vesselsOnTime / state.vesselsTurned) * 100)
+    totalSlaVessels > 0
+      ? Math.round((state.vesselsOnTime / totalSlaVessels) * 100)
       : 100;
   const denomMoves = Math.max(1, state.grossMoves + state.totalRehandles);
   const rehandleRatePct =
@@ -2463,6 +2721,7 @@ export function stepPortSimulation(
   stepVessels(state, dtSec);
   stepStsCranes(state, dtSec);
   stepYardCranes(state, dtSec);
+  stepLandsideCranes(state, dtSec);
   stepTractors(state, dtSec);
   stepDrayageTrucks(state, dtSec);
   stepRail(state, dtSec);
@@ -2494,6 +2753,7 @@ export function executePortManualAction(
     if (!v || v.awaitingAction !== 'BERTH') return false;
     v.awaitingAction = null;
     v.phase = 'DOCKING';
+    state.manualActionsCount += 1;
     emit('VESSEL_BERTHED', `${v.name} cleared to dock & begin discharge`, v.id);
     rebuildManualPrompts(state);
     recomputePortMetrics(state);
@@ -2504,6 +2764,7 @@ export function executePortManualAction(
     const v = state.vessels.find((item) => item.id === targetId);
     const berth = v ? state.berths.find((b) => b.id === v.berthId) : null;
     if (!v || !berth || v.phase !== 'BERTHED') return false;
+    state.manualActionsCount += 1;
     departVessel(state, v, berth);
     rebuildManualPrompts(state);
     recomputePortMetrics(state);
@@ -2512,6 +2773,7 @@ export function executePortManualAction(
 
   if (kind === 'REPAIR_CRANE') {
     const ok = startCraneRepair(state, targetId, emit);
+    if (ok) state.manualActionsCount += 1;
     rebuildManualPrompts(state);
     return ok;
   }
@@ -2520,6 +2782,7 @@ export function executePortManualAction(
     const inc = state.incidents.find((i) => i.kind === 'CUSTOMS_EDI');
     if (!inc || inc.status === 'RESOLVING') return false;
     inc.status = 'RESOLVING';
+    state.manualActionsCount += 1;
     emit(
       'INCIDENT_RESOLVING',
       `Restarting Customs EDI gateway (${inc.cooldownSec}s)`
@@ -2532,6 +2795,7 @@ export function executePortManualAction(
     const inc = state.incidents.find((i) => i.kind === 'REEFER_POWER');
     if (!inc || inc.status === 'RESOLVING') return false;
     inc.status = 'RESOLVING';
+    state.manualActionsCount += 1;
     emit(
       'INCIDENT_RESOLVING',
       `Restoring Reefer shore power (${inc.cooldownSec}s)`
@@ -2544,6 +2808,7 @@ export function executePortManualAction(
     const inc = state.incidents.find((i) => i.kind === 'HIGH_WIND');
     if (!inc || inc.status === 'RESOLVING') return false;
     inc.status = 'RESOLVING';
+    state.manualActionsCount += 1;
     emit(
       'INCIDENT_RESOLVING',
       `Securing quay booms for wind restart (${inc.cooldownSec}s)`
@@ -2553,6 +2818,7 @@ export function executePortManualAction(
   }
 
   if (kind === 'GROOM_STACK') {
+    state.manualActionsCount += 1;
     runYardHousekeeping(state, emit);
     recomputePortMetrics(state);
     return true;
@@ -2572,6 +2838,7 @@ export function setStackingStrategy(
     return;
   }
   state.tos.stackingStrategy = strategy;
+  state.manualActionsCount += 1;
   appendPortEvent(state, 'SCENARIO_LOADED', `Stacking strategy → ${strategy}`);
 }
 
@@ -2586,6 +2853,7 @@ export function setCraneDispatchStrategy(
     return;
   }
   state.tos.craneDispatch = strategy;
+  state.manualActionsCount += 1;
   appendPortEvent(state, 'SCENARIO_LOADED', `Crane dispatch → ${strategy}`);
 }
 
@@ -2600,6 +2868,7 @@ export function setTractorPoolingMode(
     return;
   }
   state.tos.tractorPooling = pooling;
+  state.manualActionsCount += 1;
   appendPortEvent(state, 'SCENARIO_LOADED', `Tractor pooling → ${pooling}`);
 }
 
@@ -2628,6 +2897,7 @@ export function runPortYardGrooming(state: PortSimulationState): void {
   ) {
     return;
   }
+  state.manualActionsCount += 1;
   runYardHousekeeping(state, (t, m, e) => appendPortEvent(state, t, m, e));
   recomputePortMetrics(state);
 }
@@ -2641,6 +2911,7 @@ export function callNextVesselNow(state: PortSimulationState): void {
   if (state.missionRules && !state.missionRules.allowCallVessel) return;
   const empty = state.berths.find((b) => !b.vesselId);
   if (!empty) return;
+  state.manualActionsCount += 1;
   spawnVesselForBerth(state, empty, 'FAIRWAY');
   rebuildManualPrompts(state);
 }
@@ -2648,6 +2919,7 @@ export function callNextVesselNow(state: PortSimulationState): void {
 export function dispatchRailNow(state: PortSimulationState): void {
   if (!state.hasRail || !state.railTrain) return;
   if (state.railTrain.phase === 'LOADING') {
+    state.manualActionsCount += 1;
     state.railTrain.phase = 'DEPARTING';
   }
 }
@@ -2663,6 +2935,7 @@ export function togglePortResilience(
     return;
   }
   state.resilience[key] = !state.resilience[key];
+  state.manualActionsCount += 1;
   recomputePortMetrics(state);
 }
 
