@@ -270,6 +270,70 @@
   animation: oscorp-port-truck 6.8s ease-in-out infinite;
 }
 
+@keyframes oscorp-plane-glide {
+  0%,
+  100% {
+    transform: translateX(-10px);
+  }
+  50% {
+    transform: translateX(14px);
+  }
+}
+
+@keyframes oscorp-etv-shuttle {
+  0%,
+  100% {
+    transform: translateX(-28px);
+  }
+  50% {
+    transform: translateX(46px);
+  }
+}
+
+@keyframes oscorp-dolly-run {
+  0% {
+    transform: translate(34px, 78px);
+  }
+  40% {
+    transform: translate(200px, 78px);
+  }
+  55% {
+    transform: translate(200px, 98px);
+  }
+  88% {
+    transform: translate(34px, 98px);
+  }
+  100% {
+    transform: translate(34px, 78px);
+  }
+}
+
+@keyframes oscorp-xray-beam {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.anim-plane-glide {
+  animation: oscorp-plane-glide 6.4s ease-in-out infinite;
+}
+
+.anim-etv-shuttle {
+  animation: oscorp-etv-shuttle 5.8s ease-in-out infinite;
+}
+
+.anim-dolly-run {
+  animation: oscorp-dolly-run 7.8s linear infinite;
+}
+
+.anim-xray-beam {
+  animation: oscorp-xray-beam 1.6s ease-in-out infinite;
+}
+
 .svg-anim-paused,
 .svg-anim-paused * {
   animation-play-state: paused !important;
@@ -287,7 +351,11 @@
   .anim-vessel-float,
   .anim-sts-crane,
   .anim-itv-loop,
-  .anim-port-truck {
+  .anim-port-truck,
+  .anim-plane-glide,
+  .anim-etv-shuttle,
+  .anim-dolly-run,
+  .anim-xray-beam {
     animation: none !important;
   }
 }

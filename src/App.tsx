@@ -1,18 +1,24 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { HomePage, type LogisticsCategory } from './components/HomePage';
 import {
+  loadAirCampaignProgress,
   loadCampaignProgress,
   loadPortCampaignProgress,
+  recordAirMissionCompletion,
   recordMissionCompletion,
   recordPortMissionCompletion,
+  resetAirCampaignProgress,
   resetCampaignProgress,
   resetPortCampaignProgress,
+  setUnlockAllAirMissions,
   setUnlockAllMissions,
   setUnlockAllPortMissions,
   type CampaignProgress,
 } from './engine/campaignProgress';
+import { AIR_MISSION_COUNT } from './data/airMissionCatalog';
 import { WAREHOUSE_MISSION_COUNT } from './data/missionCatalog';
 import { PORT_MISSION_COUNT } from './data/portMissionCatalog';
+import type { AirMissionResult } from './engine/air/missions';
 import type { MissionResult } from './engine/missions';
 import type { PortMissionResult } from './engine/port/missions';
 
@@ -34,6 +40,16 @@ const PortDualComparePage = lazy(() =>
     default: m.PortDualComparePage,
   }))
 );
+const AirPlayPage = lazy(() =>
+  import('./components/air/AirPlayPage').then((m) => ({
+    default: m.AirPlayPage,
+  }))
+);
+const AirDualComparePage = lazy(() =>
+  import('./components/air/AirDualComparePage').then((m) => ({
+    default: m.AirDualComparePage,
+  }))
+);
 const ManualPage = lazy(() =>
   import('./components/ManualPage').then((m) => ({
     default: m.ManualPage,
@@ -41,7 +57,7 @@ const ManualPage = lazy(() =>
 );
 
 interface RouteState {
-  page: 'HOME' | 'WAREHOUSE_PLAY' | 'PORT_PLAY' | 'MANUAL';
+  page: 'HOME' | 'WAREHOUSE_PLAY' | 'PORT_PLAY' | 'AIR_PLAY' | 'MANUAL';
   homeCategory: LogisticsCategory;
   missionId: number | null;
   practiceMode: boolean;
@@ -74,6 +90,40 @@ function parseRouteFromLocation(): RouteState {
       practiceMode: false,
       compareMode: false,
       manualSection,
+    };
+  }
+
+  if (pathname.startsWith('/air')) {
+    if (mode === 'compare') {
+      return {
+        page: 'AIR_PLAY',
+        homeCategory: 'AIR_CARGO',
+        missionId: null,
+        practiceMode: false,
+        compareMode: true,
+      };
+    }
+    const rawMission = Number(params.get('mission'));
+    if (
+      mode !== 'sandbox' &&
+      Number.isInteger(rawMission) &&
+      rawMission >= 1 &&
+      rawMission <= AIR_MISSION_COUNT
+    ) {
+      return {
+        page: 'AIR_PLAY',
+        homeCategory: 'AIR_CARGO',
+        missionId: rawMission,
+        practiceMode: false,
+        compareMode: false,
+      };
+    }
+    return {
+      page: 'AIR_PLAY',
+      homeCategory: 'AIR_CARGO',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
     };
   }
 
@@ -164,7 +214,11 @@ function parseRouteFromLocation(): RouteState {
 
   const catParam = params.get('category');
   const homeCategory: LogisticsCategory =
-    catParam === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT';
+    catParam === 'warehouse'
+      ? 'WAREHOUSE'
+      : catParam === 'air'
+        ? 'AIR_CARGO'
+        : 'CONTAINER_PORT';
   return {
     page: 'HOME',
     homeCategory,
@@ -183,6 +237,9 @@ export function App() {
   );
   const [portProgress, setPortProgress] = useState<CampaignProgress>(() =>
     loadPortCampaignProgress()
+  );
+  const [airProgress, setAirProgress] = useState<CampaignProgress>(() =>
+    loadAirCampaignProgress()
   );
 
   useEffect(() => {
@@ -205,7 +262,12 @@ export function App() {
 
   const handleChangeCategory = useCallback(
     (category: LogisticsCategory) => {
-      const url = category === 'WAREHOUSE' ? '/?category=warehouse' : '/';
+      const url =
+        category === 'WAREHOUSE'
+          ? '/?category=warehouse'
+          : category === 'AIR_CARGO'
+            ? '/?category=air'
+            : '/';
       try {
         window.history.replaceState({}, '', url);
       } catch {
@@ -219,7 +281,13 @@ export function App() {
   const handleGoHome = useCallback(
     (category?: LogisticsCategory) => {
       const targetCat = category ?? route.homeCategory;
-      navigateTo(targetCat === 'WAREHOUSE' ? '/?category=warehouse' : '/', {
+      const url =
+        targetCat === 'WAREHOUSE'
+          ? '/?category=warehouse'
+          : targetCat === 'AIR_CARGO'
+            ? '/?category=air'
+            : '/';
+      navigateTo(url, {
         page: 'HOME',
         homeCategory: targetCat,
         missionId: null,
@@ -308,6 +376,40 @@ export function App() {
     });
   }, [navigateTo]);
 
+  // Air Cargo navigation handlers
+  const handleLaunchAirMission = useCallback(
+    (missionId: number) => {
+      navigateTo(`/air?mission=${missionId}`, {
+        page: 'AIR_PLAY',
+        homeCategory: 'AIR_CARGO',
+        missionId,
+        practiceMode: false,
+        compareMode: false,
+      });
+    },
+    [navigateTo]
+  );
+
+  const handleLaunchAirSandbox = useCallback(() => {
+    navigateTo('/air?mode=sandbox', {
+      page: 'AIR_PLAY',
+      homeCategory: 'AIR_CARGO',
+      missionId: null,
+      practiceMode: false,
+      compareMode: false,
+    });
+  }, [navigateTo]);
+
+  const handleLaunchAirCompare = useCallback(() => {
+    navigateTo('/air?mode=compare', {
+      page: 'AIR_PLAY',
+      homeCategory: 'AIR_CARGO',
+      missionId: null,
+      practiceMode: false,
+      compareMode: true,
+    });
+  }, [navigateTo]);
+
   const handleOpenManual = useCallback(
     (section: 'all' | 'port' | 'warehouse' = 'all') => {
       const url = section === 'all' ? '/manual' : `/manual?section=${section}`;
@@ -366,6 +468,27 @@ export function App() {
     );
   }, []);
 
+  const handleToggleUnlockAllAir = useCallback(() => {
+    setAirProgress((prev) => setUnlockAllAirMissions(prev, !prev.unlockAll));
+  }, []);
+
+  const handleResetAirProgress = useCallback(() => {
+    setAirProgress(resetAirCampaignProgress());
+  }, []);
+
+  const handleAirMissionComplete = useCallback((result: AirMissionResult) => {
+    if (!result.passed) return;
+    setAirProgress((prev) =>
+      recordAirMissionCompletion(
+        prev,
+        result.missionId,
+        result.rank,
+        result.score,
+        result.stars
+      )
+    );
+  }, []);
+
   if (route.page === 'MANUAL') {
     return (
       <Suspense
@@ -398,10 +521,13 @@ export function App() {
         onChangeCategory={handleChangeCategory}
         progress={progress}
         portProgress={portProgress}
+        airProgress={airProgress}
         onToggleUnlockAll={handleToggleUnlockAll}
         onResetProgress={handleResetProgress}
         onToggleUnlockAllPort={handleToggleUnlockAllPort}
         onResetPortProgress={handleResetPortProgress}
+        onToggleUnlockAllAir={handleToggleUnlockAllAir}
+        onResetAirProgress={handleResetAirProgress}
         onLaunchMission={handleLaunchMission}
         onLaunchPractice={handleLaunchPractice}
         onLaunchSandbox={handleLaunchSandbox}
@@ -409,8 +535,58 @@ export function App() {
         onLaunchPortMission={handleLaunchPortMission}
         onLaunchPortSandbox={handleLaunchPortSandbox}
         onLaunchPortCompare={handleLaunchPortCompare}
+        onLaunchAirMission={handleLaunchAirMission}
+        onLaunchAirSandbox={handleLaunchAirSandbox}
+        onLaunchAirCompare={handleLaunchAirCompare}
         onOpenManual={handleOpenManual}
       />
+    );
+  }
+
+  if (route.page === 'AIR_PLAY') {
+    if (route.compareMode) {
+      return (
+        <Suspense
+          fallback={
+            <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+              <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+                Loading Air Cargo Dual Comparison Mode...
+              </p>
+            </div>
+          }
+        >
+          <AirDualComparePage
+            onGoHome={() => handleGoHome('AIR_CARGO')}
+            onSwitchToSandbox={handleLaunchAirSandbox}
+          />
+        </Suspense>
+      );
+    }
+
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-600" />
+            <p className="font-mono text-xs font-medium tracking-wide text-slate-500">
+              Loading Air Cargo Terminal...
+            </p>
+          </div>
+        }
+      >
+        <AirPlayPage
+          missionId={route.missionId}
+          onGoHome={() => handleGoHome('AIR_CARGO')}
+          onSwitchToPort={handleLaunchPortSandbox}
+          onSwitchToWarehouse={handleLaunchSandbox}
+          onSelectMission={handleLaunchAirMission}
+          onSwitchToSandbox={handleLaunchAirSandbox}
+          onOpenCompare={handleLaunchAirCompare}
+          onOpenManual={() => handleOpenManual('all')}
+          onMissionComplete={handleAirMissionComplete}
+        />
+      </Suspense>
     );
   }
 

@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Layers,
   Lock,
+  Plane,
   Play,
   Repeat2,
   RotateCcw,
@@ -24,6 +25,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
+import type { AirLessonId } from '../data/airTutorials';
 import type { LogisticsLessonId } from '../data/logisticsTutorials';
 import type { PortLessonId } from '../data/portTutorials';
 import {
@@ -33,6 +35,10 @@ import {
   type CampaignProgress,
 } from '../engine/campaignProgress';
 import {
+  AIR_LAYOUT_NAMES,
+  AIR_MISSION_CATALOG,
+} from '../data/airMissionCatalog';
+import {
   WAREHOUSE_LAYOUT_NAMES,
   WAREHOUSE_MISSION_CATALOG,
 } from '../data/missionCatalog';
@@ -41,8 +47,15 @@ import {
   PORT_MISSION_CATALOG,
 } from '../data/portMissionCatalog';
 import { useInView } from '../utils/useInView';
+import { HeroAirCargoPreview } from './air/HeroAirCargoPreview';
 import { HeroLogisticsPreview } from './HeroLogisticsPreview';
 import { HeroPortPreview } from './port/HeroPortPreview';
+
+const AirTutorialsModal = lazy(() =>
+  import('./air/AirTutorialsModal').then((m) => ({
+    default: m.AirTutorialsModal,
+  }))
+);
 
 const LogisticsTutorialsModal = lazy(() =>
   import('./LogisticsTutorialsModal').then((m) => ({
@@ -55,17 +68,20 @@ const PortTutorialsModal = lazy(() =>
   }))
 );
 
-export type LogisticsCategory = 'WAREHOUSE' | 'CONTAINER_PORT';
+export type LogisticsCategory = 'WAREHOUSE' | 'CONTAINER_PORT' | 'AIR_CARGO';
 
 interface HomePageProps {
   activeCategory: LogisticsCategory;
   onChangeCategory: (category: LogisticsCategory) => void;
   progress: CampaignProgress;
   portProgress: CampaignProgress;
+  airProgress: CampaignProgress;
   onToggleUnlockAll: () => void;
   onResetProgress: () => void;
   onToggleUnlockAllPort: () => void;
   onResetPortProgress: () => void;
+  onToggleUnlockAllAir: () => void;
+  onResetAirProgress: () => void;
   onLaunchMission: (missionId: number) => void;
   onLaunchPractice: () => void;
   onLaunchSandbox: () => void;
@@ -73,6 +89,9 @@ interface HomePageProps {
   onLaunchPortMission: (missionId: number) => void;
   onLaunchPortSandbox: () => void;
   onLaunchPortCompare: () => void;
+  onLaunchAirMission: (missionId: number) => void;
+  onLaunchAirSandbox: () => void;
+  onLaunchAirCompare: () => void;
   onOpenManual: (section?: 'all' | 'port' | 'warehouse') => void;
 }
 
@@ -81,10 +100,13 @@ export function HomePage({
   onChangeCategory,
   progress,
   portProgress,
+  airProgress,
   onToggleUnlockAll,
   onResetProgress,
   onToggleUnlockAllPort,
   onResetPortProgress,
+  onToggleUnlockAllAir,
+  onResetAirProgress,
   onLaunchMission,
   onLaunchPractice,
   onLaunchSandbox,
@@ -92,6 +114,9 @@ export function HomePage({
   onLaunchPortMission,
   onLaunchPortSandbox,
   onLaunchPortCompare,
+  onLaunchAirMission,
+  onLaunchAirSandbox,
+  onLaunchAirCompare,
   onOpenManual,
 }: HomePageProps) {
   const [confirmReset, setConfirmReset] = useState(false);
@@ -105,11 +130,15 @@ export function HomePage({
     useState<LogisticsLessonId | null>(null);
   const [portTutorialLessonId, setPortTutorialLessonId] =
     useState<PortLessonId | null>(null);
+  const [airTutorialLessonId, setAirTutorialLessonId] =
+    useState<AirLessonId | null>(null);
   const { ref: flowLineRef, inView: flowLineInView } = useInView('100px');
 
   const isPort = activeCategory === 'CONTAINER_PORT';
+  const isAir = activeCategory === 'AIR_CARGO';
   const completedWhCount = Object.keys(progress.completed).length;
   const completedPortCount = Object.keys(portProgress.completed).length;
+  const completedAirCount = Object.keys(airProgress.completed).length;
   const nextMissionId = getNextRecommendedMissionId(
     progress,
     WAREHOUSE_MISSION_CATALOG.length
@@ -117,6 +146,10 @@ export function HomePage({
   const nextPortMissionId = getNextRecommendedMissionId(
     portProgress,
     PORT_MISSION_CATALOG.length
+  );
+  const nextAirMissionId = getNextRecommendedMissionId(
+    airProgress,
+    AIR_MISSION_CATALOG.length
   );
   const totalWhStars = Object.values(progress.completed).reduce(
     (sum, rec) => sum + rec.stars,
@@ -126,13 +159,27 @@ export function HomePage({
     (sum, rec) => sum + rec.stars,
     0
   );
+  const totalAirStars = Object.values(airProgress.completed).reduce(
+    (sum, rec) => sum + rec.stars,
+    0
+  );
 
-  const currentProgress = isPort ? portProgress : progress;
-  const currentCompleted = isPort ? completedPortCount : completedWhCount;
-  const onCurrentReset = isPort ? onResetPortProgress : onResetProgress;
+  const currentProgress = isPort ? portProgress : isAir ? airProgress : progress;
+  const currentCompleted = isPort
+    ? completedPortCount
+    : isAir
+      ? completedAirCount
+      : completedWhCount;
+  const onCurrentReset = isPort
+    ? onResetPortProgress
+    : isAir
+      ? onResetAirProgress
+      : onResetProgress;
   const onCurrentToggleUnlock = isPort
     ? onToggleUnlockAllPort
-    : onToggleUnlockAll;
+    : isAir
+      ? onToggleUnlockAllAir
+      : onToggleUnlockAll;
 
   const exploreDomain = (cat: LogisticsCategory) => {
     onChangeCategory(cat);
@@ -171,13 +218,25 @@ export function HomePage({
               }`}
             >
               <Anchor className="h-3.5 w-3.5" />
-              Container Port (TOS)
+              Port (TOS)
+            </button>
+            <button
+              type="button"
+              onClick={() => exploreDomain('AIR_CARGO')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                isAir
+                  ? 'bg-white text-indigo-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Plane className="h-3.5 w-3.5" />
+              Air Cargo (CMS)
             </button>
             <button
               type="button"
               onClick={() => exploreDomain('WAREHOUSE')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                !isPort
+                !isPort && !isAir
                   ? 'bg-white text-blue-700 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -227,185 +286,441 @@ export function HomePage({
             <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-4xl">
               Master End-to-End Logistics—
               <br className="hidden sm:inline" />
-              From Ocean Ports to Fulfillment Warehouses.
+              From Ocean &amp; Air Hubs to Fulfillment Warehouses.
             </h1>
 
             <p className="mt-3 text-sm font-medium text-slate-700 text-balance sm:text-base">
-              Ever wondered what happens between a cargo ship docking and a
-              package reaching your door?
+              Ever wondered what happens between a cargo ship or freighter
+              arriving and a package reaching your door?
             </p>
 
             <p className="mx-auto mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600 text-pretty sm:text-[15px]">
               <strong>Oscorp Logistics</strong> turns that hidden world into a
-              live 60fps simulation right in your browser: coordinate ships,
-              cranes, and yard trucks at a{' '}
+              live 60fps simulation right in your browser: coordinate ships &amp;
+              cranes at a{' '}
               <strong className="text-cyan-800">
-                Maritime Container Port (TOS)
+                Container Port (TOS)
+              </strong>
+              , turn widebody freighters &amp; cold-chain ULDs at an{' '}
+              <strong className="text-indigo-700">
+                Air Cargo Terminal (CMS)
               </strong>
               , then power order fulfillment inside a{' '}
-              <strong className="text-blue-700">Warehouse (WMS)</strong>—through
-              guided shifts, live disruptions, and side-by-side strategy
-              comparisons.
+              <strong className="text-blue-700">Warehouse (WMS)</strong>.
             </p>
 
             {/* Connected Supply Chain Strip */}
             <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 font-mono text-[11px] font-semibold text-slate-600">
               <span className="inline-flex items-center gap-1.5 text-cyan-800">
                 <Anchor className="h-3.5 w-3.5" />
-                01 Maritime Port (Containers)
+                01 Ocean Port (TOS)
+              </span>
+              <span className="text-slate-400">+</span>
+              <span className="inline-flex items-center gap-1.5 text-indigo-700">
+                <Plane className="h-3.5 w-3.5" />
+                02 Air Cargo (CMS)
               </span>
               <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
               <span className="inline-flex items-center gap-1.5 text-blue-700">
                 <Warehouse className="h-3.5 w-3.5" />
-                02 Fulfillment Warehouse (Orders)
+                03 Warehouse (WMS)
               </span>
             </div>
           </div>
 
-          {/* Dual Side-by-Side Live Preview Showcase Cards */}
-          <div className="relative mt-8 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {/* Desktop supply-chain flow connector */}
+          {/* Unified Serial Full-Width Multimodal Showcase Cards (01 Port -> 02 Air -> 03 Warehouse) */}
+          <div className="mt-8 space-y-5">
+            {/* 01 · Container Port Terminal (TOS) — Full-Width Wide View */}
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white p-1.5 text-slate-500 shadow-xs lg:flex"
-            >
-              <ArrowRight className="h-3.5 w-3.5" />
-            </div>
-
-            {/* 01 · Container Port Showcase Card */}
-            <div
-              className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
+              className={`grid grid-cols-1 items-center gap-5 rounded-2xl border p-4 transition-all lg:grid-cols-[1.15fr_1fr] ${
                 isPort
                   ? 'border-cyan-500 bg-cyan-50/25 shadow-sm ring-1 ring-cyan-200'
                   : 'border-slate-200 bg-slate-50/40 hover:border-cyan-400'
               }`}
             >
-              <div>
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-600 text-white shadow-xs">
-                      <Anchor className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-cyan-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-800">
-                          01
-                        </span>
-                        <h2 className="text-sm font-bold text-slate-900">
-                          Container Port Terminal (TOS)
-                        </h2>
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.2 font-mono text-[9px] font-bold text-emerald-700">
-                          NEW
-                        </span>
+              <HeroPortPreview
+                nextMissionId={nextPortMissionId}
+                onPlay={() => onLaunchPortMission(nextPortMissionId)}
+              />
+
+              <div className="flex h-full flex-col justify-between gap-4 py-1">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-600 text-white shadow-xs">
+                        <Anchor className="h-5 w-5" />
                       </div>
-                      <p className="text-[11px] text-slate-600">
-                        56×36 terminal · 4 layouts · 3D stacking · STS/RTG
-                        cranes · ITVs &amp; rail
-                      </p>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-cyan-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-800">
+                            01
+                          </span>
+                          <h2 className="text-base font-bold text-slate-900">
+                            Container Port Terminal (TOS)
+                          </h2>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          56×36 maritime terminal · 4 layouts · STS/RTG cranes ·
+                          ITVs &amp; intermodal rail
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-cyan-800">
+                      {completedPortCount}/6 Shifts
+                    </span>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Command an ocean container gateway from berth pockets to
+                    OCR gatehouses: berth feeder and deepwater ships along a
+                    collision-free two-lane fairway, orchestrate dual-cycling
+                    STS quay cranes, eliminate 3D LIFO stack rehandles, and
+                    dispatch drayage trucks and freight trains inland.
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-cyan-600" />
+                      <span>STS Dual-Cycling &amp; Pooled ITVs</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-cyan-600" />
+                      <span>3D LIFO Stacking &amp; Yard Grooming</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-cyan-600" />
+                      <span>Reefer -18°C, Hazmat &amp; Customs EDI</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-cyan-600" />
+                      <span>Intermodal Rail RMG &amp; OCR Gates</span>
                     </div>
                   </div>
-                  <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-800">
-                    {completedPortCount}/6 Shifts
-                  </span>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-cyan-700">
+                        4 Topologies
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Feeder → Auto RMG
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-emerald-700">
+                        10 Lessons
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Animated Port Guide
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-rose-700">
+                        5 Chaos Faults
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        3 Self-Healing Rules
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <HeroPortPreview
-                  nextMissionId={nextPortMissionId}
-                  onPlay={() => onLaunchPortMission(nextPortMissionId)}
-                />
-              </div>
-
-              <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => exploreDomain('CONTAINER_PORT')}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-cyan-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-cyan-700"
-                >
-                  Explore Port Modes
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onLaunchPortSandbox}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Sandbox
-                </button>
-                <button
-                  type="button"
-                  onClick={onLaunchPortCompare}
-                  className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                >
-                  <GitCompareArrows className="h-3.5 w-3.5" />
-                  A vs B
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exploreDomain('CONTAINER_PORT')}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-cyan-600 px-4 py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-cyan-700"
+                  >
+                    Explore Port Modes
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLaunchPortSandbox}
+                    className="whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Sandbox
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLaunchPortCompare}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    A vs B
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* 02 · Warehouse Showcase Card */}
+            {/* Serial Multimodal Connector 01 -> 02 */}
+            <div className="flex items-center justify-center gap-3">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-[10.5px] font-semibold text-slate-500">
+                <Plane className="h-3 w-3 text-indigo-600" />
+                High-Velocity Express &amp; Pharma Air Freight Gateway
+              </span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+
+            {/* 02 · Air Cargo Terminal (CMS) — Full-Width Wide View */}
             <div
-              className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
-                !isPort
+              className={`grid grid-cols-1 items-center gap-5 rounded-2xl border p-4 transition-all lg:grid-cols-[1.15fr_1fr] ${
+                isAir
+                  ? 'border-indigo-500 bg-indigo-50/25 shadow-sm ring-1 ring-indigo-200'
+                  : 'border-slate-200 bg-slate-50/40 hover:border-indigo-400'
+              }`}
+            >
+              <HeroAirCargoPreview
+                nextMissionId={nextAirMissionId}
+                onPlay={() => onLaunchAirMission(nextAirMissionId)}
+              />
+
+              <div className="flex h-full flex-col justify-between gap-4 py-1">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+                        <Plane className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-indigo-800">
+                            02
+                          </span>
+                          <h2 className="text-base font-bold text-slate-900">
+                            Air Cargo Terminal (CMS)
+                          </h2>
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.2 font-mono text-[9px] font-bold text-emerald-700">
+                            NEW
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          60×48 international air hub · 4 layouts · ETV hall ·
+                          X-Ray SPX &amp; CEIV Pharma
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-indigo-800">
+                      {completedAirCount}/6 Shifts
+                    </span>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Manage time-critical widebody freighter turnarounds against
+                    rigid STD slot windows: unload main-deck PMC pallets and
+                    lower-deck AKE containers via MDL/LDL loaders, shuttle ULDs
+                    across a 4-lane GSE highway into automated ETV racks and
+                    CEIV cold rooms, clear X-Ray SPX &amp; e-AWB customs, and
+                    dispatch forwarder trucks to fulfillment.
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      <span>Dual-Deck MDL/LDL &amp; 4-Lane GSE</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      <span>Random-Access ETV &amp; BUP Lanes</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      <span>Dual-View X-Ray SPX &amp; ETD Holds</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      <span>CEIV Pharma +4°C &amp; TDAS Docks</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-indigo-700">
+                        4 Topologies
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Regional → Mega Hub
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-cyan-700">
+                        8 Lessons
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Air Cargo Guide
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-rose-700">
+                        5 Chaos Faults
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        3 Self-Healing Rules
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exploreDomain('AIR_CARGO')}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700"
+                  >
+                    Explore Air Modes
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLaunchAirSandbox}
+                    className="whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Sandbox
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLaunchAirCompare}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    A vs B
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Serial Multimodal Connector 02 -> 03 */}
+            <div className="flex items-center justify-center gap-3">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-[10.5px] font-semibold text-slate-500">
+                <ArrowDown className="h-3 w-3 text-cyan-600" />
+                Cleared Ocean &amp; Air Freight Dispatched by Truck to Fulfillment
+                <ArrowDown className="h-3 w-3 text-indigo-600" />
+              </span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+
+            {/* 03 · Warehouse Fulfillment (WMS) — Full-Width Wide View */}
+            <div
+              className={`grid grid-cols-1 items-center gap-5 rounded-2xl border p-4 transition-all lg:grid-cols-[1.15fr_1fr] ${
+                !isPort && !isAir
                   ? 'border-blue-400 bg-blue-50/25 shadow-sm ring-1 ring-blue-200'
                   : 'border-slate-200 bg-slate-50/40 hover:border-blue-300'
               }`}
             >
-              <div>
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
-                      <Warehouse className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-blue-700">
-                          02
-                        </span>
-                        <h2 className="text-sm font-bold text-slate-900">
-                          Warehouse Fulfillment (WMS)
-                        </h2>
+              <HeroLogisticsPreview
+                nextMissionId={nextMissionId}
+                onPlay={() => onLaunchMission(nextMissionId)}
+              />
+
+              <div className="flex h-full flex-col justify-between gap-4 py-1">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+                        <Warehouse className="h-5 w-5" />
                       </div>
-                      <p className="text-[11px] text-slate-600">
-                        48×28 floorplan · 5 layouts · ABC slotting · conveyors
-                        &amp; trucks
-                      </p>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-blue-700">
+                            03
+                          </span>
+                          <h2 className="text-base font-bold text-slate-900">
+                            Warehouse Fulfillment (WMS)
+                          </h2>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          48×28 floorplan · 5 layouts · ABC slotting · conveyors
+                          &amp; delivery trucks
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-blue-700">
+                      {completedWhCount}/10 Shifts
+                    </span>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Receive ocean drayage and air-ride forwarder trucks at
+                    inbound docks, stage and put away lot-tracked inventory via
+                    EPJs and reach forklifts, run ABC velocity reslotting, and
+                    orchestrate human pickers, AMRs, and motorized sortation
+                    conveyors to beat Express and Ground carrier cutoffs.
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <span>Single, Batch, Wave &amp; Zone Picking</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <span>FIFO / FEFO Lot &amp; ABC Auto-Reslot</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <span>Congestion A* &amp; Motorized Belts</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                      <span>Ghost Stock DLQ &amp; Wave Backpressure</span>
                     </div>
                   </div>
-                  <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-700">
-                    {completedWhCount}/10 Shifts
-                  </span>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-blue-700">
+                        5 Topologies
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Classic → Mega Hub
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-emerald-700">
+                        M0 Practice
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        10-Step Guided Tour
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+                      <div className="font-mono text-xs font-bold text-rose-700">
+                        5 Chaos Faults
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        3 Self-Healing Rules
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <HeroLogisticsPreview
-                  nextMissionId={nextMissionId}
-                  onPlay={() => onLaunchMission(nextMissionId)}
-                />
-              </div>
-
-              <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => exploreDomain('WAREHOUSE')}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
-                >
-                  Explore Warehouse Modes
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onLaunchSandbox}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Sandbox
-                </button>
-                <button
-                  type="button"
-                  onClick={onLaunchCompare}
-                  className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                >
-                  <GitCompareArrows className="h-3.5 w-3.5" />
-                  A vs B
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exploreDomain('WAREHOUSE')}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-blue-700"
+                  >
+                    Explore Warehouse Modes
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLaunchSandbox}
+                    className="whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Sandbox
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLaunchCompare}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    A vs B
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -433,9 +748,24 @@ export function HomePage({
               </button>
               <button
                 type="button"
+                onClick={() => onChangeCategory('AIR_CARGO')}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+                  isAir
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-800'
+                }`}
+              >
+                <Plane className="h-4 w-4" />
+                Air Cargo Terminal (CMS)
+                <span className="rounded-full bg-white/20 px-1.5 py-0.2 font-mono text-[10px]">
+                  6 Shifts
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onChangeCategory('WAREHOUSE')}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-                  !isPort
+                  !isPort && !isAir
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-700'
                 }`}
@@ -454,34 +784,46 @@ export function HomePage({
                 onClick={() =>
                   isPort
                     ? setPortTutorialLessonId('berthing')
-                    : setTutorialLessonId('receiving')
+                    : isAir
+                      ? setAirTutorialLessonId('taxi-stand')
+                      : setTutorialLessonId('receiving')
                 }
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                   isPort
                     ? 'border-cyan-200 bg-cyan-50 text-cyan-800 hover:bg-cyan-100'
-                    : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                    : isAir
+                      ? 'border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                      : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
                 }`}
               >
                 <GraduationCap className="h-3.5 w-3.5" />
-                {isPort ? 'Port Basics (10)' : 'Warehouse Basics (7)'}
+                {isPort
+                  ? 'Port Basics (10)'
+                  : isAir
+                    ? 'Air Basics (8)'
+                    : 'Warehouse Basics (7)'}
               </button>
               <button
                 type="button"
                 onClick={() =>
                   isPort
                     ? onLaunchPortMission(nextPortMissionId)
-                    : onLaunchMission(nextMissionId)
+                    : isAir
+                      ? onLaunchAirMission(nextAirMissionId)
+                      : onLaunchMission(nextMissionId)
                 }
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white ${
                   isPort
                     ? 'bg-cyan-600 hover:bg-cyan-700'
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    : isAir
+                      ? 'bg-indigo-600 hover:bg-indigo-700'
+                      : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
                 <Play className="h-3.5 w-3.5" />
                 {currentCompleted > 0
-                  ? `Continue ${isPort ? `P${nextPortMissionId}` : `M${nextMissionId}`}`
-                  : `Start ${isPort ? 'P1' : 'M1'}`}
+                  ? `Continue ${isPort ? `P${nextPortMissionId}` : isAir ? `A${nextAirMissionId}` : `M${nextMissionId}`}`
+                  : `Start ${isPort ? 'P1' : isAir ? 'A1' : 'M1'}`}
               </button>
             </div>
           </div>
@@ -493,12 +835,16 @@ export function HomePage({
                 <h2 className="text-lg font-bold tracking-tight text-slate-900">
                   {isPort
                     ? 'How Container Port Operations Flow End-to-End'
-                    : 'How Fulfillment Operations Flow End-to-End'}
+                    : isAir
+                      ? 'How Air Cargo Terminal Operations Flow End-to-End'
+                      : 'How Fulfillment Operations Flow End-to-End'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {isPort
                     ? 'Click any stage below to learn how vessels, cranes, yard stacks, gatehouses & rail connect.'
-                    : 'New to logistics? Click any step below to watch a plain-English animated tutorial of how the warehouse works.'}
+                    : isAir
+                      ? 'Click any stage below to learn how freighters, loaders, ETV racks, X-Ray SPX & forwarder trucks connect.'
+                      : 'New to logistics? Click any step below to watch a plain-English animated tutorial of how the warehouse works.'}
                 </p>
               </div>
             </div>
@@ -515,7 +861,7 @@ export function HomePage({
                   y1="12"
                   x2="960"
                   y2="12"
-                  stroke={isPort ? '#67E8F9' : '#93C5FD'}
+                  stroke={isPort ? '#67E8F9' : isAir ? '#A5B4FC' : '#93C5FD'}
                   strokeWidth="2.5"
                   strokeDasharray="8 8"
                   className="anim-dash"
@@ -599,7 +945,83 @@ export function HomePage({
                         </button>
                       );
                     })
-                  : [
+                  : isAir
+                    ? [
+                        {
+                          lessonId: 'taxi-stand' as AirLessonId,
+                          step: '01 · AIRSIDE',
+                          title: 'Taxiway & Apron Stands',
+                          desc: 'Guide widebody freighters along one-way taxiways and park nose-in without wingtip conflicts.',
+                          icon: Plane,
+                          accent: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+                        },
+                        {
+                          lessonId: 'dual-loaders' as AirLessonId,
+                          step: '02 · RAMP',
+                          title: 'MDL/LDL & Dolly Trains',
+                          desc: 'Unload main-deck PMC pallets and belly AKE cans concurrently via GSE tow-tractors.',
+                          icon: Repeat2,
+                          accent: 'text-amber-700 bg-amber-50 border-amber-200',
+                        },
+                        {
+                          lessonId: 'etv-hall' as AirLessonId,
+                          step: '03 · CARGO HALL',
+                          title: 'ETV Racks & CEIV Cold',
+                          desc: 'Store ULDs with direct random access and keep active RKN pharma units at +2°C to +8°C.',
+                          icon: Layers,
+                          accent: 'text-cyan-700 bg-cyan-50 border-cyan-200',
+                        },
+                        {
+                          lessonId: 'xray-spx' as AirLessonId,
+                          step: '04 · SECURITY',
+                          title: 'X-Ray SPX & e-AWB',
+                          desc: 'Screen outbound pallets for SPX status, clear ETD alarms & release imports via customs EDI.',
+                          icon: ShieldCheck,
+                          accent: 'text-violet-700 bg-violet-50 border-violet-200',
+                        },
+                        {
+                          lessonId: 'tdas-warehouse' as AirLessonId,
+                          step: '05 · LANDSIDE',
+                          title: 'TDAS Docks → Warehouse',
+                          desc: 'Schedule forwarder box trucks & reefer semis to haul cleared pallets to Oscorp Warehouses.',
+                          icon: Truck,
+                          accent: 'text-blue-700 bg-blue-50 border-blue-200',
+                        },
+                      ].map((card) => {
+                        const Icon = card.icon;
+                        return (
+                          <button
+                            key={card.step}
+                            type="button"
+                            onClick={() => setAirTutorialLessonId(card.lessonId)}
+                            className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition-all hover:-translate-y-0.5 hover:border-indigo-400 hover:shadow-sm"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between">
+                                <span className="font-mono text-[10px] font-semibold text-slate-400">
+                                  {card.step}
+                                </span>
+                                <span
+                                  className={`flex h-7 w-7 items-center justify-center rounded-lg border ${card.accent}`}
+                                >
+                                  <Icon className="h-3.5 w-3.5" />
+                                </span>
+                              </div>
+                              <h3 className="mt-2.5 text-xs font-semibold text-slate-900">
+                                {card.title}
+                              </h3>
+                              <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                                {card.desc}
+                              </p>
+                            </div>
+                            <div className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-700 group-hover:underline">
+                              <span>Open visual lesson</span>
+                              <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                            </div>
+                          </button>
+                        );
+                      })
+                    : [
                       {
                         lessonId: 'receiving' as LogisticsLessonId,
                         step: '01 · RECEIVING',
@@ -685,7 +1107,9 @@ export function HomePage({
                 <h2 className="text-lg font-bold tracking-tight text-slate-900">
                   {isPort
                     ? '6-Mission Container Port Campaign'
-                    : '10-Mission Fulfillment Campaign'}
+                    : isAir
+                      ? '6-Mission Air Cargo Campaign'
+                      : '10-Mission Fulfillment Campaign'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {isPort ? (
@@ -699,6 +1123,19 @@ export function HomePage({
                       · Stars:{' '}
                       <strong className="font-mono text-amber-600">
                         {totalPortStars}/18
+                      </strong>
+                    </>
+                  ) : isAir ? (
+                    <>
+                      Progress from a {AIR_MISSION_CATALOG[0].durationSec}s regional freighter turn
+                      to a {AIR_MISSION_CATALOG[AIR_MISSION_CATALOG.length - 1].durationSec}s
+                      Mega Express peak storm · Completed:{' '}
+                      <strong className="font-mono text-slate-800">
+                        {completedAirCount}/6
+                      </strong>{' '}
+                      · Stars:{' '}
+                      <strong className="font-mono text-amber-600">
+                        {totalAirStars}/18
                       </strong>
                     </>
                   ) : (
@@ -722,7 +1159,7 @@ export function HomePage({
                 {confirmReset ? (
                   <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs">
                     <span className="font-medium text-rose-800">
-                      Reset all to {isPort ? 'P1' : 'M1'}?
+                      Reset all to {isPort ? 'P1' : isAir ? 'A1' : 'M1'}?
                     </span>
                     <button
                       type="button"
@@ -834,7 +1271,7 @@ export function HomePage({
               </div>
             </div>
 
-            {!isPort && (
+            {!isPort && !isAir && (
               <div className="flex flex-col gap-4 rounded-xl border border-emerald-200 bg-linear-to-r from-emerald-50/80 via-white to-blue-50/60 p-4 shadow-2xs md:flex-row md:items-center md:justify-between">
                 <div className="flex min-w-0 flex-1 items-start gap-3.5">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
@@ -868,7 +1305,92 @@ export function HomePage({
               </div>
             )}
 
-            {isPort ? (
+            {isAir ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {AIR_MISSION_CATALOG.map((m) => {
+                  const unlocked = isMissionUnlocked(airProgress, m.id);
+                  const record = airProgress.completed[m.id];
+                  const diffPill =
+                    m.difficulty === 'Boss' || m.difficulty === 'Very Hard'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : m.difficulty === 'Hard'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-indigo-50 text-indigo-800 border-indigo-200';
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col justify-between rounded-xl border p-4 shadow-2xs transition-all ${
+                        unlocked
+                          ? 'border-slate-200 bg-white hover:border-indigo-400 hover:shadow-sm'
+                          : 'border-slate-200 bg-slate-100/70 opacity-75'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-xs font-bold text-slate-400">
+                            {m.code}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${diffPill}`}
+                          >
+                            {m.difficulty}
+                          </span>
+                        </div>
+                        <h3 className="mt-2 text-sm font-semibold text-slate-900">
+                          {m.title}
+                        </h3>
+                        <p className="mt-1 text-[11px] leading-snug text-slate-600">
+                          {m.subtitle}
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-500">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5">
+                            {m.durationSec}s
+                          </span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5">
+                            {AIR_LAYOUT_NAMES[m.layoutId]}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                        {record ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                              {record.bestRank}
+                            </span>
+                            <div className="flex items-center">
+                              {[1, 2, 3].map((n) => (
+                                <Star
+                                  key={n}
+                                  className={`h-3 w-3 ${
+                                    n <= record.stars
+                                      ? 'fill-amber-400 text-amber-400'
+                                      : 'text-slate-200'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[10.5px] font-medium text-slate-400">
+                            {unlocked ? 'Ready' : 'Locked'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => onLaunchAirMission(m.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                        >
+                          <Play className="h-3 w-3" />
+                          {record ? 'Replay' : 'Play'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : isPort ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {PORT_MISSION_CATALOG.map((m) => {
                   const unlocked = isMissionUnlocked(portProgress, m.id);
@@ -1326,7 +1848,7 @@ export function HomePage({
             </a>
           </span>
           <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-            v1.6.0
+            v1.7.0
           </span>
         </footer>
       </main>
@@ -1363,6 +1885,15 @@ export function HomePage({
               setPortTutorialLessonId(null);
               onLaunchPortSandbox();
             }}
+          />
+        </Suspense>
+      )}
+      {airTutorialLessonId !== null && (
+        <Suspense fallback={null}>
+          <AirTutorialsModal
+            open={airTutorialLessonId !== null}
+            initialLessonId={airTutorialLessonId ?? 'taxi-stand'}
+            onClose={() => setAirTutorialLessonId(null)}
           />
         </Suspense>
       )}
