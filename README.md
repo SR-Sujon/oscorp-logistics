@@ -1,42 +1,45 @@
 # Oscorp Logistics — Multi-Domain Logistics Operations Simulator & Digital Twin
 
-> An interactive **Ocean-to-Doorstep Logistics Operations Simulator & Real-Time Digital Twin** combining two complete domains in a **Clean Light Enterprise SaaS** UI: **Warehouse Fulfillment (WMS at `/play`)** and **Container Port Terminal (TOS at `/port`)**. Features a **Combined-First Dual-Preview Homepage (`/`)**, **Fixed-Viewport Control Towers with Collapsible HUDs**, **10-Mission Warehouse & 6-Mission Port Campaigns**, **Dual A vs. B Seeded Comparison Modes**, **Plain-English Animated Visual Guides**, and **60fps Offscreen-Cached HiDPI Canvases**. Runs **100% client-side** with zero backend setup.
+> An interactive **Sea · Air · Doorstep Logistics Operations Simulator & Real-Time Digital Twin** uniting three complete logistics domains in a **Clean Light Enterprise SaaS** UI: **Container Port Terminal (TOS at `/port`)**, **International Air Cargo Terminal (CMS at `/air`)**, and **Warehouse Fulfillment (WMS at `/play`)**. Features a **Unified Serial-Showcase Homepage (`/`)**, **Fixed-Viewport Control Towers with Collapsible HUDs**, **6-Mission Port, 6-Mission Air Cargo & 10-Mission Warehouse Campaigns**, **Dual A vs. B Seeded Comparison Modes**, **Procedural Web Audio Airport Soundscape & Synced ATC/Pilot VHF Radio**, **Plain-English Animated Visual Guides**, and **60fps Offscreen-Cached HiDPI Canvases**. Runs **100% client-side** with zero backend setup.
 
-[![Version 1.6.0](https://img.shields.io/badge/Version-1.6.0-2563EB?style=flat-square)](package.json)
+[![Version 1.7.0](https://img.shields.io/badge/Version-1.7.0-2563EB?style=flat-square)](package.json)
 [![React 19](https://img.shields.io/badge/React-19-2563EB?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-85_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-101_Passing-059669?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
 
 **Live Demo:** [`oscorp-logistics.vercel.app`](https://oscorp-logistics.vercel.app) · **Author:** Saidur Rahman Sujon ([sr-sujon.com](https://sr-sujon.com)) · Author of [*Architecting for Scale & Chaos*](https://sujoncyb.gumroad.com/l/the-solution-architects-handbook)
 
 ### At a Glance
-* **Two Complete Logistics Domains (Ocean-to-Doorstep):**
-  * **Category 1 — Warehouse Fulfillment (WMS · `/play`):** `48 × 28` floorplan across **5 layouts** (`120–192` lot-tracked bins), **8 Staging Slots**, **Motorized Conveyor Belts**, **16–21 mixed fleet units**, **M0 Guided Practice + 10-Mission Campaign**, **Autopilot/Manual Sandbox**, and **Dual A vs. B Compare**.
-  * **Category 2 — Container Port Terminal (TOS · `/port`) *(Upgraded in v1.6.0)*:** `56 × 36` multi-lane maritime terminal across **4 layouts** (including active **Intermodal Rail** & **5-tier Automated RMG / AGV**), **Two-Lane Collision-Free Shipping Channel**, **4-Lane Quay Apron Highway & Central Tractor Staging Bay**, **3D Vertical LIFO Container Stacking & Rehandle Physics**, **Synchronized STS & Smooth RTG/RMG Gantries**, **Physical Export Hauling & True Dual-Cycling**, **6-Mission Campaign (`P01–P06`)**, and **Port Dual A vs. B Compare**.
-* **Combined-First Dual-Preview Homepage (`/`):** First-time visitors immediately see **both domains side by side** in the unified welcome Hero—ordered naturally along the supply chain from **`01` Container Port Terminal (TOS)** on the left to **`02` Warehouse Fulfillment (WMS)** on the right (with a desktop flow arrow)—with polished ship-to-doorstep welcome copy, live animated SVG previews (cab-first clockwise **`HeroPortPreview`** & **`HeroLogisticsPreview`**), completion badges (`Y/6` & `X/10`), and quick launchers, followed by an interactive **`#domain-details`** deep-dive switching between each domain's End-to-End flow, Campaign map, and *Behind the Operations* architecture view.
-* **Beginner-Friendly Animated Visual Guides (Both Domains):**
-  * **Warehouse Basics:** **7 animated SVG lessons** (`Learn the Basics` + first tab in `Ops Guide`) covering Receiving, Restock, ABC Slotting, Picking, Packing & Belts, Shipping Cutoffs, and Charging/Fixes.
-  * **Container Port Operations Guide (5 Tabs):** **10 animated 3-phase SVG lessons** (`Berthing`, `STS Quay Cranes`, `Road Haulage`, `3D Stacks & Rehandles`, `Dual-Cycling`, `Reefers/Hazmat/Customs EDI`, `Gatehouse OCR & Rail`, plus real-world **Stowage/VGM/Twistlocks**, **Transshipment & Empty Depots**, and **EIR/VACIS/Demurrage vs. Detention**), a **12-operation Full Port Lifecycle Blueprint** (`LIVE IN SIM` vs. `REAL-WORLD OPS`), a **13-entry Visual Machines & Cargo Field Guide** (incl. Straddle Carrier, Reach Stacker & OOG), **3 Scenario Playbooks**, and a **31-term searchable Glossary + Shortcuts cheatsheet**.
-* **High-Performance 60fps UI/UX Architecture (`v1.5.0`):**
-  * **Offscreen static & yard-stack layer caching** (`stacksCanvasRef` + `lastRenderedTickRef` dedupe) + **`ResizeObserver`** (zero forced synchronous layouts in `rAF`) on **both** `WarehouseCanvas` and `PortCanvas`.
-  * **60Hz fixed-step Port simulation loop** (`PortPlayPage`) with `skipMetrics` inside substeps and throttled `0.4s` metrics/React HUD snapshots.
+* **Three Complete Logistics Domains (Sea · Air · Doorstep):**
+  * **Domain 01 — Container Port Terminal (TOS · `/port`):** `56 × 36` multi-lane maritime terminal across **4 layouts** (including active **Intermodal Rail** & **5-tier Automated RMG / AGV**), **Two-Lane Collision-Free Shipping Channel**, **4-Lane Quay Apron Highway & Central Tractor Staging Bay**, **3D Vertical LIFO Container Stacking & Rehandle Physics**, **Synchronized STS & Smooth RTG/RMG Gantries**, **Physical Export Hauling & True Dual-Cycling**, **6-Mission Campaign (`P01–P06`)**, and **Port Dual A vs. B Compare**.
+  * **Domain 02 — International Air Cargo Terminal (CMS · `/air`) *(New in v1.7.0)*:** `80 × 78` L-shaped dual-hall international airport cargo hub (**Hall A `CTB-1`** + **Hall B Express Annex `CTB-2`**) across **4 layouts**, **3-Lane International Airfield** (`09L` Landing → East 180° U-Turn Pad → `Taxiway Bravo` Westbound Return → `09R` Takeoff with 2.5D angled descent/climb-out & live **ATC Runway Status Signals**), **Heavy Widebody Manifests (`10–20` ULDs/flight)**, **1 Dedicated `DT-*` Electric GSE Tug per Loader** across a **5-Lane Airside GSE Highway**, **Automated ETV ULD Racks (`CEIV Pharma +4°C`, `DGR/VAL`, `General`, `Export SPX`)**, **BUP Breakdown/Build-Up & Dual-View X-Ray / ETD Security**, **2-Lane Indoor MHE Forklift Corridor**, **4-Lane Landside Truck Highway**, **Procedural Airport Soundscape + Synced Natural-Voice ATC/Pilot VHF Radio**, **6-Mission Campaign (`A01–A06`)**, and **Air Dual A vs. B Compare**.
+  * **Domain 03 — Warehouse Fulfillment (WMS · `/play`):** `48 × 28` floorplan across **5 layouts** (`120–192` lot-tracked bins), **8 Staging Slots**, **Motorized Conveyor Belts**, **16–21 mixed fleet units**, **M0 Guided Practice + 10-Mission Campaign**, **Autopilot/Manual Sandbox**, and **Dual A vs. B Compare**.
+* **Unified Serial-Showcase Homepage (`/`):** Visitors see all three domains in synchronized full-width horizontal cards ordered naturally along the global supply chain—**`01` Container Port Terminal (TOS)** → **`02` International Air Cargo Terminal (CMS)** → **`03` Warehouse Fulfillment (WMS)**—with matching 4-metric live preview footers (**`HeroPortPreview`**, **`HeroAirCargoPreview`**, **`HeroLogisticsPreview`**), independent campaign progress badges (`Y/6`, `Z/6`, `X/10`), and an interactive **`#domain-details`** deep-dive switching between End-to-End Flow, Campaign Shift Maps, and *Behind the Operations* architecture across all 3 domains.
+* **Beginner-Friendly Animated Visual Guides (All Three Domains):**
+  * **Container Port Guide (5 Tabs):** **10 animated 3-phase SVG lessons**, **12-op Full Port Lifecycle**, **13 Visual Machines & Cargo**, **3 Scenario Playbooks**, and **31-term Glossary**.
+  * **Air Cargo Guide (5 Tabs):** **8 interactive lessons** (Widebody Turnaround, MDL/LDL & 5-Lane GSE, Automated ETV Racks, CEIV Pharma `+4°C` Cold Chain, BUP Breakdown/Build-Up, Dual-View X-Ray / ETD & e-AWB Customs, TDAS Landside Docks, and Chaos Guardrails), **12-op Air Cargo Lifecycle**, **12 Machines & ULDs**, **3 Playbooks**, and **30-term Glossary**.
+  * **Warehouse Basics:** **7 animated SVG lessons** (`Learn the Basics` + `Ops Guide`) covering Receiving, Restock, ABC Slotting, Picking, Packing & Belts, Shipping Cutoffs, and Charging/Fixes.
+* **High-Performance 60fps UI/UX Architecture (`v1.5.0–v1.7.0`):**
+  * **3-layer offscreen static & rack/stack canvas caching** + **`ResizeObserver`** (zero forced synchronous layouts in `rAF`) across `WarehouseCanvas`, `PortCanvas`, and `AirCanvas`.
+  * **60Hz fixed-step simulation loops** with `skipMetrics` inside substeps and throttled `0.4s` metrics/React HUD snapshots.
   * **Zero-re-render GPU hover tooltips** positioned via `translate3d` refs directly inside `pointermove`.
-  * **Pause & background-tab rendering** (`isPlaying`, `document.hidden`, `dirtyRef`), **adaptive Dual-Compare DPR** (`maxDpr={1.5}`), and **`React.memo`** across all 8 Control Tower HUD panels with stabilized callbacks and solid `bg-white` surfaces (no `backdrop-blur` readbacks over live 60fps canvases).
-  * **Decoupled lightweight mission catalogs** ([`missionCatalog.ts`](src/data/missionCatalog.ts) & [`portMissionCatalog.ts`](src/data/portMissionCatalog.ts)) keeping both simulation engines strictly inside lazy route chunks—keeping the initial entry bundle lean at **`300.54 kB` (`88.30 kB` gzip)** (down from `436.08 kB` / `126.35 kB` gzip).
+  * **Pause & background-tab rendering** (`isPlaying`, `document.hidden`, `dirtyRef`), **adaptive Dual-Compare DPR** (`maxDpr={1.5}`), and **`React.memo`** across all Control Tower HUD panels with solid `bg-white` surfaces (no `backdrop-blur` over live 60fps canvases).
+  * **Decoupled lightweight mission catalogs** ([`missionCatalog.ts`](src/data/missionCatalog.ts), [`portMissionCatalog.ts`](src/data/portMissionCatalog.ts), [`airMissionCatalog.ts`](src/data/airMissionCatalog.ts)) keeping all three simulation engines strictly inside lazy route chunks—keeping the initial entry bundle lean at **`333.62 kB` (`93.49 kB` gzip)**.
   * **Viewport-aware SVG animation pausing** ([`useInView.ts`](src/utils/useInView.ts)) pauses off-screen Homepage SVG animations automatically.
-  * **Unified One-Page Web Manual (`/manual`):** Lazy-loaded, searchable, **Print/Save-PDF ready** handbook covering **both** domains end to end—**22 lifecycle operations** (`12` Port TOS + `10` WMS), **17 step-by-step concepts**, **21 inline-SVG equipment & cargo cards**, **9 layouts**, **6 scenario playbooks**, **16 campaign missions**, **`45` glossary terms**, shortcuts, and enterprise architecture—linked directly from the Homepage navbar and both simulator Guide modals (`?section=port|warehouse`).
+  * **Unified One-Page Web Manual (`/manual`):** Lazy-loaded, searchable, **Print/Save-PDF ready** handbook covering Port TOS & Warehouse WMS end to end, linked directly from the Homepage navbar and Guide modals.
 
 <details open>
 <summary><strong>Table of Contents</strong></summary>
 
 1. [Executive Overview & Multi-Domain Pages](#1-executive-overview--multi-domain-pages)
-2. [Category 1: Warehouse Fulfillment (WMS · `/play`)](#2-category-1-warehouse-fulfillment-wms--play)
-3. [Category 2: Container Port Terminal (TOS · `/port`)](#3-category-2-container-port-terminal-tos--port)
-4. [System Architecture & Production Enterprise Mapping](#4-system-architecture--production-enterprise-mapping)
-5. [Tech Stack & Project Structure](#5-tech-stack--project-structure)
-6. [Local Development & Automated Verification](#6-local-development--automated-verification)
+2. [Domain 03: Warehouse Fulfillment (WMS · `/play`)](#2-domain-03-warehouse-fulfillment-wms--play)
+3. [Domain 01: Container Port Terminal (TOS · `/port`)](#3-domain-01-container-port-terminal-tos--port)
+4. [Domain 02: International Air Cargo Terminal (CMS · `/air`)](#4-domain-02-international-air-cargo-terminal-cms--air)
+5. [System Architecture & Production Enterprise Mapping](#5-system-architecture--production-enterprise-mapping)
+6. [Tech Stack & Project Structure](#6-tech-stack--project-structure)
+7. [Local Development & Automated Verification](#7-local-development--automated-verification)
 
 </details>
 
@@ -44,23 +47,26 @@
 
 ## 1. Executive Overview & Multi-Domain Pages
 
-Most logistics portfolio projects stop at static CRUD dashboards. **Oscorp Logistics** simulates both halves of modern global supply chains—**maritime container terminals** and **high-velocity fulfillment warehouses**—teaching operational trade-offs and distributed-systems resilience at 60fps:
+Most logistics portfolio projects stop at static CRUD dashboards. **Oscorp Logistics** simulates all three pillars of modern global supply chains—**maritime container terminals**, **international air cargo gateways**, and **high-velocity fulfillment warehouses**—teaching operational trade-offs and distributed-systems resilience at 60fps:
 
 | Route | Purpose | Key Features |
 | :--- | :--- | :--- |
-| **`/`** (or `/?category=warehouse`) | **Combined-First Homepage** | Unified Ocean-to-Doorstep Hero displaying **01 Container Port (TOS)** left → **02 Warehouse (WMS)** right (defaulting to Port on `/`), plus `#domain-details` deep-dive switcher, independent `localStorage` progress (`oscorp_port_campaign_progress_v1` & `oscorp_campaign_progress_v1`), Reset Progress, and passcode-gated Unlock All |
-| **`/manual`** (or `/manual?section=port\|warehouse`) | **One-Page Web Manual** | Single-source-of-truth handbook covering all Port TOS & Warehouse WMS basics, 22 lifecycle operations, 21 machines/cargo, 45 glossary terms, live search, sticky TOC & Print/PDF export |
-| **`/play?mission=1..10`** | **Warehouse Campaign** | Timed escalating shifts (`90s → 300s`), progressive WMS/Chaos unlocks, map-only clickable action popups, `5s–9s` incident repair cooldowns, and `MissionDebriefModal` |
+| **`/`** (or `/?category=port\|air\|warehouse`) | **Unified Serial-Showcase Homepage** | Sea · Air · Doorstep showcase displaying **01 Container Port (TOS)**, **02 Air Cargo Terminal (CMS)**, and **03 Warehouse Fulfillment (WMS)** with live SVG previews, `#domain-details` deep-dive switcher, independent `localStorage` progress (`port`, `air`, `warehouse`), Reset Progress, and passcode-gated Unlock All |
+| **`/manual`** (or `/manual?section=port\|warehouse`) | **One-Page Web Manual** | Single-source-of-truth handbook covering Port TOS & Warehouse WMS basics, lifecycle operations, machines/cargo, glossary terms, live search, sticky TOC & Print/PDF export |
+| **`/port?mission=1..6`** | **Container Port Campaign** | Timed maritime shifts (`110s → 240s`), progressive TOS/Chaos unlocks, anti-AFK manual berthing/dispatch & incident recovery |
+| **`/port?mode=sandbox`** | **Container Port Sandbox** | Unrestricted TOS control tower with **`Autopilot` \| `Manual`** mode, 3 scenarios (`Baseline`, `Peak Season`, `Typhoon Drill`), 4 layouts, and Yard Grooming / Scramble |
+| **`/port?mode=compare`** | **Port Dual Compare** | Side-by-side Terminal A vs. Terminal B with deterministic `Mulberry32` seed, 4 presets, shared faults, `Fast-Run +60s`, 6-perspective verdict, and CSV/JSON export |
+| **`/air?mission=1..6`** | **Air Cargo Campaign** | Timed airside shifts (`110s → 240s`, `A01–A06`), progressive CMS/Chaos unlocks, anti-AFK manual flight parking/pushback & ETD/chiller/loader incident recovery |
+| **`/air?mode=sandbox`** | **Air Cargo Sandbox** | Unrestricted CMS control tower with **`Autopilot` \| `Manual`** mode, 3 scenarios (`Baseline`, `Express Wave`, `Fog & Pharma Drill`), 4 L-shaped layouts, full vehicle inspector, and live airport audio + ATC/Pilot VHF radio |
+| **`/air?mode=compare`** | **Air Dual Compare** | Side-by-side Air Hub A vs. Air Hub B running deterministically from the same seed with 4 presets, shared fault injectors (`Fog`, `Chiller`, `X-Ray`, `EDI`, `3× Surge`), `Fast-Run +60s`, 6-perspective verdict, and CSV/JSON export |
+| **`/play?mission=1..10`** | **Warehouse Campaign** | Timed escalating shifts (`90s → 300s`), progressive WMS/Chaos unlocks, map-only clickable action popups, and `MissionDebriefModal` |
 | **`/play?mode=practice`** | **Guided Practice (`M0`)** | Untimed 10-step walkthrough with translucent-white spotlight coachmarks (4 HUD Tour steps + 6 Hands-On shift steps) |
-| **`/play?mode=sandbox`** | **Warehouse Sandbox** | Unrestricted control tower with **`Autopilot` | `Manual`** mode, 3 scenarios, 5 layouts, and full Chaos injectors |
-| **`/play?mode=compare`** | **Warehouse Dual Compare** | Side-by-side Twin A vs. Twin B with deterministic seeded PRNG (`Mulberry32`), 4 presets, `Fast-Run +60s`, 6-perspective verdict, and CSV/JSON export |
-| **`/port?mission=1..6`** | **Container Port Campaign** | Timed maritime shifts (`90s → 240s`), progressive TOS/Chaos unlocks, anti-AFK manual berthing/dispatch & incident recovery, and `PortMissionDebriefModal` |
-| **`/port?mode=sandbox`** | **Container Port Sandbox** | Unrestricted TOS control tower with **`Autopilot` | `Manual`** mode, 3 scenarios (`Baseline`, `Peak Season`, `Typhoon Drill`), 4 terminal layouts, and Yard Grooming / Scramble |
-| **`/port?mode=compare`** | **Port Dual Compare** | Side-by-side Terminal A vs. Terminal B running deterministically from the same seed with 4 presets, shared fault buttons (`Wind`, `Crane`, `EDI`, `3× Surge`), `Fast-Run +60s`, 6-perspective verdict, and CSV/JSON export |
+| **`/play?mode=sandbox`** | **Warehouse Sandbox** | Unrestricted control tower with **`Autopilot` \| `Manual`** mode, 3 scenarios, 5 layouts, and full Chaos injectors |
+| **`/play?mode=compare`** | **Warehouse Dual Compare** | Side-by-side Twin A vs. Twin B with deterministic `Mulberry32` seed, 4 presets, `Fast-Run +60s`, 6-perspective verdict, and CSV/JSON export |
 
 ---
 
-## 2. Category 1: Warehouse Fulfillment (WMS · `/play`)
+## 2. Domain 03: Warehouse Fulfillment (WMS · `/play`)
 
 Built on a **`48 × 28` logical grid** (`2.0m / cell` = `96m × 56m`) in [`src/engine/layout.ts`](src/engine/layout.ts):
 
@@ -95,7 +101,7 @@ Built on a **`48 × 28` logical grid** (`2.0m / cell` = `96m × 56m`) in [`src/e
 
 ---
 
-## 3. Category 2: Container Port Terminal (TOS · `/port`)
+## 3. Domain 01: Container Port Terminal (TOS · `/port`)
 
 Built on an isolated, framework-agnostic **`56 × 36` logical grid** inside `src/engine/port/` and rendered with recognizable vector vehicle/crane art in [`src/components/port/PortCanvas.tsx`](src/components/port/PortCanvas.tsx):
 
@@ -153,116 +159,139 @@ Built on an isolated, framework-agnostic **`56 × 36` logical grid** inside `src
 
 ---
 
-## 4. System Architecture & Production Enterprise Mapping
+## 4. Domain 02: International Air Cargo Terminal (CMS · `/air`)
+
+Built on an isolated, framework-agnostic **`80 × 78` L-shaped dual-hall airport complex** inside `src/engine/air/` and rendered at 60fps in [`src/components/air/AirCanvas.tsx`](src/components/air/AirCanvas.tsx):
+
+### Airfield Physics, Dedicated GSE Corridors & Realistic Audio
+* **3-Lane International Airfield (`8.0`-Cell Pitch — Zero Wingtip Overlap):** Separates **Lane 1 (`09L` Landing Runway, Eastbound)** with 2.5D angled descent & touchdown smoke puffs, an **East 180° Paved U-Turn Turnaround Pad**, **Lane 2 (`Taxiway Bravo`, Westbound Return)**, and **Lane 3 (`09R` Departure & Takeoff Runway, Eastbound)** with realistic tail-first pushback, a **2.6-second Line-Up-and-Wait engine spool-up hold**, progressive takeoff roll acceleration, and 2.5D angled climb-out into the east horizon. Protected by live pulsing **ATC Runway Status Signal Lights (`09L LANDING ACTIVE / CLEAR`, `09R TAKEOFF ACTIVE / CLEAR`)** and illuminated red hold-short stop bars across every stand crossing.
+* **L-Shaped Dual-Hall Complex & East Apron:** Pairs **Hall A (`CTB-1` — Main Cargo Terminal)** with **Hall B (`CTB-2` — East L-Wing Express Annex)** connected via an elevated sky-bridge conveyor, featuring an Express Cross-Belt Sortation Loop, Bonded Customs Warehouse (`B1–B8`), Courier & ULD Buffer House (`C1–C4`), plus an **East Remote Apron**, **Octagonal ATC Control Tower**, and **Helipad (`H`)**.
+* **Heavy Widebody Manifests & Dedicated Loader Tugs (Zero Deadlocks):** Freighters (`B737-800BCF`, `B767-300F`, `B777F`, `B747-8F`) carry **`10–20` import ULDs** + `5` export ULDs per turn. Every `MDL` (Main-Deck) and `LDL` (Lower-Deck) loader has its own **dedicated `DT-*` Electric GSE Tug** operating in a disjoint vertical corridor across a **5-lane Airside GSE Highway** (with center bypass lane), hauling up to **2 ULDs per dolly trip** straight down to its aligned Transfer Deck ball-mat intake — mathematically guaranteeing zero cross-traffic collisions or deadlocks across all 4 layouts.
+* **Full Indoor Cargo Lifecycle & Synchronized Landside Handoffs:** Automated rail-guided **ETV Shuttles** slot ULDs into 4 color-coded rack zones (**`PHARMA COLD` with live `+4.0°C` monitoring**, **`DGR / VAL VAULT`**, **`GENERAL IMPORT RACKS`**, and **`EXPORT STAGING (SPX)`**), **BUP Workstations** strip imports (`BD · BREAKDOWN`) and build screened exports (`BU · BUILD-UP`), **Dual-View X-Ray / ETD Tunnels** screen outbound cargo, **2-Lane Indoor MHE Forklifts** synchronize physically with docked forwarder trucks (`BOX_TRUCK` & `REEFER_SEMI`), and a **4-Lane Outer Landside Truck Highway** dispatches cleared freight directly toward Oscorp Warehouses (`WMS`).
+* **Click-to-Inspect Every Vehicle & Asset:** Clicking any Freighter, `DT-*` GSE Tug, `MDL`/`LDL` Loader, ETV Shuttle, Indoor Forklift, Forwarder Truck, ULD Rack Bay, X-Ray Tunnel, or Dock opens live telemetry in the Control Panel Inspector.
+* **Procedural Web Audio Airport Soundscape & Synced ATC/Pilot VHF Radio ([`src/utils/airAudio.ts`](src/utils/airAudio.ts)):** Zero-dependency Web Audio synthesis of tarmac wind, distant APU hum, 09L tire chirp & reverse-thrust roar, 09R turbofan spool-up & jet blast, pushback beeps, hydraulic loader clunks, and ETV servos — paired with **natural/neural-ranked Web Speech API Pilot & ATC radio clearances** (*requesting landing*, *cleared to land*, *runway clear / taxi Bravo*, *pushback approved*, *cleared for takeoff*) with VHF mic-key squelch bursts synced to aircraft landing/takeoff pacing.
+
+### The 4 Air Cargo Terminal Topologies
+| Layout ID | Widebody Stands | Dedicated `DT` Tugs | ETV Shuttles | ULD Rack Bays | X-Ray Tunnels | Landside Docks |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`REGIONAL_EXPRESS`** | `2` | `4` | `1` | `24` | `2` | `3` |
+| **`INTL_GATEWAY`** | `3` | `6` | `2` | `36` | `3` | `4` |
+| **`PHARMA_COLD_HUB`** | `2` | `4` | `2` | `30` (`14` Cold) | `2` | `4` |
+| **`MEGA_EXPRESS_HUB`** | `3` | `6` | `2` (Fast) | `44` | `4` | `5` |
+
+### CMS Controls, 5 Chaos Faults & 6-Mission Air Campaign (`A01–A06`)
+* **CMS Controls:** Stand Dispatch (**`FIFO`**, **`STD`**, **`Pharma`**), ETV Bay Allocation (**`Nearest`**, **`Zoned`**, **`Wave`**), Security Screening (**`Std`**, **`SPX Fast`**, **`Balance`**), and one-click **`Optimize Cold & ETV Bays`**.
+* **5 Air Chaos Faults & 3 Self-Healing Guardrails:** `Fog Ground Stop`, `X-Ray ETD Alarm Spike`, `Customs e-AWB EDI Outage`, `CEIV Pharma Chiller Outage`, and `3× Express Wave Surge` — protected by **Dynamic GSE/ETV Rebalance**, **Idempotent e-AWB Retry + DLQ**, and **TDAS Dock Backpressure**.
+* **6-Mission Progressive Air Campaign (`A01–A06`):** `A01` *First Widebody Turn* (`110s`), `A02` *Scrambled Cold Room* (`130s`), `A03` *SPX Express Rush* (`155s`), `A04` *Chiller Trip & e-AWB Outage* (`175s`), `A05` *Fog Hold & X-Ray Spike* (`200s`), and `A06` *Peak Express Storm* (`240s` Boss on `MEGA_EXPRESS_HUB`).
+
+---
+
+## 5. System Architecture & Production Enterprise Mapping
 
 ```mermaid
 flowchart TD
-  Router["Client Router (App.tsx): / Dual Home · /play Warehouse · /port Terminal"] --> Home["HomePage.tsx (Unified Hero + #domain-details Switcher)"]
-  Home -->|Lightweight Catalogs| Cat["missionCatalog.ts & portMissionCatalog.ts (Zero Engine Imports)"]
-  Router -->|Lazy Chunk| WhPlay["PlayPage.tsx & DualComparePage.tsx"]
-  Router -->|Lazy Chunk| PtPlay["PortPlayPage.tsx & PortDualComparePage.tsx"]
-  WhPlay --> WhEng["Warehouse Engine (src/engine/) · 30Hz Fixed Step"]
-  PtPlay --> PtEng["Container Port Engine (src/engine/port/) · 30Hz Fixed Step"]
+  Router["Client Router (App.tsx): / Sea·Air·Doorstep Home · /port · /air · /play · /manual"] --> Home["HomePage.tsx (Serial Showcase + #domain-details Switcher)"]
+  Home -->|Lightweight Catalogs| Cat["portMissionCatalog · airMissionCatalog · missionCatalog (Zero Engine Imports)"]
+  Router -->|Lazy Chunk| PtPlay["PortPlayPage & PortDualComparePage"]
+  Router -->|Lazy Chunk| AirPlay["AirPlayPage & AirDualComparePage"]
+  Router -->|Lazy Chunk| WhPlay["PlayPage & DualComparePage"]
+  PtPlay --> PtEng["Port TOS Engine (src/engine/port/) · 60Hz Fixed Step"]
+  AirPlay --> AirEng["Air CMS Engine (src/engine/air/) · 60Hz Fixed Step + airAudio.ts"]
+  WhPlay --> WhEng["Warehouse WMS Engine (src/engine/) · 60Hz Fixed Step"]
+  PtEng --> PtCan["PortCanvas.tsx (56x36 · Offscreen Cache + GPU Tooltip)"]
+  AirEng --> AirCan["AirCanvas.tsx (80x78 · 3-Layer Cache + ATC Signals + GPU Tooltip)"]
   WhEng --> WhCan["WarehouseCanvas.tsx (48x28 · Offscreen Cache + GPU Tooltip)"]
-  PtEng --> PtCan["PortCanvas.tsx (56x36 · Offscreen Stack Cache + GPU Tooltip)"]
-  WhEng -.-> Prng["Shared Deterministic Mulberry32 PRNG (prng.ts)"]
-  PtEng -.-> Prng
+  PtEng -.-> Prng["Shared Deterministic Mulberry32 PRNG (prng.ts)"]
+  AirEng -.-> Prng
+  WhEng -.-> Prng
 ```
 
 | Digital Twin Module | Production Enterprise Equivalent | Pattern / Responsibility |
 | :--- | :--- | :--- |
-| `simulation.ts` & `wms.ts` | **Java Spring Boot** Fulfillment Services | Order intake, wave scheduling, picking orchestration |
 | `port/tos.ts` & `YardStack` | **TOS Yard Planning** (LIFO Stack Heuristics) | Bounded vertical stacks, O(k) rehandles, grooming |
+| `air/cms.ts` & `air/simulation.ts` | **Air Cargo Management System (CMS / IATA ONE Record)** | Widebody turnaround STD windows, ETV ULD zoning, CEIV Pharma `+4°C`, X-Ray SPX/ETD & e-AWB |
+| `simulation.ts` & `wms.ts` | **Java Spring Boot** Fulfillment Services | Order intake, wave scheduling, picking orchestration |
 | `RackBin` & `LotBatch` | **PostgreSQL** (`SELECT FOR UPDATE SKIP LOCKED`) | Transactional FIFO/FEFO lot reservation |
-| `EventStreamBar` & `dlq` | **Apache Kafka** + Dead-Letter Topics (DLT) | Domain events, Customs EDI & short-pick idempotent retries |
-| `waveBackpressure` / `tasAppointmentBackpressure` | **Kubernetes** HPA / Token-Bucket Rate Limiting | Protecting downstream packing & gatehouses under `3×` surges |
+| `EventStreamBar` & `dlq` | **Apache Kafka** + Dead-Letter Topics (DLT) | Domain events, Customs/e-AWB EDI & short-pick idempotent retries |
+| `waveBackpressure` / `tas` / `tdas` | **Kubernetes** HPA / Token-Bucket Rate Limiting | Protecting downstream packing, OCR gates & TDAS docks under `3×` surges |
 
 ---
 
-## 5. Tech Stack & Project Structure
+## 6. Tech Stack & Project Structure
 
-* **Frontend:** React 19, TypeScript 5.8 (Strict), Tailwind CSS v4, Lucide Icons
-* **Simulation & Testing:** Pure TypeScript (`src/engine/` & `src/engine/port/`) + Vitest 3 (**`85` tests across `18` suites**)
-* **Build Tooling:** Vite 7 (route-level & modal-level `React.lazy` code-splitting; initial entry chunk **`300.54 kB` / `88.30 kB` gzip**)
+* **Frontend:** React 19, TypeScript 5.8 (Strict), Tailwind CSS v4, Lucide Icons, Web Audio API & Web Speech API
+* **Simulation & Testing:** Pure TypeScript (`src/engine/`, `src/engine/port/`, `src/engine/air/`) + Vitest 3 (**`101` tests across `25` suites**)
+* **Build Tooling:** Vite 7 (route-level & modal-level `React.lazy` code-splitting; initial entry chunk **`333.62 kB` / `93.49 kB` gzip**)
 
 ```text
 oscorp-logistics/
 ├── index.html                                # Multi-domain SEO, Open Graph & SVG favicon
-├── package.json                              # v1.6.0
-├── vercel.json                               # SPA rewrite for /, /play, /port
+├── package.json                              # v1.7.0
+├── vercel.json                               # SPA rewrite for /, /port, /air, /play, /manual
 ├── src/
-│   ├── App.tsx                               # Multi-domain router + lazy chunks + dual progress
-│   ├── index.css                             # Warehouse + Port keyframes & .svg-anim-paused
+│   ├── App.tsx                               # Multi-domain router + lazy chunks + 3-domain progress
+│   ├── index.css                             # Port + Air Cargo + Warehouse keyframes & .svg-anim-paused
 │   ├── utils/
 │   │   ├── sound.ts                          # Opt-in Web Audio UI tones (muted by default)
+│   │   ├── airAudio.ts                       # Procedural airport soundscape + natural-voice ATC/Pilot VHF radio
 │   │   └── useInView.ts                      # IntersectionObserver hook to pause off-screen SVGs
 │   ├── data/
-│   │   ├── missionCatalog.ts                 # Lightweight Warehouse catalog (zero engine imports)
 │   │   ├── portMissionCatalog.ts             # Lightweight Port catalog (zero engine imports)
-│   │   ├── helpContent.ts                    # Warehouse tour, tooltips, glossary & playbooks
-│   │   ├── logisticsTutorials.ts             # 7 plain-English Warehouse animated lessons
-│   │   ├── portHelpContent.ts                # Port tooltips, 12-op lifecycle, 13 machines, 3 playbooks, 31-term glossary
-│   │   └── portTutorials.ts                  # 10 plain-English Container Port animated lessons
+│   │   ├── airMissionCatalog.ts              # Lightweight Air Cargo catalog (zero engine imports)
+│   │   ├── missionCatalog.ts                 # Lightweight Warehouse catalog (zero engine imports)
+│   │   ├── portHelpContent.ts, portTutorials.ts
+│   │   ├── airHelpContent.ts, airTutorials.ts
+│   │   └── helpContent.ts, logisticsTutorials.ts
 │   ├── engine/
 │   │   ├── prng.ts                           # Shared Mulberry32 deterministic PRNG
-│   │   ├── campaignProgress.ts               # Independent Warehouse & Port localStorage keys
-│   │   ├── types.ts, layout.ts, pathfinding.ts, wms.ts, chaos.ts, trucks.ts
-│   │   ├── scenarios.ts, comparison.ts, practice.ts, missions.ts, simulation.ts
-│   │   └── port/                             # Isolated Container Port (TOS) 30Hz engine
-│   │       ├── types.ts                      # 56x36, 5-phase Vessel, Stack, Crane, ITV/AGV, Rail, DLQ
-│   │       ├── layout.ts                     # 4 terminal layouts, fairway/berths, verticalAvenues
-│   │       ├── tos.ts                        # LIFO rehandles, stacking heuristics, Yard Grooming
-│   │       ├── chaos.ts                      # 5 port faults, incidents & Customs EDI DLQ retry
-│   │       ├── simulation.ts                 # Collision-free vessels, orthogonal roads, dual-cycling
-│   │       ├── scenarios.ts                  # BASELINE, PEAK_SEASON, TYPHOON_DRILL
-│   │       ├── missions.ts                   # 6 progressive missions (P01-P06) & anti-AFK grading
-│   │       └── comparison.ts                 # 4 A/B presets, shared faults, verdict & CSV/JSON export
+│   │   ├── campaignProgress.ts               # Independent Port, Air Cargo & Warehouse localStorage keys
+│   │   ├── types.ts, layout.ts, pathfinding.ts, wms.ts, chaos.ts, trucks.ts, ...
+│   │   ├── port/                             # Isolated Container Port (TOS) engine (56x36)
+│   │   └── air/                              # Isolated Air Cargo Terminal (CMS) engine (80x78)
+│   │       ├── types.ts                      # 3-lane airfield, widebody freighters, dedicated DT tugs, ETV, BUP, X-Ray, TDAS
+│   │       ├── layout.ts                     # 4 L-shaped terminal layouts, 5-lane GSE corridor, 4-lane landside highway
+│   │       ├── cms.ts                        # Zone segregation, CEIV Pharma optimization, SPX fast-track & scramble
+│   │       ├── chaos.ts                      # 5 air faults, cold-room thermal curve, ETD & e-AWB DLQ recovery
+│   │       ├── simulation.ts                 # 2.5D landing/takeoff, U-turn pad, 2-ULD dolly trips, synced forklift-truck handoffs
+│   │       ├── scenarios.ts                  # BASELINE, EXPRESS_WAVE, FOG_PHARMA_DRILL
+│   │       ├── missions.ts                   # 6 progressive missions (A01-A06) & anti-AFK grading
+│   │       └── comparison.ts                 # 4 A/B presets, shared faults, 6-perspective verdict & CSV/JSON export
 │   ├── components/
-│   │   ├── HomePage.tsx                      # Combined-first dual-preview Hero + #domain-details
-│   │   ├── ManualPage.tsx                    # One-page Port TOS + WMS web manual (search, TOC, print/PDF)
-│   │   ├── HeroLogisticsPreview.tsx          # Animated Warehouse SVG preview (in-view paused)
-│   │   ├── PlayPage.tsx, DualComparePage.tsx, WarehouseCanvas.tsx
-│   │   ├── TopBar.tsx, KpiStrip.tsx, LeftHudDrawer.tsx, ControlSidebar.tsx (React.memo)
-│   │   ├── EventStreamBar.tsx, InfoTooltip.tsx, Sparkline.tsx, OnboardingTour.tsx
-│   │   ├── MissionHudBar.tsx, MissionDebriefModal.tsx, MissionDemoModal.tsx
-│   │   ├── LogisticsTutorialsPanel.tsx, LogisticsTutorialsModal.tsx
-│   │   ├── OperationalGuideModal.tsx, ArchitectureModal.tsx
-│   │   ├── PracticeCoachBar.tsx, PracticeSpotlightOverlay.tsx, ComparisonAnalyticsPanel.tsx
-│   │   └── port/                             # Container Port Terminal (TOS) UI
-│   │       ├── HeroPortPreview.tsx           # Animated cab-first clockwise Port SVG preview (in-view paused)
-│   │       ├── PortCanvas.tsx                # 60fps offscreen-cached canvas, vector fleet & legend
-│   │       ├── PortPlayPage.tsx              # Fixed-viewport TOS Control Tower & shortcuts
-│   │       ├── PortDualComparePage.tsx       # Side-by-side Terminal A vs B benchmark
-│   │       ├── PortTopBar.tsx, PortKpiStrip.tsx, PortLeftHudDrawer.tsx, PortControlSidebar.tsx (React.memo)
-│   │       ├── PortMissionHudBar.tsx         # Top-left Mission Objectives & timer panel + debrief modal
-│   │       ├── PortTutorialsPanel.tsx        # 10 interactive 3-phase animated SVG Port lessons
-│   │       ├── PortTutorialsModal.tsx        # Modal wrapper for Homepage Port Basics
-│   │       └── PortOperationalGuideModal.tsx # 5-tab Port Guide (Basics, Lifecycle, Machines, Playbooks, Glossary)
-│   └── tests/                                # Vitest suite (18 files, 85 tests)
-│       ├── pathfinding.test.ts, simulation.test.ts, wms.test.ts, chaos.test.ts
-│       ├── trucks.test.ts, wmsPhysics.test.ts, missions.test.ts, comparison.test.ts
-│       ├── practice.test.ts, helpContent.test.ts, catalogSync.test.ts
-│       └── port/
-│           ├── portSimulation.test.ts        # 4 layouts (56x36), 120s flow, zero ship overlap & road-only ITVs
-│           ├── portDeadlocks.test.ts         # Fairway, STS deck bounds/bumpers, smooth RTG, export haul, DLQ & rail
-│           ├── portTos.test.ts               # Rehandles, conservation, Grooming, dual-cycling
-│           ├── portChaos.test.ts             # Crane faults, EDI DLQ, reefer cooling, 3 scenarios
-│           ├── portMissions.test.ts          # 6 missions, AFK=0, scripted incidents
-│           ├── portComparison.test.ts        # Seeded PRNG parity, 4 presets, CSV/JSON export
-│           ├── portHelpContent.test.ts       # 10 lessons, 12 lifecycle ops, 13 machines, 3 playbooks, 31 glossary items
-│           └── missionHelper.ts
+│   │   ├── HomePage.tsx                      # Unified 01 Port · 02 Air Cargo · 03 Warehouse Hero + #domain-details
+│   │   ├── ManualPage.tsx                    # One-page web manual (search, TOC, print/PDF)
+│   │   ├── port/                             # Container Port Terminal (TOS) UI
+│   │   ├── air/                              # International Air Cargo Terminal (CMS) UI
+│   │   │   ├── HeroAirCargoPreview.tsx       # Animated widebody SVG homepage showcase
+│   │   │   ├── AirCanvas.tsx                 # 60fps 3-layer offscreen canvas, Hall A/B, RWSL signals & full vehicle inspector
+│   │   │   ├── AirPlayPage.tsx               # Fixed-viewport CMS Control Tower, audio sync & shortcuts
+│   │   │   ├── AirDualComparePage.tsx        # Side-by-side Air Hub A vs B benchmark
+│   │   │   ├── AirTopBar.tsx, AirKpiStrip.tsx, AirLeftHudDrawer.tsx, AirControlSidebar.tsx (React.memo)
+│   │   │   ├── AirMissionHudBar.tsx          # Mission objectives, timer & debrief modal
+│   │   │   ├── AirTutorialsPanel.tsx, AirTutorialsModal.tsx, AirOperationalGuideModal.tsx
+│   │   └── ...                               # Warehouse Fulfillment (WMS) UI
+│   └── tests/                                # Vitest suite (25 files, 101 tests)
+│       ├── ... (11 Warehouse & shared suites)
+│       ├── port/ (7 Port TOS suites)
+│       └── air/                              # 7 Air Cargo CMS suites
+│           ├── airSimulation.test.ts         # 180s multi-layout ULD flow, zero wingtip overlap & truck turns
+│           ├── airDeadlocks.test.ts          # 180s all-4-layout dedicated DT tug zero-wait & >=4.0-cell separation + ULD conservation
+│           ├── airCms.test.ts                # Zone segregation, Optimize Cold & ETV Bays, SPX fast-track
+│           ├── airChaos.test.ts              # Faults, chiller thermal curve, ETD & e-AWB DLQ, 3 scenarios
+│           ├── airMissions.test.ts           # 6 missions (A01-A06), anti-AFK grading & scripted incidents
+│           ├── airComparison.test.ts         # Seeded PRNG parity, 4 presets, CSV/JSON export
+│           └── airHelpContent.test.ts        # 8 lessons, 12 ops, 12 machines, 3 playbooks, 30 glossary terms
 ```
 
 ---
 
-## 6. Local Development & Automated Verification
+## 7. Local Development & Automated Verification
 
 ```bash
 # Install dependencies & launch dev server (http://localhost:5173)
 npm install
 npm run dev
 
-# Run all 18 Vitest suites (78 tests)
+# Run all 25 Vitest suites (101 tests)
 npm test
 
 # Strict TypeScript check & production Vite build
@@ -271,13 +300,13 @@ npm run build
 npm run preview
 ```
 
-### Automated Test Coverage (`18` Suites · `78` Tests)
-* **Warehouse Core & UI (`11` suites):** `pathfinding.test.ts`, `simulation.test.ts` (all 5 layouts, reachability, conveyors, staging, cooldowns), `wms.test.ts`, `chaos.test.ts`, `trucks.test.ts`, [`wmsPhysics.test.ts`](src/tests/wmsPhysics.test.ts) (180s collision-free truck headway, zero rack/wall clipping & bounded lane offsets across all 5 layouts, finite `headingRad`, and conveyor `NETWORK_OUTAGE` pause/resume), `missions.test.ts` (10 missions, AFK=0, locks/caps, passing grades), `comparison.test.ts`, `practice.test.ts`, `helpContent.test.ts`, and `catalogSync.test.ts` (verifying lightweight catalogs stay 1-to-1 with both engines' mission definitions & layout names).
+### Automated Test Coverage (`25` Suites · `101` Tests)
+* **Warehouse Core & Shared (`11` suites):** `pathfinding.test.ts`, `simulation.test.ts` (all 5 layouts, reachability, conveyors, staging, cooldowns), `wms.test.ts`, `chaos.test.ts`, `trucks.test.ts`, [`wmsPhysics.test.ts`](src/tests/wmsPhysics.test.ts) (180s collision-free truck headway, zero rack/wall clipping & bounded lane offsets across all 5 layouts, finite `headingRad`, and conveyor `NETWORK_OUTAGE` pause/resume), `missions.test.ts` (10 missions, AFK=0, locks/caps, passing grades), `comparison.test.ts`, `practice.test.ts`, `helpContent.test.ts`, and `catalogSync.test.ts` (verifying all three lightweight catalogs stay 1-to-1 with engine mission definitions & layout names).
 * **Container Port TOS (`7` suites in `src/tests/port/`):**
-  * [`portSimulation.test.ts`](src/tests/port/portSimulation.test.ts) — Validates all 4 layouts (`52×31`), 120s ship/truck/rail flow, **zero vessel hull overlap over 180s** (2-berth & 3-berth), **zero tractor-over-stack collisions over 180s**, and clean initial stack seeding (`baseline` vs. `scrambleYard`).
-  * [`portDeadlocks.test.ts`](src/tests/port/portDeadlocks.test.ts) — Stress-tests **staggered dual/triple vessel dispatches** (`0s–3s` offsets, zero overlap & 100% exit), **approaching vs. undocking fairway crossings**, **STS crane cutoff continuity & mid-cycle fault container conservation**, **`PICKUP_IMPORT` DLQ recovery & 3× Drayage Surge merge safety**, and **mid-haul rail departure container conservation**.
-  * [`portTos.test.ts`](src/tests/port/portTos.test.ts) — LIFO rehandle counting with container conservation, `Yard Grooming` reduction of buried urgent boxes, and `DUAL_CYCLING` + `POOLED` execution.
-  * [`portChaos.test.ts`](src/tests/port/portChaos.test.ts) — STS crane fault/repair cooldown, Customs EDI DLQ routing & recovery, reefer warming/cooling curve, and 60s zero-`NaN` stability across all 3 scenarios.
-  * [`portMissions.test.ts`](src/tests/port/portMissions.test.ts) — Strictly increasing durations (`90s → 240s`), AFK score `0`, and scripted incidents across `P04–P06`.
-  * [`portComparison.test.ts`](src/tests/port/portComparison.test.ts) — Deterministic seeded PRNG parity, 4 presets, 6-perspective verdicts, and CSV/JSON exports.
-  * [`portHelpContent.test.ts`](src/tests/port/portHelpContent.test.ts) — Validates all 10 animated lessons, 12 end-to-end lifecycle operations, 13 machine field-guide entries, 3 playbooks, and 31 glossary entries across 5 categories.
+  * [`portSimulation.test.ts`](src/tests/port/portSimulation.test.ts) — Validates all 4 layouts (`56×36`), 120s ship/truck/rail flow, **zero vessel hull overlap over 180s** (2-berth & 3-berth), **zero tractor-over-stack collisions over 180s**, and clean initial stack seeding.
+  * [`portDeadlocks.test.ts`](src/tests/port/portDeadlocks.test.ts) — Stress-tests **staggered dual/triple vessel dispatches**, **approaching vs. undocking fairway crossings**, **STS crane cutoff continuity & mid-cycle fault container conservation**, **`PICKUP_IMPORT` DLQ recovery & 3× Drayage Surge merge safety**, and **mid-haul rail departure container conservation**.
+  * [`portTos.test.ts`](src/tests/port/portTos.test.ts), [`portChaos.test.ts`](src/tests/port/portChaos.test.ts), [`portMissions.test.ts`](src/tests/port/portMissions.test.ts), [`portComparison.test.ts`](src/tests/port/portComparison.test.ts), and [`portHelpContent.test.ts`](src/tests/port/portHelpContent.test.ts).
+* **International Air Cargo CMS (`7` suites in `src/tests/air/`):**
+  * [`airSimulation.test.ts`](src/tests/air/airSimulation.test.ts) — Validates 180s ULD discharge/load, freighter turnaround, forwarder trucks, and **zero freighter wingtip/hull overlap** on 2-stand & 3-stand layouts.
+  * [`airDeadlocks.test.ts`](src/tests/air/airDeadlocks.test.ts) — Verifies **mid-cycle loader fault ULD conservation**, **idempotent e-AWB Customs DLQ recovery**, and **180s across all 4 layouts** proving 1 dedicated `DT-*` tug per loader with **`0s` wait time**, **zero orphaned stand deadlocks**, and **`>= 4.0`-cell pairwise separation** on every tick.
+  * [`airCms.test.ts`](src/tests/air/airCms.test.ts), [`airChaos.test.ts`](src/tests/air/airChaos.test.ts), [`airMissions.test.ts`](src/tests/air/airMissions.test.ts), [`airComparison.test.ts`](src/tests/air/airComparison.test.ts), and [`airHelpContent.test.ts`](src/tests/air/airHelpContent.test.ts).
