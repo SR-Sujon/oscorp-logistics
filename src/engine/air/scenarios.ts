@@ -61,7 +61,7 @@ export function applyAirScenario(
 
   if (id === 'EXPRESS_WAVE') {
     sim.truckArrivalRatePerMin = 12;
-    sim.cms.bayAllocation = 'NEAREST';
+    sim.cms.bayAllocation = 'ZONE_SEGREGATED';
     toggleExpressSurge(sim, emit);
     emit('SCENARIO_LOADED', 'Express Wave active — 3× freighter & truck surge');
   } else if (id === 'FOG_PHARMA_DRILL') {

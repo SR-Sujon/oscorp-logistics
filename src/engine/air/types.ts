@@ -85,7 +85,12 @@ export interface Freighter {
   wingspanCells: number;
   lengthCells: number;
   phase: FreighterPhase;
+  arrivalStage?: 'LANDING' | 'UTURN' | 'RETURN_WEST';
   headingRad: number;
+  renderHeadingRad?: number;
+  turnProgress?: number;
+  altitude?: number;
+  touchdownSmokeSec?: number;
   importMainManifest: Uld[];
   importLowerManifest: Uld[];
   exportMainTarget: number;
@@ -97,6 +102,7 @@ export interface Freighter {
   stdCutoffSec: number;
   awaitingAction?: 'PARK' | 'PUSHBACK' | null;
   pushbackTimerSec?: number;
+  takeoffHoldSec?: number;
   overdueWarned?: boolean;
 }
 
@@ -132,9 +138,12 @@ export type DollyTrainState =
   | 'WAITING_DECK'
   | 'TO_EXPORT_DECK';
 
+export type GseVehicleKind = 'TUG_DOLLY' | 'HEAVY_TRANSPORTER';
+
 export interface DollyTrain {
   id: string;
   label: string;
+  vehicleKind?: GseVehicleKind;
   x: number;
   y: number;
   homeX: number;
@@ -146,6 +155,7 @@ export interface DollyTrain {
   waypoints: Array<{ x: number; y: number }>;
   speedCellsPerSec: number;
   state: DollyTrainState;
+  dedicatedLoaderId?: string;
   assignedStandId?: string;
   carrying: Uld[];
   maxCapacity: number;
@@ -244,9 +254,12 @@ export interface HallForklift {
   targetX: number;
   targetY: number;
   headingRad: number;
+  renderHeadingRad?: number;
+  waypoints?: Array<{ x: number; y: number }>;
   state: HallForkliftState;
   carrying: AwbPallet | null;
   targetId?: string;
+  taskFlow?: 'LOAD_TRUCK' | 'UNLOAD_TRUCK';
   speed: number;
 }
 
@@ -285,6 +298,7 @@ export interface ForwarderTruck {
   arrivedAtSec: number;
   dwellTimerSec: number;
   customsBlocked?: boolean;
+  transferCompleted?: boolean;
 }
 
 export type StandDispatchStrategy =
@@ -460,6 +474,8 @@ export type AirSelectedEntity =
   | { kind: 'XRAY'; id: string }
   | { kind: 'DOCK'; id: string }
   | { kind: 'DOLLY'; id: string }
+  | { kind: 'FORKLIFT'; id: string }
+  | { kind: 'TRUCK'; id: string }
   | null;
 
 export interface AirSimulationState {

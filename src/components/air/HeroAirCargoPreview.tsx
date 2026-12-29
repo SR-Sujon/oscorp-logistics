@@ -6,6 +6,89 @@ interface HeroAirCargoPreviewProps {
   onPlay: () => void;
 }
 
+/** Reusable sleek top-down widebody cargo jet (points East by default at origin 0,0) */
+function WidebodyFreighterSvg({
+  livery,
+  fourEngine = false,
+  scale = 1,
+}: {
+  livery: string;
+  fourEngine?: boolean;
+  scale?: number;
+}) {
+  return (
+    <g transform={`scale(${scale})`}>
+      {/* Soft shadow */}
+      <ellipse cx="0" cy="3" rx="34" ry="5" fill="#0F172A" fillOpacity="0.14" />
+
+      {/* Swept-back supercritical wings (sweeping BACK toward tail!) */}
+      <path
+        d="M10 -4 L-6 -26 L-12 -28 L-15 -26 L-5 -4 Z"
+        fill="#E2E8F0"
+        stroke="#334155"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M10 4 L-6 26 L-12 28 L-15 26 L-5 4 Z"
+        fill="#E2E8F0"
+        stroke="#334155"
+        strokeWidth="0.9"
+      />
+      {/* Colored raked winglet tips */}
+      <circle cx="-12.5" cy="-27" r="1.4" fill={livery} />
+      <circle cx="-12.5" cy="27" r="1.4" fill={livery} />
+
+      {/* Swept horizontal tailplane */}
+      <path
+        d="M-24 -2 L-33 -11 L-37 -10.5 L-31 -1.5 Z"
+        fill="#CBD5E1"
+        stroke="#334155"
+        strokeWidth="0.8"
+      />
+      <path
+        d="M-24 2 L-33 11 L-37 10.5 L-31 1.5 Z"
+        fill="#CBD5E1"
+        stroke="#334155"
+        strokeWidth="0.8"
+      />
+
+      {/* Turbofan engine pods */}
+      <rect x="0" y="-14" width="8.5" height="3.6" rx="1.6" fill="#334155" />
+      <rect x="0" y="10.4" width="8.5" height="3.6" rx="1.6" fill="#334155" />
+      {fourEngine && (
+        <>
+          <rect x="-7" y="-21.5" width="7.5" height="3.2" rx="1.4" fill="#334155" />
+          <rect x="-7" y="18.3" width="7.5" height="3.2" rx="1.4" fill="#334155" />
+        </>
+      )}
+
+      {/* Aerodynamic tapered fuselage (pointed radome nose -> sleek tailcone) */}
+      <path
+        d="M36 0 Q31 -5.2 19 -5.2 L-19 -5.2 Q-31 -4.2 -38 0 Q-31 4.2 -19 5.2 L19 5.2 Q31 5.2 36 0 Z"
+        fill="#FFFFFF"
+        stroke="#1E293B"
+        strokeWidth="1.1"
+      />
+
+      {/* Airline livery cheatline & vertical tailfin spine */}
+      <rect x="-25" y="-1.6" width="45" height="3.2" rx="1.5" fill={livery} />
+      <rect x="-36" y="-1" width="12" height="2" rx="1" fill={livery} />
+
+      {/* Curved panoramic cockpit windshield */}
+      <path
+        d="M27 -2.6 Q31.5 0 27 2.6 L25 1.8 Q28 0 25 -1.8 Z"
+        fill="#0F172A"
+      />
+      <path
+        d="M27.2 -2.2 Q30.8 0 27.2 2.2"
+        fill="none"
+        stroke="#38BDF8"
+        strokeWidth="0.9"
+      />
+    </g>
+  );
+}
+
 export function HeroAirCargoPreview({
   nextMissionId,
   onPlay,
@@ -34,7 +117,7 @@ export function HeroAirCargoPreview({
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-indigo-600" />
           </span>
           <span className="font-mono text-[10.5px] font-semibold tracking-wide text-slate-700">
-            60×38 AIR CMS TWIN
+            60×48 AIR CMS TWIN
           </span>
         </div>
 
@@ -52,101 +135,107 @@ export function HeroAirCargoPreview({
           className="h-auto w-full rounded-xl border border-slate-200 bg-white"
           aria-label="Animated air cargo terminal simulation preview"
         >
-          {/* Active One-Way Taxiway */}
-          <rect x="0" y="0" width="520" height="30" fill="#475569" />
+          {/* Active One-Way Runway / Taxiway */}
+          <rect x="0" y="0" width="520" height="36" fill="#334155" />
+          {/* Threshold piano keys */}
+          {[5, 11, 17, 23, 29].map((ky) => (
+            <rect key={`key-${ky}`} x="6" y={ky} width="12" height="3" fill="#FFFFFF" fillOpacity="0.72" />
+          ))}
           <line
-            x1="0"
-            y1="15"
+            x1="24"
+            y1="18"
             x2="520"
-            y2="15"
+            y2="18"
             stroke="#FBBF24"
             strokeWidth="1.4"
             strokeDasharray="10 8"
             className="anim-dash"
           />
           <text
-            x="10"
-            y="11"
-            fontSize="6.8"
+            x="26"
+            y="10"
+            fontSize="6.5"
             fontFamily="JetBrains Mono, monospace"
             fill="#FDE68A"
             fontWeight="700"
           >
-            ACTIVE TAXIWAY · ONE-WAY EAST ▸
+            09R · ACTIVE RUNWAY / TAXIWAY ▸
           </text>
 
-          {/* Hold-Short Line */}
-          <line x1="0" y1="30" x2="520" y2="30" stroke="#F59E0B" strokeWidth="1.8" />
+          {/* Moving Widebody Freighter Taxiing Smoothly East on Runway */}
+          <g className="anim-plane-glide">
+            <g transform="translate(0, 18)">
+              <WidebodyFreighterSvg livery="#7C3AED" scale={0.54} />
+            </g>
+          </g>
 
-          {/* Apron Stands */}
-          <rect x="0" y="31" width="520" height="54" fill="#CBD5E1" />
+          {/* Hold-Short Double Amber Line */}
+          <line x1="0" y1="36" x2="520" y2="36" stroke="#F59E0B" strokeWidth="1.6" />
+
+          {/* Apron Stands (Nose-In Parked Widebody Freighters — Rock Steady on Blocks!) */}
+          <rect x="0" y="37" width="520" height="50" fill="#CBD5E1" />
           <rect
             x="24"
-            y="35"
+            y="40"
             width="218"
-            height="46"
+            height="44"
             rx="4"
-            fill="none"
+            fill="#F8FAFC"
+            fillOpacity="0.25"
             stroke="#F8FAFC"
             strokeWidth="1.1"
             strokeDasharray="5 4"
           />
           <rect
             x="278"
-            y="35"
+            y="40"
             width="218"
-            height="46"
+            height="44"
             rx="4"
-            fill="none"
+            fill="#F8FAFC"
+            fillOpacity="0.25"
             stroke="#F8FAFC"
             strokeWidth="1.1"
             strokeDasharray="5 4"
           />
-          <text x="32" y="44" fontSize="6.6" fontFamily="JetBrains Mono, monospace" fill="#334155" fontWeight="700">
+          {/* Lead-in yellow centerlines */}
+          <line x1="133" y1="37" x2="133" y2="79" stroke="#F59E0B" strokeWidth="1.2" />
+          <line x1="387" y1="37" x2="387" y2="79" stroke="#F59E0B" strokeWidth="1.2" />
+          <text x="32" y="49" fontSize="6.5" fontFamily="JetBrains Mono, monospace" fill="#1E293B" fontWeight="700">
             STAND S1 · B777F
           </text>
-          <text x="286" y="44" fontSize="6.6" fontFamily="JetBrains Mono, monospace" fill="#334155" fontWeight="700">
+          <text x="286" y="49" fontSize="6.5" fontFamily="JetBrains Mono, monospace" fill="#1E293B" fontWeight="700">
             STAND S2 · B747-8F
           </text>
 
-          {/* Freighter 1 (Stand S1) */}
-          <g className="anim-plane-glide">
-            <path d="M98 58 L138 38 L152 38 L128 58 L152 78 L138 78 Z" fill="#E2E8F0" stroke="#334155" strokeWidth="1" />
-            <rect x="84" y="51" width="102" height="14" rx="7" fill="#FFFFFF" stroke="#1E293B" strokeWidth="1.2" />
-            <rect x="92" y="55" width="60" height="5" rx="2" fill="#4F46E5" />
-            <circle cx="179" cy="58" r="2.6" fill="#0EA5E9" />
-            <rect x="130" y="41" width="12" height="4.5" rx="1.5" fill="#475569" />
-            <rect x="130" y="70" width="12" height="4.5" rx="1.5" fill="#475569" />
+          {/* Parked Nose-In Freighter 1 (Rotated 90deg South) */}
+          <g transform="translate(133, 62) rotate(90)">
+            <WidebodyFreighterSvg livery="#4F46E5" scale={0.56} />
           </g>
 
-          {/* Freighter 2 (Stand S2) */}
-          <g className="anim-vessel-float">
-            <path d="M352 58 L394 37 L408 37 L384 58 L408 79 L394 79 Z" fill="#E2E8F0" stroke="#334155" strokeWidth="1" />
-            <rect x="336" y="51" width="108" height="14" rx="7" fill="#FFFFFF" stroke="#1E293B" strokeWidth="1.2" />
-            <rect x="344" y="55" width="64" height="5" rx="2" fill="#0284C7" />
-            <circle cx="437" cy="58" r="2.6" fill="#0EA5E9" />
-            <rect x="384" y="40" width="11" height="4" rx="1.5" fill="#475569" />
-            <rect x="384" y="72" width="11" height="4" rx="1.5" fill="#475569" />
+          {/* Parked Nose-In Freighter 2 (4-Engine B747-8F, Rotated 90deg South) */}
+          <g transform="translate(387, 62) rotate(90)">
+            <WidebodyFreighterSvg livery="#0284C7" fourEngine scale={0.58} />
           </g>
 
-          {/* MDL & LDL Loaders */}
-          <rect x="104" y="71" width="16" height="11" rx="2" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.9" />
-          <rect x="156" y="71" width="14" height="11" rx="2" fill="#D97706" stroke="#78350F" strokeWidth="0.9" />
-          <rect x="358" y="71" width="16" height="11" rx="2" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.9" />
-          <rect x="410" y="71" width="14" height="11" rx="2" fill="#D97706" stroke="#78350F" strokeWidth="0.9" />
+          {/* MDL & LDL Loaders servicing parked stands */}
+          <rect x="104" y="72" width="15" height="9" rx="2" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.9" />
+          <rect x="148" y="72" width="14" height="9" rx="2" fill="#D97706" stroke="#78350F" strokeWidth="0.9" />
+          <rect x="358" y="72" width="15" height="9" rx="2" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.9" />
+          <rect x="402" y="72" width="14" height="9" rx="2" fill="#D97706" stroke="#78350F" strokeWidth="0.9" />
 
-          {/* Airside GSE Roadway */}
-          <rect x="0" y="85" width="520" height="26" fill="#E2E8F0" />
-          <line x1="0" y1="98" x2="520" y2="98" stroke="#94A3B8" strokeWidth="1" strokeDasharray="8 8" className="anim-dash" />
-          <text x="12" y="94" fontSize="6.8" fontFamily="JetBrains Mono, monospace" fill="#475569" fontWeight="700">
-            AIRSIDE GSE ROADWAY · ULD DOLLY TRAINS
+          {/* 4-Lane Airside GSE Highway */}
+          <rect x="0" y="87" width="520" height="24" fill="#E2E8F0" />
+          <line x1="0" y1="99" x2="520" y2="99" stroke="#F59E0B" strokeWidth="1.2" />
+          <text x="10" y="95" fontSize="6.2" fontFamily="JetBrains Mono, monospace" fill="#475569" fontWeight="700">
+            4-LANE GSE HIGHWAY · ULD DOLLY TRAINS
           </text>
 
-          {/* Animated Dolly Train */}
+          {/* Animated Articulated Dolly Train strictly inside GSE roadway */}
           <g className="anim-dolly-run">
-            <rect x="18" y="12" width="14" height="9" rx="2" fill="#312E81" />
-            <rect x="35" y="12" width="15" height="9" rx="1.5" fill="#0284C7" stroke="#0F172A" strokeWidth="0.7" />
-            <rect x="53" y="12" width="15" height="9" rx="1.5" fill="#06B6D4" stroke="#0F172A" strokeWidth="0.7" />
+            <rect x="0" y="90" width="12" height="7" rx="1.5" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.8" />
+            <rect x="14" y="90" width="13" height="7" rx="1.2" fill="#0284C7" stroke="#0F172A" strokeWidth="0.6" />
+            <rect x="29" y="90" width="13" height="7" rx="1.2" fill="#06B6D4" stroke="#0F172A" strokeWidth="0.6" />
           </g>
 
           {/* Cutaway Cargo Terminal Building (CTB) */}

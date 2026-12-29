@@ -46,6 +46,7 @@ import {
   triggerXrayFault,
 } from '../../engine/air/simulation';
 import type {
+  AircraftLoader,
   AirChaosConfig,
   AirDlqEntry,
   AirEvent,
@@ -62,12 +63,17 @@ import type {
   AirTelemetryPoint,
   AirVisualOverlays,
   BayAllocationStrategy,
+  DollyTrain,
+  EtvShuttle,
+  ForwarderTruck,
   Freighter,
+  HallForklift,
   ScreeningPolicy,
   StandDispatchStrategy,
   UldRackBay,
   XRayTunnel,
 } from '../../engine/air/types';
+import { airCargoAudio } from '../../utils/airAudio';
 import { loadSoundEnabled, playUiTone, saveSoundEnabled } from '../../utils/sound';
 import { AirCanvas } from './AirCanvas';
 import { AirControlSidebar, type AirSidebarTab } from './AirControlSidebar';
@@ -117,6 +123,11 @@ interface AirUiSnapshot {
   selectedBay: UldRackBay | null;
   selectedFreighter: Freighter | null;
   selectedXray: XRayTunnel | null;
+  selectedDolly: DollyTrain | null;
+  selectedLoader: AircraftLoader | null;
+  selectedForklift: HallForklift | null;
+  selectedTruck: ForwarderTruck | null;
+  selectedEtv: EtvShuttle | null;
 }
 
 function buildInitial(missionId: number | null): {
@@ -168,6 +179,26 @@ function takeSnapshot(
     selectedXray:
       selected?.kind === 'XRAY'
         ? state.xrayTunnels.find((x) => x.id === selected.id) ?? null
+        : null,
+    selectedDolly:
+      selected?.kind === 'DOLLY'
+        ? state.dollyTrains.find((d) => d.id === selected.id) ?? null
+        : null,
+    selectedLoader:
+      selected?.kind === 'LOADER'
+        ? state.loaders.find((l) => l.id === selected.id) ?? null
+        : null,
+    selectedForklift:
+      selected?.kind === 'FORKLIFT'
+        ? state.forklifts.find((f) => f.id === selected.id) ?? null
+        : null,
+    selectedTruck:
+      selected?.kind === 'TRUCK'
+        ? state.trucks.find((t) => t.id === selected.id) ?? null
+        : null,
+    selectedEtv:
+      selected?.kind === 'ETV'
+        ? state.etvs.find((e) => e.id === selected.id) ?? null
         : null,
   };
 }
@@ -228,6 +259,25 @@ export function AirPlayPage({
     setSnapshot(takeSnapshot(next.state, null, next.mission));
   }, [missionId]);
 
+  // Drive realistic procedural airport soundscape when playing & unmuted
+  useEffect(() => {
+    const active = soundEnabled && isPlaying && !missionResult;
+    airCargoAudio.setActive(active);
+    const onVisibility = () => {
+      airCargoAudio.setActive(active && !document.hidden);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isPlaying, missionResult, soundEnabled]);
+
+  useEffect(() => {
+    return () => {
+      airCargoAudio.dispose();
+    };
+  }, []);
+
   // 60Hz fixed-step loop with throttled 0.4s React HUD sync
   useEffect(() => {
     let rafId = 0;
@@ -266,6 +316,7 @@ export function AirPlayPage({
         uiAcc += elapsed;
         if (uiAcc >= 0.4) {
           uiAcc = 0;
+          airCargoAudio.syncSimulation(simRef.current);
           setSnapshot(takeSnapshot(simRef.current, selectedEntity, missionRef.current));
         }
       }
@@ -453,6 +504,11 @@ export function AirPlayPage({
           selectedBay={snapshot.selectedBay}
           selectedFreighter={snapshot.selectedFreighter}
           selectedXray={snapshot.selectedXray}
+          selectedDolly={snapshot.selectedDolly}
+          selectedLoader={snapshot.selectedLoader}
+          selectedForklift={snapshot.selectedForklift}
+          selectedTruck={snapshot.selectedTruck}
+          selectedEtv={snapshot.selectedEtv}
           onChangeLayout={handleChangeLayout}
           onChangeArrivalRate={(r) => {
             setAirArrivalRate(simRef.current, r);

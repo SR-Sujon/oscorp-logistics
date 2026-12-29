@@ -13,39 +13,58 @@ import type {
   XRayTunnel,
 } from './types';
 
-export const AIR_GRID_WIDTH = 60;
-export const AIR_GRID_HEIGHT = 48;
+export const AIR_GRID_WIDTH = 80;
+export const AIR_GRID_HEIGHT = 78;
 
-// Airside bands (top) — broad international runway & spacious widebody stands
-export const TAXIWAY_Y = 4.2;
-export const HOLD_LINE_Y = 8.6;
-export const STAND_PARK_Y = 12.2;
-export const APRON_EDGE_Y = 16.2;
+// L-Shaped Multi-Building Cargo Complex Horizontal Bounds
+export const MAIN_HALL_LEFT_X = 2.6;
+export const MAIN_HALL_RIGHT_X = 58.6;
+export const ANNEX_LEFT_X = 60.8;
+export const ANNEX_RIGHT_X = 77.6;
 
-// Wide 4-Lane Multi-Lane Airside GSE Highway (2 Westbound + Double Amber + 2 Eastbound)
-export const GSE_LOADER_BAY_Y = 16.9;
-export const GSE_WEST_EXPRESS_Y = 17.75;
-export const GSE_UPPER_LANE_Y = 18.6;
-export const GSE_CENTERLINE_Y = 19.15;
-export const GSE_LOWER_LANE_Y = 19.75;
-export const GSE_EAST_EXPRESS_Y = 20.6;
-export const GSE_DECK_DROP_Y = 21.35;
+// 3-Lane International Airfield (8.0-cell lane pitch — guaranteed zero widebody wingtip overlap!)
+export const LANDING_RUNWAY_Y = 3.8;
+export const MEDIAN_1_Y = 7.8;
+export const RETURN_TAXIWAY_Y = 11.8;
+export const MEDIAN_2_Y = 15.8;
+export const TAKEOFF_RUNWAY_Y = 19.8;
+export const TAXIWAY_Y = 19.8;
+export const HOLD_LINE_Y = 23.8;
+export const STAND_PARK_Y = 27.8;
+export const APRON_EDGE_Y = 32.0;
+
+// Extra-Wide 5-Lane Multi-Lane Airside GSE Highway + Dedicated Loader Corridors (zero deadlocks!)
+export const GSE_LOADER_BAY_Y = 32.9;
+export const GSE_WEST_EXPRESS_Y = 34.8;
+export const GSE_UPPER_LANE_Y = 36.2;
+export const GSE_CENTER_BYPASS_Y = 37.6;
+export const GSE_CENTERLINE_Y = 37.6;
+export const GSE_LOWER_LANE_Y = 39.0;
+export const GSE_EAST_EXPRESS_Y = 40.4;
+export const GSE_DECK_DROP_Y = 41.9;
 
 // Indoor Cargo Terminal Building (CTB) cutaway hall
-export const CTB_TOP_Y = 22.0;
-export const TRANSFER_DECK_Y = 23.1;
-export const ETV_NORTH_RACK_Y = 26.5;
-export const ETV_RAIL_Y = 28.2;
-export const ETV_SOUTH_RACK_Y = 29.9;
-export const BUP_LANE_Y = 32.9;
-export const XRAY_CUSTOMS_Y = 35.8;
-export const CTB_BOTTOM_Y = 37.5;
+export const CTB_TOP_Y = 43.0;
+export const TRANSFER_DECK_Y = 44.1;
+export const ETV_NORTH_RACK_Y = 47.6;
+export const ETV_RAIL_Y = 49.4;
+export const ETV_SOUTH_RACK_Y = 51.2;
+export const BUP_LANE_Y = 53.6;
+export const HALL_AISLE_WEST_Y = 55.45;
+export const HALL_AISLE_EAST_Y = 56.45;
+export const XRAY_CUSTOMS_Y = 58.8;
+export const CTB_BOTTOM_Y = 60.6;
 
-// Landside Forwarding Yard (bottom)
-export const DOCK_BAY_Y = 39.2;
-export const YARD_MANEUVER_Y = 41.6;
-export const TDAS_GATE_Y = 43.4;
-export const LANDSIDE_ROAD_Y = 45.7;
+// Spacious Landside Forwarding Yard & Wide 4-Lane Outer Truck Highway
+export const DOCK_BAY_Y = 62.4;
+export const YARD_MANEUVER_Y = 65.4;
+export const TDAS_GATE_Y = 67.4;
+export const LANDSIDE_IN_1_Y = 70.0;
+export const LANDSIDE_IN_2_Y = 71.6;
+export const LANDSIDE_MEDIAN_Y = 72.6;
+export const LANDSIDE_OUT_1_Y = 73.7;
+export const LANDSIDE_OUT_2_Y = 75.3;
+export const LANDSIDE_ROAD_Y = 71.6;
 
 export const AIR_LAYOUT_META: Record<AirLayoutId, AirLayoutMeta> = {
   REGIONAL_EXPRESS: {
@@ -96,9 +115,9 @@ interface AirLayoutSpec {
 const AIR_LAYOUT_SPECS: Record<AirLayoutId, AirLayoutSpec> = {
   REGIONAL_EXPRESS: {
     standCount: 2,
-    dollyCount: 4,
+    dollyCount: 3,
     etvCount: 1,
-    etvSpeed: 7.5,
+    etvSpeed: 5.2,
     baysPerRow: 12,
     coldBaysPerRow: 3,
     dgrBaysPerRow: 2,
@@ -110,9 +129,9 @@ const AIR_LAYOUT_SPECS: Record<AirLayoutId, AirLayoutSpec> = {
   },
   INTL_GATEWAY: {
     standCount: 3,
-    dollyCount: 6,
+    dollyCount: 4,
     etvCount: 2,
-    etvSpeed: 8.2,
+    etvSpeed: 5.6,
     baysPerRow: 18,
     coldBaysPerRow: 4,
     dgrBaysPerRow: 3,
@@ -124,9 +143,9 @@ const AIR_LAYOUT_SPECS: Record<AirLayoutId, AirLayoutSpec> = {
   },
   PHARMA_COLD_HUB: {
     standCount: 2,
-    dollyCount: 5,
+    dollyCount: 3,
     etvCount: 2,
-    etvSpeed: 8.5,
+    etvSpeed: 5.8,
     baysPerRow: 15,
     coldBaysPerRow: 7,
     dgrBaysPerRow: 2,
@@ -138,9 +157,9 @@ const AIR_LAYOUT_SPECS: Record<AirLayoutId, AirLayoutSpec> = {
   },
   MEGA_EXPRESS_HUB: {
     standCount: 3,
-    dollyCount: 7,
+    dollyCount: 4,
     etvCount: 2,
-    etvSpeed: 10.5,
+    etvSpeed: 6.4,
     baysPerRow: 22,
     coldBaysPerRow: 5,
     dgrBaysPerRow: 3,
@@ -186,9 +205,9 @@ export function buildAirBlueprint(layoutId: AirLayoutId): AirBlueprint {
   // Apron stands spaced generously to prevent any wingtip overlap
   const stands: ApronStand[] = [];
   const loaders: AircraftLoader[] = [];
-  const standSpan = spec.standCount === 2 ? 22 : 16;
-  const startMargin = spec.standCount === 2 ? 8 : 6;
-  const standGap = spec.standCount === 2 ? 4 : 2;
+  const standSpan = spec.standCount === 2 ? 25 : 18;
+  const startMargin = spec.standCount === 2 ? 6 : 4.5;
+  const standGap = spec.standCount === 2 ? 4 : 2.2;
 
   for (let i = 0; i < spec.standCount; i++) {
     const xStart = startMargin + i * (standSpan + standGap);
@@ -214,7 +233,7 @@ export function buildAirBlueprint(layoutId: AirLayoutId): AirBlueprint {
         label: `MDL-${i + 1}`,
         kind: 'MDL',
         standId,
-        x: xCenter - 2.6,
+        x: xCenter - 3.6,
         y: STAND_PARK_Y + 2.6,
         state: 'IDLE',
         activeUld: null,
@@ -228,7 +247,7 @@ export function buildAirBlueprint(layoutId: AirLayoutId): AirBlueprint {
         label: `LDL-${i + 1}`,
         kind: 'LDL',
         standId,
-        x: xCenter + 2.6,
+        x: xCenter + 3.6,
         y: STAND_PARK_Y + 2.6,
         state: 'IDLE',
         activeUld: null,
@@ -240,25 +259,33 @@ export function buildAirBlueprint(layoutId: AirLayoutId): AirBlueprint {
     );
   }
 
-  // GSE Dolly Trains parked cleanly across spaced staging slots on the eastbound express lane
-  const dollyTrains: DollyTrain[] = [];
-  const dollySpacing = (AIR_GRID_WIDTH - 16) / Math.max(1, spec.dollyCount - 1);
-  for (let i = 0; i < spec.dollyCount; i++) {
-    const homeX = 8 + (spec.dollyCount === 1 ? 20 : i * dollySpacing);
-    const homeY = GSE_EAST_EXPRESS_Y;
-    dollyTrains.push({
+  // 1 Dedicated Electric GSE Tug (DT-1..DT-N) per loading point — strictly disjoint vertical corridors across 5 lanes!
+  const gseLanes = [
+    GSE_WEST_EXPRESS_Y,
+    GSE_UPPER_LANE_Y,
+    GSE_CENTER_BYPASS_Y,
+    GSE_LOWER_LANE_Y,
+    GSE_EAST_EXPRESS_Y,
+  ];
+  const dollyTrains: DollyTrain[] = loaders.map((loader, i) => {
+    const homeX = loader.x;
+    const homeY = gseLanes[i % gseLanes.length];
+    return {
       id: `DT-${i + 1}`,
       label: `DT-${i + 1}`,
+      vehicleKind: 'TUG_DOLLY',
+      dedicatedLoaderId: loader.id,
+      assignedStandId: loader.standId,
       x: homeX,
       y: homeY,
       homeX,
       homeY,
       targetX: homeX,
       targetY: homeY,
-      headingRad: 0,
-      renderHeadingRad: 0,
+      headingRad: -Math.PI / 2,
+      renderHeadingRad: -Math.PI / 2,
       waypoints: [],
-      speedCellsPerSec: 6.2,
+      speedCellsPerSec: 3.2,
       state: 'IDLE',
       carrying: [],
       maxCapacity: 2,
@@ -266,14 +293,14 @@ export function buildAirBlueprint(layoutId: AirLayoutId): AirBlueprint {
       busySec: 0,
       waitSec: 0,
       trail: [],
-    });
-  }
+    };
+  });
 
   // Automated ETV ULD Storage Rack Bays inside CTB
   const rackBays: Record<string, UldRackBay> = {};
   const rackBayList: UldRackBay[] = [];
-  const hallLeft = 5.0;
-  const hallRight = 55.0;
+  const hallLeft = 4.6;
+  const hallRight = 56.6;
   const baySpan = (hallRight - hallLeft) / spec.baysPerRow;
 
   for (const row of ['NORTH', 'SOUTH'] as const) {
@@ -407,24 +434,27 @@ export function buildAirBlueprint(layoutId: AirLayoutId): AirBlueprint {
     });
   }
 
-  // Electric Hall Forklifts
+  // Electric Hall Forklifts staged cleanly along the 2-Lane Indoor MHE Corridor
   const forklifts: HallForklift[] = [];
-  const flSpan = 36 / Math.max(1, spec.forkliftCount - 1);
+  const flSpan = 38 / Math.max(1, spec.forkliftCount - 1);
   for (let i = 0; i < spec.forkliftCount; i++) {
-    const fx = 12 + (spec.forkliftCount === 1 ? 18 : i * flSpan);
+    const fx = 13 + (spec.forkliftCount === 1 ? 19 : i * flSpan);
+    const fy = i % 2 === 0 ? HALL_AISLE_WEST_Y : HALL_AISLE_EAST_Y;
     forklifts.push({
       id: `FL-${i + 1}`,
       label: `FL-${i + 1}`,
       x: fx,
-      y: BUP_LANE_Y + 1.05,
+      y: fy,
       homeX: fx,
-      homeY: BUP_LANE_Y + 1.05,
+      homeY: fy,
       targetX: fx,
-      targetY: BUP_LANE_Y + 1.05,
+      targetY: fy,
       headingRad: 0,
+      renderHeadingRad: 0,
+      waypoints: [],
       state: 'IDLE',
       carrying: null,
-      speed: 5.8,
+      speed: 3.4,
     });
   }
 

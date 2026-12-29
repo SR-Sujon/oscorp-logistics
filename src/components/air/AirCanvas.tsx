@@ -12,19 +12,34 @@ import {
   ETV_NORTH_RACK_Y,
   ETV_RAIL_Y,
   ETV_SOUTH_RACK_Y,
-  GSE_CENTERLINE_Y,
+  ANNEX_LEFT_X,
+  ANNEX_RIGHT_X,
+  GSE_CENTER_BYPASS_Y,
   GSE_EAST_EXPRESS_Y,
   GSE_LOADER_BAY_Y,
   GSE_LOWER_LANE_Y,
   GSE_UPPER_LANE_Y,
   GSE_WEST_EXPRESS_Y,
+  HALL_AISLE_EAST_Y,
+  HALL_AISLE_WEST_Y,
   HOLD_LINE_Y,
-  LANDSIDE_ROAD_Y,
+  LANDING_RUNWAY_Y,
+  LANDSIDE_IN_1_Y,
+  LANDSIDE_IN_2_Y,
+  LANDSIDE_MEDIAN_Y,
+  LANDSIDE_OUT_1_Y,
+  LANDSIDE_OUT_2_Y,
+  MAIN_HALL_LEFT_X,
+  MAIN_HALL_RIGHT_X,
+  MEDIAN_1_Y,
+  MEDIAN_2_Y,
+  RETURN_TAXIWAY_Y,
   STAND_PARK_Y,
+  TAKEOFF_RUNWAY_Y,
   TAXIWAY_Y,
   TDAS_GATE_Y,
-  TRANSFER_DECK_Y,
   XRAY_CUSTOMS_Y,
+  YARD_MANEUVER_Y,
 } from '../../engine/air/layout';
 import type {
   AirManualActionKind,
@@ -88,10 +103,12 @@ function drawFreighter(
 ) {
   const cx = px(f.x);
   const cy = py(f.y);
-  // Proportioned sleek modern widebody geometry that fits comfortably inside runway & stands
-  const len = f.lengthCells * cell * 0.84;
-  const span = f.wingspanCells * cell * 0.66;
-  const fuseR = Math.max(4.5, cell * 0.42);
+  const alt = Math.max(0, f.altitude ?? 0);
+  const altScale = 1 + alt * 0.22; // 2.5D altitude perspective scale on landing approach & takeoff climb!
+  // Proportioned sleek modern widebody geometry
+  const len = f.lengthCells * cell * 0.78 * altScale;
+  const span = f.wingspanCells * cell * 0.55 * altScale;
+  const fuseR = Math.max(4.0, cell * 0.38) * altScale;
 
   // Livery accent per airline code
   const livery = f.callsign.startsWith('FX')
@@ -104,15 +121,42 @@ function drawFreighter(
           ? '#0891B2'
           : '#EA580C';
 
+  // Touchdown tire smoke puffs right after wheels hit 09L
+  if (f.touchdownSmokeSec && f.touchdownSmokeSec > 0) {
+    const a = Math.min(1, f.touchdownSmokeSec / 1.4);
+    ctx.fillStyle = `rgba(248, 250, 252, ${0.72 * a})`;
+    const r = cell * (0.55 + (1 - a) * 1.1);
+    ctx.beginPath();
+    ctx.arc(cx - cell * 0.8, cy - cell * 0.45, r, 0, Math.PI * 2);
+    ctx.arc(cx - cell * 0.8, cy + cell * 0.45, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Separated 2.5D Ground Shadow (drops downward & softens as altitude increases!)
+  ctx.save();
+  ctx.translate(cx + alt * cell * 0.6, cy + cell * (0.25 + alt * 1.9));
+  ctx.rotate(f.renderHeadingRad ?? f.headingRad);
+  ctx.fillStyle = `rgba(15, 23, 42, ${Math.max(0.06, 0.18 - alt * 0.1)})`;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, len * 0.42, fuseR * 1.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(f.headingRad);
+  ctx.rotate(f.renderHeadingRad ?? f.headingRad);
 
-  // Soft ground shadow
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
-  ctx.beginPath();
-  ctx.ellipse(2, 4, len * 0.44, fuseR * 1.15, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Subtle jet-blast wake streaks during takeoff acceleration / climb
+  if (f.phase === 'TAXIING_OUT' && f.x > 48) {
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.3, -span * 0.23);
+    ctx.lineTo(-len * 0.85, -span * 0.23);
+    ctx.moveTo(-len * 0.3, span * 0.23);
+    ctx.lineTo(-len * 0.85, span * 0.23);
+    ctx.stroke();
+  }
 
   // Selection outline
   if (isSelected) {
@@ -398,39 +442,96 @@ export const AirCanvas = memo(function AirCanvas({
       ctx.fillStyle = '#F1F5F9';
       ctx.fillRect(px(0), py(0), AIR_GRID_WIDTH * cell, AIR_GRID_HEIGHT * cell);
 
-      // 1. Spacious Airside Runway & Active Taxiway (y = 0 .. 7.2)
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(px(0), py(0), AIR_GRID_WIDTH * cell, py(HOLD_LINE_Y - 0.15) - py(0));
-
-      // Runway asphalt shoulder stripes
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(px(0), py(0.55));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py(0.55));
-      ctx.moveTo(px(0), py(HOLD_LINE_Y - 0.55));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py(HOLD_LINE_Y - 0.55));
-      ctx.stroke();
-
-      // Runway threshold piano-key markings on west end
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      for (let k = 0; k < 5; k++) {
-        ctx.fillRect(px(1.0), py(1.1 + k * 1.15), cell * 2.2, cell * 0.55);
-      }
+      // 1. 3-Lane International Airfield (Lane 1 Landing 09L -> East U-Turn -> Lane 2 Return West -> Lane 3 Takeoff 09R)
+      // 1A. LANE 1: 09L Landing Runway (Eastbound Arrivals)
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(px(0), py(0), AIR_GRID_WIDTH * cell, py(MEDIAN_1_Y - 0.35) - py(0));
       ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-      ctx.font = `700 ${Math.max(8, cell * 0.58)}px "JetBrains Mono", monospace`;
+      for (let k = 0; k < 4; k++) {
+        ctx.fillRect(px(1.0), py(0.9 + k * 1.55), cell * 2.1, cell * 0.5);
+      }
+      ctx.fillRect(px(13.5), py(1.35), cell * 2.8, cell * 0.6);
+      ctx.fillRect(px(13.5), py(5.45), cell * 2.8, cell * 0.6);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = Math.max(1.4, cell * 0.08);
+      ctx.setLineDash([cell * 1.4, cell * 1.0]);
+      ctx.beginPath();
+      ctx.moveTo(px(4.0), py(LANDING_RUNWAY_Y));
+      ctx.lineTo(px(71.5), py(LANDING_RUNWAY_Y));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = `700 ${Math.max(7.2, cell * 0.44)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText('09R · ACTIVE RUNWAY / TAXIWAY ▸', px(4.0), py(1.35));
+      ctx.fillText('LANE 1 · 09L LANDING RUNWAY (ARRIVALS ▸)', px(4.0), py(1.15));
 
-      // Yellow dashed taxiway centerline
+      // Median 1 (Grass between Lane 1 and Lane 2)
+      ctx.fillStyle = '#3F6212';
+      ctx.fillRect(px(0), py(MEDIAN_1_Y - 0.35), px(69.0) - px(0), cell * 0.75);
+
+      // 1B. LANE 2: Middle Return & U-Turn Taxiway Bravo (Westbound <-)
+      ctx.fillStyle = '#273449';
+      ctx.fillRect(px(0), py(MEDIAN_1_Y + 0.4), AIR_GRID_WIDTH * cell, py(MEDIAN_2_Y - 0.35) - py(MEDIAN_1_Y + 0.4));
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = Math.max(1.4, cell * 0.08);
+      ctx.setLineDash([cell * 1.0, cell * 0.8]);
+      ctx.beginPath();
+      ctx.moveTo(px(4.0), py(RETURN_TAXIWAY_Y));
+      ctx.lineTo(px(71.5), py(RETURN_TAXIWAY_Y));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = `700 ${Math.max(7.2, cell * 0.44)}px "JetBrains Mono", monospace`;
+      ctx.fillText('◂ LANE 2 · TAXIWAY BRAVO (U-TURN RETURN TO STANDS)', px(4.0), py(MEDIAN_1_Y + 1.45));
+
+      // Paved East 180-Degree U-Turn Turnaround Pad connecting Lane 1 -> Lane 2
+      const uCy = py((LANDING_RUNWAY_Y + RETURN_TAXIWAY_Y) / 2);
+      const uR = ((RETURN_TAXIWAY_Y - LANDING_RUNWAY_Y) / 2) * cell;
+      ctx.fillStyle = '#273449';
+      ctx.fillRect(px(69.0), py(0), px(AIR_GRID_WIDTH) - px(69.0), py(MEDIAN_2_Y - 0.35) - py(0));
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = Math.max(1.6, cell * 0.09);
+      ctx.setLineDash([cell * 0.9, cell * 0.7]);
+      ctx.beginPath();
+      ctx.arc(px(71.5), uCy, uR, -Math.PI / 2, Math.PI / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = `700 ${Math.max(6.8, cell * 0.38)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText('U-TURN PAD', px(75.8), uCy);
+      ctx.textAlign = 'left';
+
+      // Median 2 (Grass between Lane 2 and Lane 3 with stand crossing spurs)
+      ctx.fillStyle = '#3F6212';
+      ctx.fillRect(px(0), py(MEDIAN_2_Y - 0.35), AIR_GRID_WIDTH * cell, cell * 0.75);
+      ctx.fillStyle = '#334155';
+      for (const s of state.stands) {
+        ctx.fillRect(px(s.xCenter - 2.2), py(MEDIAN_2_Y - 0.35), cell * 4.4, cell * 0.75);
+      }
+
+      // 1C. LANE 3: 09R Cargo Load & Takeoff Runway (Eastbound Departures ->)
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(px(0), py(MEDIAN_2_Y + 0.4), AIR_GRID_WIDTH * cell, py(HOLD_LINE_Y - 0.15) - py(MEDIAN_2_Y + 0.4));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      for (let k = 0; k < 4; k++) {
+        ctx.fillRect(px(1.0), py(MEDIAN_2_Y + 1.05 + k * 1.55), cell * 2.1, cell * 0.5);
+      }
       ctx.strokeStyle = '#FBBF24';
       ctx.lineWidth = Math.max(1.6, cell * 0.09);
       ctx.setLineDash([cell * 1.1, cell * 0.8]);
       ctx.beginPath();
-      ctx.moveTo(px(3.8), py(TAXIWAY_Y));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py(TAXIWAY_Y));
+      ctx.moveTo(px(3.8), py(TAKEOFF_RUNWAY_Y));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py(TAKEOFF_RUNWAY_Y));
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = `700 ${Math.max(7.2, cell * 0.44)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.fillText('LANE 3 · 09R CARGO DEPARTURE & TAKEOFF RUNWAY ▸', px(4.0), py(MEDIAN_2_Y + 1.45));
+      ctx.textAlign = 'right';
+      ctx.fillText('▸ 27R CLIMB-OUT HORIZON', px(AIR_GRID_WIDTH - 1.5), py(MEDIAN_2_Y + 1.45));
+      ctx.textAlign = 'left';
 
       // Hold-short double amber safety bar
       ctx.strokeStyle = '#F59E0B';
@@ -484,76 +585,266 @@ export const AirCanvas = memo(function AirCanvas({
         ctx.fillText(s.label.toUpperCase(), px(s.xStart + 0.9), py(HOLD_LINE_Y + 1.25));
       }
 
-      // 3. Wide 4-Lane Multi-Lane Airside GSE Highway (Port-style double-amber centerline)
+      // East Wing Remote Apron / ATC Control Tower & Secondary Landing Zone (L-Shaped Airport Wing)
+      ctx.fillStyle = '#B8C4D4';
+      ctx.fillRect(px(ANNEX_LEFT_X), py(HOLD_LINE_Y + 0.5), (ANNEX_RIGHT_X - ANNEX_LEFT_X) * cell, (APRON_EDGE_Y - HOLD_LINE_Y - 0.9) * cell);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(px(ANNEX_LEFT_X), py(HOLD_LINE_Y + 0.5), (ANNEX_RIGHT_X - ANNEX_LEFT_X) * cell, (APRON_EDGE_Y - HOLD_LINE_Y - 0.9) * cell);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#1E293B';
+      ctx.font = `700 ${Math.max(7.2, cell * 0.42)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.fillText('EAST APRON · 09R REMOTE PAD', px(ANNEX_LEFT_X + 0.7), py(HOLD_LINE_Y + 1.35));
+
+      // Octagonal ATC Control Tower & Radar Dish in East Apron corner
+      const atcX = px(ANNEX_RIGHT_X - 3.6);
+      const atcY = py(HOLD_LINE_Y + 4.3);
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.arc(atcX, atcY, cell * 1.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#0EA5E9';
+      ctx.beginPath();
+      ctx.arc(atcX, atcY, cell * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 ${Math.max(6.5, cell * 0.36)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ATC', atcX, atcY);
+
+      // Remote Helipad / Express Feeder Pad (H)
+      const hpX = px(ANNEX_LEFT_X + 4.6);
+      const hpY = py(HOLD_LINE_Y + 4.3);
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(hpX, hpY, cell * 1.85, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#F59E0B';
+      ctx.font = `700 ${Math.max(8, cell * 0.65)}px "JetBrains Mono", monospace`;
+      ctx.fillText('H', hpX, hpY);
+      ctx.textBaseline = 'alphabetic';
+
+      // 3. Extra-Wide 5-Lane Multi-Lane Airside GSE Highway + Dedicated Loader Corridors
       ctx.fillStyle = '#CBD5E1';
       ctx.fillRect(px(0), py(APRON_EDGE_Y), AIR_GRID_WIDTH * cell, py(CTB_TOP_Y) - py(APRON_EDGE_Y));
-      // Darker asphalt multi-lane carriageway
+      // Darker asphalt 5-lane carriageway
       ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(px(0), py(GSE_WEST_EXPRESS_Y - 0.55), AIR_GRID_WIDTH * cell, cell * 3.85);
+      ctx.fillRect(px(0), py(GSE_WEST_EXPRESS_Y - 0.7), AIR_GRID_WIDTH * cell, cell * 7.0);
 
-      // Dashed intra-direction lane dividers (Westbound L1/L2 & Eastbound L3/L4)
+      // Dashed lane dividers separating all 5 GSE lanes
       ctx.strokeStyle = '#94A3B8';
       ctx.lineWidth = 1;
       ctx.setLineDash([7, 7]);
       ctx.beginPath();
-      ctx.moveTo(px(0), py((GSE_WEST_EXPRESS_Y + GSE_UPPER_LANE_Y) / 2));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py((GSE_WEST_EXPRESS_Y + GSE_UPPER_LANE_Y) / 2));
-      ctx.moveTo(px(0), py((GSE_LOWER_LANE_Y + GSE_EAST_EXPRESS_Y) / 2));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py((GSE_LOWER_LANE_Y + GSE_EAST_EXPRESS_Y) / 2));
+      for (const divY of [
+        (GSE_WEST_EXPRESS_Y + GSE_UPPER_LANE_Y) / 2,
+        (GSE_UPPER_LANE_Y + GSE_CENTER_BYPASS_Y) / 2,
+        (GSE_CENTER_BYPASS_Y + GSE_LOWER_LANE_Y) / 2,
+        (GSE_LOWER_LANE_Y + GSE_EAST_EXPRESS_Y) / 2,
+      ]) {
+        ctx.moveTo(px(0), py(divY));
+        ctx.lineTo(px(AIR_GRID_WIDTH), py(divY));
+      }
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Double-amber highway centerline separating Westbound vs Eastbound GSE traffic
+      // Subtle amber borders flanking the center bypass/staging lane (Lane 3)
       ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.moveTo(px(0), py(GSE_CENTERLINE_Y - 0.08));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py(GSE_CENTERLINE_Y - 0.08));
-      ctx.moveTo(px(0), py(GSE_CENTERLINE_Y + 0.08));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py(GSE_CENTERLINE_Y + 0.08));
+      ctx.moveTo(px(0), py(GSE_CENTER_BYPASS_Y - 0.65));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py(GSE_CENTER_BYPASS_Y - 0.65));
+      ctx.moveTo(px(0), py(GSE_CENTER_BYPASS_Y + 0.65));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py(GSE_CENTER_BYPASS_Y + 0.65));
       ctx.stroke();
 
-      // Roadway directional labels & Transfer Deck intake markers
+      // Roadway directional labels & dedicated Transfer Deck intake markers aligned under every loader
       ctx.fillStyle = '#475569';
       ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText('◂ WESTBOUND GSE LANES (2-LANE)', px(1.2), py(GSE_LOADER_BAY_Y - 0.1));
+      ctx.fillText('◂ 5-LANE AIRSIDE GSE CORRIDOR · DEDICATED LOADER TUGS', px(1.2), py(GSE_LOADER_BAY_Y - 0.1));
       ctx.textAlign = 'right';
-      ctx.fillText('EASTBOUND GSE LANES (2-LANE) ▸', px(AIR_GRID_WIDTH - 1.2), py(GSE_EAST_EXPRESS_Y + 0.85));
+      ctx.fillText('CENTER BYPASS + 2-WAY EXPRESS LANES ▸', px(AIR_GRID_WIDTH - 1.2), py(GSE_EAST_EXPRESS_Y + 0.85));
       ctx.textAlign = 'left';
 
-      for (const slotX of [10, 18, 26, 34, 42, 50]) {
+      for (const ldr of state.loaders) {
+        const slotX = Math.max(5.0, Math.min(57.8, ldr.x));
         ctx.fillStyle = '#94A3B8';
-        ctx.fillRect(px(slotX - 0.9), py(CTB_TOP_Y - 0.32), cell * 1.8, cell * 0.28);
+        ctx.fillRect(px(slotX - 0.95), py(CTB_TOP_Y - 0.34), cell * 1.9, cell * 0.3);
       }
 
-      // 4. Cutaway Cargo Terminal Building (CTB)
+      // 4. L-Shaped Multi-Building Cargo Complex
+      // 4-MAIN: Hall A — Main Cargo Terminal Building (CTB-1)
       ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#64748B';
+      ctx.strokeStyle = '#475569';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(
-        px(2.4),
+        px(MAIN_HALL_LEFT_X),
         py(CTB_TOP_Y),
-        (AIR_GRID_WIDTH - 4.8) * cell,
+        (MAIN_HALL_RIGHT_X - MAIN_HALL_LEFT_X) * cell,
         (CTB_BOTTOM_Y - CTB_TOP_Y) * cell,
         7
       );
       ctx.fill();
       ctx.stroke();
 
-      // 4A. Airside Transfer Deck strip (Ball-Mat Rollers)
+      // 4-ANNEX: Hall B — East L-Wing Express & Bonded Storage House (CTB-2)
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#4F46E5';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(
+        px(ANNEX_LEFT_X),
+        py(CTB_TOP_Y),
+        (ANNEX_RIGHT_X - ANNEX_LEFT_X) * cell,
+        (YARD_MANEUVER_Y - CTB_TOP_Y) * cell,
+        7
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Covered Sky-Bridge Conveyor connecting Hall A -> Hall B (forming the L-shaped complex!)
+      ctx.fillStyle = '#E0E7FF';
+      ctx.strokeStyle = '#6366F1';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(px(MAIN_HALL_RIGHT_X - 0.1), py(ETV_RAIL_Y - 1.1), (ANNEX_LEFT_X - MAIN_HALL_RIGHT_X + 0.2) * cell, cell * 2.2);
+      ctx.strokeRect(px(MAIN_HALL_RIGHT_X - 0.1), py(ETV_RAIL_Y - 1.1), (ANNEX_LEFT_X - MAIN_HALL_RIGHT_X + 0.2) * cell, cell * 2.2);
+
+      // Hall B Internal Sub-Zones (Express Sortation, Bonded Customs Vault, Remote ULD Park)
+      const annW = (ANNEX_RIGHT_X - ANNEX_LEFT_X - 1.6) * cell;
+      const annX = px(ANNEX_LEFT_X + 0.8);
+      // Hall B Header
+      ctx.fillStyle = '#312E81';
+      ctx.beginPath();
+      ctx.roundRect(px(ANNEX_LEFT_X), py(CTB_TOP_Y), (ANNEX_RIGHT_X - ANNEX_LEFT_X) * cell, cell * 1.55, [7, 7, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 ${Math.max(7.2, cell * 0.4)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HALL B · EXPRESS ANNEX (CTB-2)', px((ANNEX_LEFT_X + ANNEX_RIGHT_X) / 2), py(CTB_TOP_Y + 0.78));
+
+      // Sub-zone B1: Express Cross-Belt Sortation Loop
+      ctx.fillStyle = '#EEF2FF';
+      ctx.strokeStyle = '#818CF8';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(annX, py(CTB_TOP_Y + 2.0), annW, cell * 5.8, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3730A3';
+      ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
+      ctx.fillText('EXPRESS SORTATION LOOP', px((ANNEX_LEFT_X + ANNEX_RIGHT_X) / 2), py(CTB_TOP_Y + 2.85));
+      // Outer & dashed inner conveyor belt track
+      const loopX = annX + cell * 1.3;
+      const loopY = py(CTB_TOP_Y + 3.65);
+      const loopW = annW - cell * 2.6;
+      const loopH = cell * 3.15;
+      ctx.fillStyle = '#E0E7FF';
+      ctx.strokeStyle = '#6366F1';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(loopX, loopY, loopW, loopH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#818CF8';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.roundRect(loopX + cell * 0.65, loopY + cell * 0.65, loopW - cell * 1.3, loopH - cell * 1.3, 5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Center conveyor direction & express parcels on belt
+      ctx.fillStyle = '#4338CA';
+      ctx.font = `700 ${Math.max(6.2, cell * 0.3)}px "JetBrains Mono", monospace`;
+      ctx.fillText('▸ CROSS-BELT SORTER ◂', loopX + loopW / 2, loopY + loopH / 2);
+      for (const [pxOff, pyOff, col] of [
+        [0.18, 0.08, '#4F46E5'],
+        [0.62, 0.08, '#0891B2'],
+        [0.34, 0.78, '#D97706'],
+        [0.74, 0.78, '#0D9488'],
+      ] as const) {
+        ctx.fillStyle = col;
+        ctx.fillRect(loopX + loopW * pxOff, loopY + loopH * pyOff, cell * 0.9, cell * 0.42);
+      }
+
+      // Sub-zone B2: Bonded Customs & High-Value Warehouse
+      ctx.fillStyle = '#FFFBEB';
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(annX, py(CTB_TOP_Y + 8.5), annW, cell * 5.8, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#92400E';
+      ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
+      ctx.fillText('BONDED CUSTOMS WAREHOUSE', px((ANNEX_LEFT_X + ANNEX_RIGHT_X) / 2), py(CTB_TOP_Y + 9.35));
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 4; c++) {
+          const bx = annX + cell * (0.9 + c * 3.6);
+          const by = py(CTB_TOP_Y + 10.25 + r * 1.85);
+          ctx.fillStyle = '#FEF3C7';
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 0.9;
+          ctx.fillRect(bx, by, cell * 2.8, cell * 1.3);
+          ctx.strokeRect(bx, by, cell * 2.8, cell * 1.3);
+          ctx.fillStyle = '#B45309';
+          ctx.font = `700 ${Math.max(6, cell * 0.28)}px "JetBrains Mono", monospace`;
+          ctx.fillText(`B${r * 4 + c + 1}`, bx + cell * 1.4, by + cell * 0.65);
+        }
+      }
+
+      // Sub-zone B3: Remote ULD Staging & Courier Dispatch Wing (bottom of L-shape)
+      ctx.fillStyle = '#ECFDF5';
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(annX, py(CTB_TOP_Y + 15.0), annW, cell * 6.4, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#065F46';
+      ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
+      ctx.fillText('COURIER & ULD BUFFER HOUSE', px((ANNEX_LEFT_X + ANNEX_RIGHT_X) / 2), py(CTB_TOP_Y + 15.95));
+      for (let c = 0; c < 4; c++) {
+        const cx = annX + cell * (0.9 + c * 3.6);
+        const cy = py(CTB_TOP_Y + 17.15);
+        ctx.fillStyle = '#D1FAE5';
+        ctx.strokeStyle = '#34D399';
+        ctx.fillRect(cx, cy, cell * 2.8, cell * 3.25);
+        ctx.strokeRect(cx, cy, cell * 2.8, cell * 3.25);
+        ctx.fillStyle = '#047857';
+        ctx.font = `700 ${Math.max(6.2, cell * 0.3)}px "JetBrains Mono", monospace`;
+        ctx.fillText(`C${c + 1}`, cx + cell * 1.4, cy + cell * 1.62);
+      }
+      ctx.textBaseline = 'alphabetic';
+
+      // 4A. Airside Transfer Deck strip (Ball-Mat Rollers inside Hall A)
       ctx.fillStyle = '#F1F5F9';
       ctx.strokeStyle = '#CBD5E1';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(px(3.6), py(CTB_TOP_Y + 0.45), (AIR_GRID_WIDTH - 7.2) * cell, cell * 1.55, 4);
+      ctx.roundRect(px(3.6), py(CTB_TOP_Y + 0.45), (MAIN_HALL_RIGHT_X - 4.6) * cell, cell * 1.55, 4);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#334155';
-      ctx.font = `700 ${Math.max(7.5, cell * 0.4)}px "JetBrains Mono", monospace`;
+      ctx.font = `700 ${Math.max(7.2, cell * 0.39)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText('AIRSIDE TRANSFER DECK · BALL-MAT ROLLERS (RCF INTAKE)', px(4.4), py(TRANSFER_DECK_Y + 0.1));
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HALL A (CTB-1) · AIRSIDE TRANSFER DECK (BALL-MAT ROLLERS)', px(4.4), py(CTB_TOP_Y + 1.22));
+      ctx.fillStyle = '#475569';
+      ctx.font = `700 ${Math.max(6.5, cell * 0.34)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'right';
+      ctx.fillText('↓ AIRSIDE ULD INTAKE', px(MAIN_HALL_RIGHT_X - 1.8), py(CTB_TOP_Y + 1.22));
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
 
       // 4B. Dynamically Computed Color-Coded Cargo Storage Zone Enclosures
       const zoneMeta: Record<
@@ -561,7 +852,7 @@ export const AirCanvas = memo(function AirCanvas({
         { label: string; bg: string; border: string; headerBg: string; headerText: string }
       > = {
         PHARMA_COLD: {
-          label: 'CEIV PHARMA COLD',
+          label: 'PHARMA COLD',
           bg: 'rgba(236, 254, 255, 0.92)',
           border: '#06B6D4',
           headerBg: '#0E7490',
@@ -609,25 +900,36 @@ export const AirCanvas = memo(function AirCanvas({
         const x2 = px(b.maxX + 1.15);
         const y1 = py(zoneTopY);
         const y2 = py(zoneBotY);
+        const zoneW = x2 - x1;
         ctx.fillStyle = zm.bg;
         ctx.strokeStyle = zm.border;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.roundRect(x1, y1, x2 - x1, y2 - y1, 5);
+        ctx.roundRect(x1, y1, zoneW, y2 - y1, 5);
         ctx.fill();
         ctx.stroke();
 
-        // Crisp top zone header bar
-        const hh = Math.max(13, cell * 0.92);
+        // Crisp top zone header bar (auto-fitted font & left-aligned Pharma to leave room for live temp badge)
+        const hh = Math.max(14, cell * 0.98);
         ctx.fillStyle = zm.headerBg;
         ctx.beginPath();
-        ctx.roundRect(x1, y1, x2 - x1, hh, [5, 5, 0, 0]);
+        ctx.roundRect(x1, y1, zoneW, hh, [5, 5, 0, 0]);
         ctx.fill();
         ctx.fillStyle = zm.headerText;
-        ctx.font = `700 ${Math.max(6.5, cell * 0.36)}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(zm.label, (x1 + x2) / 2, y1 + hh / 2);
+        if (zoneKey === 'PHARMA_COLD') {
+          const availW = Math.max(36, zoneW - Math.max(38, cell * 4.2));
+          const fSize = Math.max(6.2, Math.min(cell * 0.35, availW / (zm.label.length * 0.62)));
+          ctx.font = `700 ${fSize}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'left';
+          ctx.fillText(zm.label, x1 + 6, y1 + hh / 2);
+        } else {
+          const availW = Math.max(36, zoneW - 10);
+          const fSize = Math.max(6.2, Math.min(cell * 0.36, availW / (zm.label.length * 0.62)));
+          ctx.font = `700 ${fSize}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.fillText(zm.label, (x1 + x2) / 2, y1 + hh / 2);
+        }
       }
 
       // Individual ULD Rack Bay outlines inside their color-coded zones
@@ -650,66 +952,113 @@ export const AirCanvas = memo(function AirCanvas({
         ctx.stroke();
       }
 
-      // ETV Steel Rail Track
+      // ETV Steel Rail Track inside Hall A
       ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(px(4.2), py(ETV_RAIL_Y - 0.34), (AIR_GRID_WIDTH - 8.4) * cell, cell * 0.68);
+      ctx.fillRect(px(4.0), py(ETV_RAIL_Y - 0.34), (MAIN_HALL_RIGHT_X - 5.2) * cell, cell * 0.68);
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(px(4.4), py(ETV_RAIL_Y - 0.14));
-      ctx.lineTo(px(AIR_GRID_WIDTH - 4.4), py(ETV_RAIL_Y - 0.14));
-      ctx.moveTo(px(4.4), py(ETV_RAIL_Y + 0.14));
-      ctx.lineTo(px(AIR_GRID_WIDTH - 4.4), py(ETV_RAIL_Y + 0.14));
+      ctx.moveTo(px(4.2), py(ETV_RAIL_Y - 0.14));
+      ctx.lineTo(px(MAIN_HALL_RIGHT_X - 1.4), py(ETV_RAIL_Y - 0.14));
+      ctx.moveTo(px(4.2), py(ETV_RAIL_Y + 0.14));
+      ctx.lineTo(px(MAIN_HALL_RIGHT_X - 1.4), py(ETV_RAIL_Y + 0.14));
       ctx.stroke();
 
-      // 4C. BUP Breakdown & Build-Up Corridor
-      ctx.fillStyle = 'rgba(240, 253, 250, 0.88)';
+      // 4C. BUP Breakdown & Build-Up Corridor (inside Hall A — spacious header strip + generous station cards)
+      const bupBoxTop = py(BUP_LANE_Y - 1.25);
+      const bupBoxH = cell * 2.45;
+      const bupBoxW = (MAIN_HALL_RIGHT_X - 4.6) * cell;
+      ctx.fillStyle = 'rgba(240, 253, 250, 0.92)';
       ctx.strokeStyle = '#5EEAD4';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(px(3.6), py(BUP_LANE_Y - 1.35), (AIR_GRID_WIDTH - 7.2) * cell, cell * 2.25, 4);
+      ctx.roundRect(px(3.6), bupBoxTop, bupBoxW, bupBoxH, 4);
       ctx.fill();
       ctx.stroke();
+      // Subtle top label strip
+      const bupHeaderH = Math.max(11, cell * 0.72);
+      ctx.fillStyle = 'rgba(204, 251, 241, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(px(3.6), bupBoxTop, bupBoxW, bupHeaderH, [4, 4, 0, 0]);
+      ctx.fill();
       ctx.fillStyle = '#0F766E';
-      ctx.font = `700 ${Math.max(7, cell * 0.38)}px "JetBrains Mono", monospace`;
+      ctx.font = `700 ${Math.max(6.6, cell * 0.34)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText('BUP WORKSTATIONS · BREAKDOWN (BD) & BUILD-UP (BU)', px(4.4), py(BUP_LANE_Y - 0.68));
+      ctx.textBaseline = 'middle';
+      ctx.fillText('BUP WORKSTATIONS · BREAKDOWN (IMPORT) & BUILD-UP (EXPORT)', px(4.3), bupBoxTop + bupHeaderH / 2);
 
       for (const bup of state.bupStations) {
-        const bw = cell * 3.2;
-        const bh = cell * 1.1;
+        const bw = cell * 6.0;
+        const bh = cell * 1.15;
+        const byCenter = bupBoxTop + bupHeaderH + (bupBoxH - bupHeaderH) / 2;
         ctx.fillStyle = bup.kind === 'BREAKDOWN' ? '#E0F2FE' : '#CCFBF1';
         ctx.strokeStyle = bup.kind === 'BREAKDOWN' ? '#0284C7' : '#0D9488';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(px(bup.x) - bw / 2, py(bup.y + 0.12) - bh / 2, bw, bh, 3);
+        ctx.roundRect(px(bup.x) - bw / 2, byCenter - bh / 2, bw, bh, 3.5);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#0F172A';
-        ctx.font = `700 ${Math.max(7, cell * 0.38)}px "JetBrains Mono", monospace`;
+        const label = bup.kind === 'BREAKDOWN' ? 'BD · BREAKDOWN' : 'BU · BUILD-UP';
+        const fSize = Math.max(6.2, Math.min(cell * 0.33, (bw - 10) / (label.length * 0.62)));
+        ctx.fillStyle = bup.kind === 'BREAKDOWN' ? '#075985' : '#115E59';
+        ctx.font = `700 ${fSize}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(bup.kind === 'BREAKDOWN' ? 'BREAKDOWN' : 'BUILD-UP', px(bup.x), py(bup.y + 0.12));
+        ctx.fillText(label, px(bup.x), byCenter);
       }
 
-      // 4D. Aviation Security (X-Ray / ETD) & e-AWB Customs Corridor
-      ctx.fillStyle = 'rgba(245, 243, 255, 0.9)';
+      // 4C-2. Dedicated 2-Lane Indoor Electric Forklift Aisle (between BUP and X-Ray inside Hall A)
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(px(3.6), py(HALL_AISLE_WEST_Y - 0.62), (MAIN_HALL_RIGHT_X - 4.6) * cell, cell * 2.24);
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(px(3.6), py(HALL_AISLE_WEST_Y - 0.62));
+      ctx.lineTo(px(MAIN_HALL_RIGHT_X - 1.0), py(HALL_AISLE_WEST_Y - 0.62));
+      ctx.moveTo(px(3.6), py(HALL_AISLE_EAST_Y + 0.62));
+      ctx.lineTo(px(MAIN_HALL_RIGHT_X - 1.0), py(HALL_AISLE_EAST_Y + 0.62));
+      ctx.stroke();
+      ctx.strokeStyle = '#94A3B8';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(px(3.6), py((HALL_AISLE_WEST_Y + HALL_AISLE_EAST_Y) / 2));
+      ctx.lineTo(px(MAIN_HALL_RIGHT_X - 1.0), py((HALL_AISLE_WEST_Y + HALL_AISLE_EAST_Y) / 2));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.72)';
+      ctx.font = `700 ${Math.max(6.2, cell * 0.3)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('INDOOR MHE FORKLIFT CORRIDOR (2-LANE)', px(MAIN_HALL_RIGHT_X - 1.6), py((HALL_AISLE_WEST_Y + HALL_AISLE_EAST_Y) / 2));
+      ctx.textAlign = 'left';
+
+      // 4D. Aviation Security (X-Ray / ETD) & e-AWB Customs Corridor (inside Hall A — clean header strip + readable tunnels)
+      const xrBoxTop = py(XRAY_CUSTOMS_Y - 1.32);
+      const xrBoxH = cell * 2.55;
+      const xrBoxW = (MAIN_HALL_RIGHT_X - 4.6) * cell;
+      ctx.fillStyle = 'rgba(245, 243, 255, 0.92)';
       ctx.strokeStyle = '#C4B5FD';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(px(3.6), py(XRAY_CUSTOMS_Y - 1.4), (AIR_GRID_WIDTH - 7.2) * cell, cell * 2.45, 4);
+      ctx.roundRect(px(3.6), xrBoxTop, xrBoxW, xrBoxH, 4);
       ctx.fill();
       ctx.stroke();
+      const xrHeaderH = Math.max(11, cell * 0.72);
+      ctx.fillStyle = 'rgba(237, 233, 254, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(px(3.6), xrBoxTop, xrBoxW, xrHeaderH, [4, 4, 0, 0]);
+      ctx.fill();
       ctx.fillStyle = '#5B21B6';
-      ctx.font = `700 ${Math.max(7, cell * 0.38)}px "JetBrains Mono", monospace`;
+      ctx.font = `700 ${Math.max(6.6, cell * 0.34)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AVIATION SECURITY · DUAL-VIEW X-RAY / ETD & e-AWB CUSTOMS CLEARANCE', px(4.3), xrBoxTop + xrHeaderH / 2);
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText('AVIATION SECURITY (DUAL-VIEW X-RAY / ETD) & e-AWB CUSTOMS CLEARANCE', px(4.4), py(XRAY_CUSTOMS_Y - 0.72));
 
-      // 5. Landside Forwarding Yard & Highway
+      // 5. Landside Forwarding Yard & Highway (drawn ONLY under West Hall A so Hall B L-wing is NEVER cut off!)
       ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(px(0), py(CTB_BOTTOM_Y), AIR_GRID_WIDTH * cell, py(AIR_GRID_HEIGHT) - py(CTB_BOTTOM_Y));
+      ctx.fillRect(px(0), py(CTB_BOTTOM_Y), px(ANNEX_LEFT_X - 0.6) - px(0), py(AIR_GRID_HEIGHT) - py(CTB_BOTTOM_Y));
+      ctx.fillRect(px(ANNEX_LEFT_X - 0.6), py(YARD_MANEUVER_Y + 0.3), px(AIR_GRID_WIDTH) - px(ANNEX_LEFT_X - 0.6), py(AIR_GRID_HEIGHT) - py(YARD_MANEUVER_Y + 0.3));
 
       // Dock Seals
       for (const dock of state.docks) {
@@ -735,28 +1084,48 @@ export const AirCanvas = memo(function AirCanvas({
       ctx.textAlign = 'left';
       ctx.fillText('TDAS APPOINTMENT GATE', px(1.2), py(TDAS_GATE_Y - 0.35));
 
-      // Landside Highway
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(px(0), py(LANDSIDE_ROAD_Y - 1.1), AIR_GRID_WIDTH * cell, cell * 2.2);
-      ctx.strokeStyle = '#F8FAFC';
-      ctx.lineWidth = 1.2;
+      // Wide 4-Lane Outer Landside Truck Highway (2 Inbound Lanes + Double-Amber Median + 2 Outbound Lanes)
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(px(0), py(LANDSIDE_IN_1_Y - 0.9), AIR_GRID_WIDTH * cell, py(LANDSIDE_OUT_2_Y + 1.1) - py(LANDSIDE_IN_1_Y - 0.9));
+
+      // Dashed lane dividers within Inbound (L1/L2) and Outbound (L3/L4)
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.75)';
+      ctx.lineWidth = 1.1;
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
-      ctx.moveTo(px(0), py(LANDSIDE_ROAD_Y));
-      ctx.lineTo(px(AIR_GRID_WIDTH), py(LANDSIDE_ROAD_Y));
+      ctx.moveTo(px(0), py((LANDSIDE_IN_1_Y + LANDSIDE_IN_2_Y) / 2));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py((LANDSIDE_IN_1_Y + LANDSIDE_IN_2_Y) / 2));
+      ctx.moveTo(px(0), py((LANDSIDE_OUT_1_Y + LANDSIDE_OUT_2_Y) / 2));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py((LANDSIDE_OUT_1_Y + LANDSIDE_OUT_2_Y) / 2));
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Clean non-overlapping highway destination pill
-      ctx.fillStyle = '#1E293B';
+      // Double-amber highway median separating Inbound vs Outbound Truck Lanes
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.roundRect(px(AIR_GRID_WIDTH - 17.2), py(LANDSIDE_ROAD_Y - 0.65), cell * 16.0, cell * 1.3, 4);
+      ctx.moveTo(px(0), py(LANDSIDE_MEDIAN_Y - 0.08));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py(LANDSIDE_MEDIAN_Y - 0.08));
+      ctx.moveTo(px(0), py(LANDSIDE_MEDIAN_Y + 0.08));
+      ctx.lineTo(px(AIR_GRID_WIDTH), py(LANDSIDE_MEDIAN_Y + 0.08));
+      ctx.stroke();
+
+      // Highway direction stencils & Warehouse Destination Pill
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.fillText('INBOUND FREIGHTER TRUCK LANES (2-LANE) ▸', px(1.5), py(LANDSIDE_IN_1_Y - 0.3));
+      ctx.fillText('OUTBOUND DISPATCH EXPRESS LANES (2-LANE) ▸', px(1.5), py(LANDSIDE_OUT_2_Y + 0.7));
+
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.roundRect(px(AIR_GRID_WIDTH - 18.2), py(LANDSIDE_OUT_1_Y - 0.45), cell * 17.0, cell * 1.4, 4);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `700 ${Math.max(7, cell * 0.4)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('→ TO OSCORP WAREHOUSES (WMS)', px(AIR_GRID_WIDTH - 9.2), py(LANDSIDE_ROAD_Y));
+      ctx.fillText('→ TO OSCORP WAREHOUSES (WMS)', px(AIR_GRID_WIDTH - 9.7), py(LANDSIDE_OUT_1_Y + 0.25));
 
       // Border frame
       ctx.strokeStyle = '#CBD5E1';
@@ -856,7 +1225,7 @@ export const AirCanvas = memo(function AirCanvas({
       const px = (x: number) => ox + x * cell;
       const py = (y: number) => oy + y * cell;
 
-      const staticKey = `${state.layoutId}|${w}|${h}|${dpr}|${zoom}|${pan.x}|${pan.y}`;
+      const staticKey = `${state.layoutId}|${state.rackBayList[0]?.y ?? 0}|${w}|${h}|${dpr}|${zoom}|${pan.x}|${pan.y}`;
       if (staticKey !== lastStaticKeyRef.current) {
         renderStaticLayer(state, w, h, dpr, cell, ox, oy);
         lastStaticKeyRef.current = staticKey;
@@ -906,18 +1275,26 @@ export const AirCanvas = memo(function AirCanvas({
         ctx.stroke();
       }
 
-      // X-Ray Tunnels (animated cyan scan beam / amber ETD alarm)
+      // X-Ray Tunnels (wide, readable Dual-View X-Ray scanners with animated cyan scan beam / ETD alarm)
+      const xrBoxTopDyn = py(XRAY_CUSTOMS_Y - 1.32);
+      const xrHeaderHDyn = Math.max(11, cell * 0.72);
+      const xrCenterY = xrBoxTopDyn + xrHeaderHDyn + (cell * 2.55 - xrHeaderHDyn) / 2;
       for (const xr of state.xrayTunnels) {
-        const bw = cell * 3.1;
-        const bh = cell * 1.25;
+        const bw = cell * 6.0;
+        const bh = cell * 1.22;
         const x = px(xr.x) - bw / 2;
-        const y = py(xr.y) - bh / 2;
+        const y = xrCenterY - bh / 2;
+        // Side conveyor roller rollers
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillRect(x - cell * 0.45, y + bh * 0.22, cell * 0.45, bh * 0.56);
+        ctx.fillRect(x + bw, y + bh * 0.22, cell * 0.45, bh * 0.56);
+
         ctx.fillStyle =
           xr.state === 'FAULTED'
             ? '#FFE4E6'
             : xr.state === 'ETD_ALARM'
               ? '#FEF3C7'
-              : '#F5F3FF';
+              : '#FFFFFF';
         ctx.strokeStyle =
           xr.state === 'FAULTED'
             ? '#E11D48'
@@ -926,25 +1303,36 @@ export const AirCanvas = memo(function AirCanvas({
               : '#7C3AED';
         ctx.lineWidth = selectedEntity?.kind === 'XRAY' && selectedEntity.id === xr.id ? 2.6 : 1.3;
         ctx.beginPath();
-        ctx.roundRect(x, y, bw, bh, 3);
+        ctx.roundRect(x, y, bw, bh, 3.5);
         ctx.fill();
         ctx.stroke();
 
         if (xr.state === 'SCANNING') {
           const scanOffset = ((Math.sin(state.simSeconds * 6) + 1) / 2) * (bw - 6);
-          ctx.fillStyle = 'rgba(6, 182, 212, 0.65)';
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.5)';
           ctx.fillRect(x + 2 + scanOffset, y + 2, 4, bh - 4);
         }
 
-        ctx.fillStyle = '#0F172A';
-        ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
+        const shortId = xr.id.replace('XRAY-', 'XR-');
+        const statusText =
+          xr.state === 'ETD_ALARM'
+            ? `${shortId} · ETD HOLD`
+            : xr.state === 'FAULTED'
+              ? `${shortId} · FAULT`
+              : xr.state === 'SCANNING'
+                ? `${shortId} · SCAN (${xr.queue.length})`
+                : `${shortId} · Q:${xr.queue.length}`;
+        const fSize = Math.max(6.2, Math.min(cell * 0.33, (bw - 10) / (statusText.length * 0.62)));
+        ctx.fillStyle =
+          xr.state === 'FAULTED'
+            ? '#9F1239'
+            : xr.state === 'ETD_ALARM'
+              ? '#92400E'
+              : '#3B0764';
+        ctx.font = `700 ${fSize}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(
-          xr.state === 'ETD_ALARM' ? 'ETD!' : xr.state === 'FAULTED' ? 'OFF' : `Q:${xr.queue.length}`,
-          px(xr.x),
-          py(xr.y)
-        );
+        ctx.fillText(statusText, px(xr.x), xrCenterY);
       }
 
       // ETV Shuttles (detailed rail-guided transfer vehicle with bogies & roller bridge)
@@ -1022,7 +1410,7 @@ export const AirCanvas = memo(function AirCanvas({
         }
       }
 
-      // Articulated GSE Tow-Tractor + Linked Roller Dollies
+      // Bigger, Modernized Electric GSE Tow-Tractor + Linked Roller Dollies + ID Tag
       for (const dt of state.dollyTrains) {
         if (overlays.flowVectors && dt.trail.length > 2) {
           ctx.strokeStyle = 'rgba(79, 70, 229, 0.22)';
@@ -1034,94 +1422,217 @@ export const AirCanvas = memo(function AirCanvas({
           });
           ctx.stroke();
         }
+        const isSelDolly = selectedEntity?.kind === 'DOLLY' && selectedEntity.id === dt.id;
         ctx.save();
         ctx.translate(px(dt.x), py(dt.y));
         ctx.rotate(dt.renderHeadingRad ?? dt.headingRad);
 
-        // Towbar hitch connecting tractor to dolly
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-cell * 0.38, 0);
-        ctx.lineTo(-cell * 0.64, 0);
-        ctx.stroke();
-
-        // Roller Dolly flatbed trailer
-        ctx.fillStyle = '#E2E8F0';
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(-cell * 1.48, -cell * 0.34, cell * 0.86, cell * 0.68, 2);
-        ctx.fill();
-        ctx.stroke();
-        if (dt.carrying.length > 0) {
-          ctx.fillStyle = uldColor(dt.carrying[0]);
-          ctx.beginPath();
-          ctx.roundRect(-cell * 1.42, -cell * 0.28, cell * 0.74, cell * 0.56, 1.5);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-          ctx.lineWidth = 0.7;
-          ctx.stroke();
+        if (isSelDolly) {
+          ctx.strokeStyle = '#4F46E5';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-cell * 2.1, -cell * 0.62, cell * 2.95, cell * 1.24);
         }
 
-        // Low-profile GSE Tow Tractor (white cab, cyan windshield, headlights, amber beacon)
-        ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = '#1E293B';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.roundRect(-cell * 0.38, -cell * 0.32, cell * 0.92, cell * 0.64, 3);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#4F46E5';
-        ctx.fillRect(-cell * 0.32, -cell * 0.24, cell * 0.36, cell * 0.48);
-        // Windshield
-        ctx.fillStyle = '#0EA5E9';
-        ctx.beginPath();
-        ctx.roundRect(cell * 0.14, -cell * 0.22, cell * 0.26, cell * 0.44, 1.5);
-        ctx.fill();
-        // Amber roof beacon
-        ctx.fillStyle = '#F59E0B';
-        ctx.beginPath();
-        ctx.arc(cell * 0.02, 0, Math.max(1.5, cell * 0.1), 0, Math.PI * 2);
-        ctx.fill();
+        if (dt.vehicleKind === 'HEAVY_TRANSPORTER') {
+          // Modern Self-Propelled Wide-Deck Main-Deck Cargo Transporter (carries up to 3 ULDs!)
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(-cell * 1.5, -cell * 0.56, cell * 0.34, cell * 0.14);
+          ctx.fillRect(-cell * 1.5, cell * 0.42, cell * 0.34, cell * 0.14);
+          ctx.fillRect(cell * 0.65, -cell * 0.56, cell * 0.34, cell * 0.14);
+          ctx.fillRect(cell * 0.65, cell * 0.42, cell * 0.34, cell * 0.14);
+
+          // Wide flatbed roller chassis
+          ctx.fillStyle = '#F8FAFC';
+          ctx.strokeStyle = '#1E293B';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.roundRect(-cell * 1.65, -cell * 0.5, cell * 2.75, cell * 1.0, 4);
+          ctx.fill();
+          ctx.stroke();
+          // High-vis amber side rails
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillRect(-cell * 1.55, -cell * 0.46, cell * 1.85, cell * 0.1);
+          ctx.fillRect(-cell * 1.55, cell * 0.36, cell * 1.85, cell * 0.1);
+          // Metallic roller bed inset
+          ctx.fillStyle = '#CBD5E1';
+          ctx.fillRect(-cell * 1.5, -cell * 0.32, cell * 1.75, cell * 0.64);
+          // Carried ULD(s) on deck
+          if (dt.carrying.length > 0) {
+            ctx.fillStyle = uldColor(dt.carrying[0]);
+            ctx.beginPath();
+            ctx.roundRect(-cell * 1.38, -cell * 0.3, cell * 1.52, cell * 0.6, 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          }
+          // Sleek low-slung forward glass cockpit cab
+          ctx.fillStyle = '#312E81';
+          ctx.beginPath();
+          ctx.roundRect(cell * 0.38, -cell * 0.44, cell * 0.68, cell * 0.88, 3);
+          ctx.fill();
+          ctx.fillStyle = '#38BDF8';
+          ctx.beginPath();
+          ctx.roundRect(cell * 0.68, -cell * 0.34, cell * 0.3, cell * 0.68, 2);
+          ctx.fill();
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillRect(cell * 1.04, -cell * 0.34, 2.2, cell * 0.18);
+          ctx.fillRect(cell * 1.04, cell * 0.16, 2.2, cell * 0.18);
+        } else {
+          // Heavy-duty towbar hitch connecting tractor to dolly
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(-cell * 0.48, 0);
+          ctx.lineTo(-cell * 0.82, 0);
+          ctx.stroke();
+
+          // Larger Steel Roller Dolly Flatbed Trailer with Corner Tires
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(-cell * 1.85, -cell * 0.54, cell * 0.26, cell * 0.12);
+          ctx.fillRect(-cell * 1.85, cell * 0.42, cell * 0.26, cell * 0.12);
+          ctx.fillRect(-cell * 1.08, -cell * 0.54, cell * 0.26, cell * 0.12);
+          ctx.fillRect(-cell * 1.08, cell * 0.42, cell * 0.26, cell * 0.12);
+
+          ctx.fillStyle = '#E2E8F0';
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.roundRect(-cell * 1.98, -cell * 0.46, cell * 1.18, cell * 0.92, 2.5);
+          ctx.fill();
+          ctx.stroke();
+          if (dt.carrying.length > 0) {
+            ctx.fillStyle = uldColor(dt.carrying[0]);
+            ctx.beginPath();
+            ctx.roundRect(-cell * 1.88, -cell * 0.38, cell * 0.98, cell * 0.76, 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          }
+
+          // Modern Electric Aviation Tug Tractor (larger 1.4x, curved cab, headlights, beacon)
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(-cell * 0.42, -cell * 0.5, cell * 0.26, cell * 0.12);
+          ctx.fillRect(-cell * 0.42, cell * 0.38, cell * 0.26, cell * 0.12);
+          ctx.fillRect(cell * 0.28, -cell * 0.5, cell * 0.26, cell * 0.12);
+          ctx.fillRect(cell * 0.28, cell * 0.38, cell * 0.26, cell * 0.12);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#1E293B';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(-cell * 0.52, -cell * 0.44, cell * 1.24, cell * 0.88, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#4F46E5';
+          ctx.fillRect(-cell * 0.42, -cell * 0.34, cell * 0.5, cell * 0.68);
+          // Panoramic cyan windshield
+          ctx.fillStyle = '#0EA5E9';
+          ctx.beginPath();
+          ctx.roundRect(cell * 0.22, -cell * 0.3, cell * 0.34, cell * 0.6, 2);
+          ctx.fill();
+          // LED headlights
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillRect(cell * 0.66, -cell * 0.32, 2.2, cell * 0.18);
+          ctx.fillRect(cell * 0.66, cell * 0.14, 2.2, cell * 0.18);
+          // Flashing amber roof beacon
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.arc(cell * 0.04, 0, Math.max(1.8, cell * 0.13), 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
+
+        // Crisp mini vehicle ID pill above each tug
+        ctx.fillStyle = isSelDolly ? '#4F46E5' : 'rgba(15, 23, 42, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(px(dt.x) - 13, py(dt.y) - cell * 0.92 - 7, 26, 11, 3);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 ${Math.max(6.5, cell * 0.34)}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(dt.label, px(dt.x), py(dt.y) - cell * 0.92 - 1.5);
       }
 
-      // Electric Cargo Hall Forklifts (Counterbalance chassis + ROPS cage + twin forks + pallet)
+      // Modern Larger Electric Counterbalance Forklifts (2-Lane MHE Corridor)
       for (const fl of state.forklifts) {
         ctx.save();
         ctx.translate(px(fl.x), py(fl.y));
-        ctx.rotate(fl.headingRad);
-        // Twin steel forks extending forward
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1.6;
+        ctx.rotate(fl.renderHeadingRad ?? fl.headingRad);
+
+        // Soft shadow
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
         ctx.beginPath();
-        ctx.moveTo(cell * 0.32, -cell * 0.16);
-        ctx.lineTo(cell * 0.76, -cell * 0.16);
-        ctx.moveTo(cell * 0.32, cell * 0.16);
-        ctx.lineTo(cell * 0.76, cell * 0.16);
+        ctx.roundRect(-cell * 0.62, -cell * 0.38, cell * 1.4, cell * 0.84, 3);
+        ctx.fill();
+
+        // Twin steel mast forks extending forward
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(cell * 0.44, -cell * 0.22);
+        ctx.lineTo(cell * 1.05, -cell * 0.22);
+        ctx.moveTo(cell * 0.44, cell * 0.22);
+        ctx.lineTo(cell * 1.05, cell * 0.22);
         ctx.stroke();
-        // Carried AWB pallet on forks
+
+        // Hydraulic mast crossbar
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(cell * 0.4, -cell * 0.32, cell * 0.14, cell * 0.64);
+
+        // Carried AWB cargo pallet with shrink-wrap bands
         if (fl.carrying) {
-          ctx.fillStyle = '#0D9488';
-          ctx.strokeStyle = '#134E4A';
-          ctx.lineWidth = 0.8;
+          ctx.fillStyle = fl.carrying.flow === 'EXPORT' ? '#4F46E5' : '#0D9488';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 0.9;
           ctx.beginPath();
-          ctx.roundRect(cell * 0.42, -cell * 0.26, cell * 0.48, cell * 0.52, 1.5);
+          ctx.roundRect(cell * 0.56, -cell * 0.34, cell * 0.62, cell * 0.68, 2);
           ctx.fill();
           ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(cell * 0.74, -cell * 0.32);
+          ctx.lineTo(cell * 0.74, cell * 0.32);
+          ctx.moveTo(cell * 1.0, -cell * 0.32);
+          ctx.lineTo(cell * 1.0, cell * 0.32);
+          ctx.stroke();
         }
-        // Forklift body & rear counterweight
+
+        // Rubber tires
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(-cell * 0.44, -cell * 0.44, cell * 0.28, cell * 0.12);
+        ctx.fillRect(-cell * 0.44, cell * 0.32, cell * 0.28, cell * 0.12);
+        ctx.fillRect(cell * 0.14, -cell * 0.44, cell * 0.26, cell * 0.12);
+        ctx.fillRect(cell * 0.14, cell * 0.32, cell * 0.26, cell * 0.12);
+
+        // Curved lithium-ion counterbalance chassis
         ctx.fillStyle = '#F59E0B';
         ctx.strokeStyle = '#78350F';
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.roundRect(-cell * 0.44, -cell * 0.28, cell * 0.78, cell * 0.56, 2.5);
+        ctx.roundRect(-cell * 0.6, -cell * 0.38, cell * 1.04, cell * 0.76, 4);
         ctx.fill();
         ctx.stroke();
-        // Dark overhead ROPS cage
+
+        // Dark rear counterweight & overhead ROPS safety cabin
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.roundRect(-cell * 0.56, -cell * 0.3, cell * 0.26, cell * 0.6, 2.5);
+        ctx.fill();
         ctx.fillStyle = '#1E293B';
-        ctx.fillRect(-cell * 0.2, -cell * 0.2, cell * 0.34, cell * 0.4);
+        ctx.beginPath();
+        ctx.roundRect(-cell * 0.24, -cell * 0.28, cell * 0.54, cell * 0.56, 2);
+        ctx.fill();
+
+        // Blue LED safety spotter beam
+        ctx.fillStyle = '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(cell * 0.26, 0, Math.max(1.5, cell * 0.1), 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.restore();
       }
 
@@ -1178,6 +1689,66 @@ export const AirCanvas = memo(function AirCanvas({
         ctx.restore();
       }
 
+      // Live ATC Runway Status Signal Lights (RWSL) for 09L Landing & 09R Takeoff + Hold-Short Stop Bars
+      const landingActive = state.freighters.some(
+        (f) => f.phase === 'TAXIING_IN' && (f.arrivalStage ?? 'LANDING') === 'LANDING'
+      );
+      const takeoffActive = state.freighters.some(
+        (f) =>
+          f.phase === 'TAXIING_OUT' ||
+          (f.phase === 'PUSHBACK' && f.y <= HOLD_LINE_Y + 0.5)
+      );
+      const sigPulse = Math.sin(state.simSeconds * 8) > 0;
+
+      // 09L Landing Signal Pillar (top-right of Lane 1)
+      const drawRunwaySignal = (
+        gx: number,
+        gy: number,
+        active: boolean,
+        activeText: string,
+        clearText: string
+      ) => {
+        const sx = px(gx);
+        const sy = py(gy);
+        const bw = cell * 11.2;
+        const bh = Math.max(14, cell * 1.15);
+        ctx.fillStyle = active ? '#7F1D1D' : '#064E3B';
+        ctx.strokeStyle = active ? (sigPulse ? '#FB7185' : '#EF4444') : '#34D399';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(sx - bw / 2, sy - bh / 2, bw, bh, 4);
+        ctx.fill();
+        ctx.stroke();
+        // Glowing beacon dot
+        ctx.fillStyle = active ? (sigPulse ? '#F43F5E' : '#FCA5A5') : '#10B981';
+        ctx.beginPath();
+        ctx.arc(sx - bw / 2 + 8, sy, Math.max(2.5, cell * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 ${Math.max(6.8, cell * 0.38)}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(active ? activeText : clearText, sx - bw / 2 + 15, sy);
+      };
+
+      drawRunwaySignal(62.5, LANDING_RUNWAY_Y - 1.5, landingActive, '09L LANDING ACTIVE', '09L CLEAR');
+      drawRunwaySignal(62.5, TAKEOFF_RUNWAY_Y - 1.6, takeoffActive, '09R TAKEOFF ACTIVE', '09R CLEAR');
+
+      // Illuminated Red Stop-Bar Lights across Stand Hold-Short crossings whenever 09R Takeoff is active!
+      if (takeoffActive) {
+        ctx.fillStyle = sigPulse ? '#EF4444' : '#FCA5A5';
+        for (const s of state.stands) {
+          for (let k = -2; k <= 2; k++) {
+            ctx.beginPath();
+            ctx.arc(px(s.xCenter + k * 0.8), py(HOLD_LINE_Y), Math.max(2, cell * 0.16), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px(s.xCenter + k * 0.8), py(MEDIAN_2_Y + 0.2), Math.max(2, cell * 0.16), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
       // Freighters (drawn last so wings clear apron markings crisply)
       for (const f of state.freighters) {
         drawFreighter(
@@ -1191,24 +1762,27 @@ export const AirCanvas = memo(function AirCanvas({
         );
       }
 
-      // Live Cold-Room badge neatly aligned inside the Pharma zone bottom-left (zero overlap with BUP)
+      // Live Cold-Room temp pill neatly right-aligned inside Pharma Cold header (zero text overlap!)
       const coldBaysForBadge = state.rackBayList.filter((b) => b.zone === 'PHARMA_COLD');
-      const coldCenterX =
+      const coldRightX =
         coldBaysForBadge.length > 0
-          ? (Math.min(...coldBaysForBadge.map((b) => b.x)) +
-              Math.max(...coldBaysForBadge.map((b) => b.x))) /
-            2
-          : 9.0;
-      const crColor = state.chaos.chillerOutage ? '#E11D48' : '#0E7490';
-      ctx.fillStyle = crColor;
+          ? Math.max(...coldBaysForBadge.map((b) => b.x)) + 1.15
+          : 12.0;
+      const pharmaHeaderH = Math.max(14, cell * 0.98);
+      const pharmaHeaderY = py(ETV_NORTH_RACK_Y - 2.1);
+      const pillW = Math.max(30, cell * 3.4);
+      const pillH = Math.max(10, pharmaHeaderH - 4);
+      const pillX = px(coldRightX) - pillW - 3;
+      const pillY = pharmaHeaderY + (pharmaHeaderH - pillH) / 2;
+      ctx.fillStyle = state.chaos.chillerOutage ? '#E11D48' : '#0891B2';
       ctx.beginPath();
-      ctx.roundRect(px(coldCenterX - 3.6), py(ETV_SOUTH_RACK_Y + 0.65), cell * 7.2, cell * 0.78, 4);
+      ctx.roundRect(pillX, pillY, pillW, pillH, 3);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 ${Math.max(6.8, cell * 0.36)}px "JetBrains Mono", monospace`;
+      ctx.font = `700 ${Math.max(6.2, cell * 0.32)}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`LIVE ${state.coldRoomTempC.toFixed(1)}°C`, px(coldCenterX), py(ETV_SOUTH_RACK_Y + 1.04));
+      ctx.fillText(`${state.coldRoomTempC.toFixed(1)}°C`, pillX + pillW / 2, pillY + pillH / 2);
 
       // Fog weather veil
       if (state.chaos.fogGroundStop) {
@@ -1291,15 +1865,50 @@ export const AirCanvas = memo(function AirCanvas({
     const flight = state.freighters.find(
       (f) => Math.abs(f.x - g.x) < f.lengthCells * 0.5 && Math.abs(f.y - g.y) < 1.8
     );
-    const bay = !flight
+    const dolly = !flight
+      ? state.dollyTrains.find((d) => Math.abs(d.x - g.x) < 1.8 && Math.abs(d.y - g.y) < 1.2)
+      : null;
+    const fl = !flight && !dolly
+      ? state.forklifts.find((x) => Math.abs(x.x - g.x) < 1.4 && Math.abs(x.y - g.y) < 1.0)
+      : null;
+    const trk = !flight && !dolly && !fl
+      ? state.trucks.find((t) => Math.abs(t.x - g.x) < 2.0 && Math.abs(t.y - g.y) < 1.2)
+      : null;
+    const ldr = !flight && !dolly && !fl && !trk
+      ? state.loaders.find((l) => Math.abs(l.x - g.x) < 1.3 && Math.abs(l.y - g.y) < 1.0)
+      : null;
+    const etv = !flight && !dolly && !fl && !trk && !ldr
+      ? state.etvs.find((e2) => Math.abs(e2.x - g.x) < 1.4 && Math.abs(e2.y - g.y) < 1.1)
+      : null;
+    const bay = !flight && !dolly && !fl && !trk && !ldr && !etv
       ? state.rackBayList.find((b) => Math.abs(b.x - g.x) < 1.0 && Math.abs(b.y - g.y) < 0.85)
       : null;
-    const xr = !flight && !bay
-      ? state.xrayTunnels.find((t) => Math.abs(t.x - g.x) < 1.7 && Math.abs(t.y - g.y) < 0.85)
+    const xr = !flight && !dolly && !fl && !trk && !ldr && !etv && !bay
+      ? state.xrayTunnels.find((t) => Math.abs(t.x - g.x) < 3.1 && Math.abs(t.y + 0.3 - g.y) < 1.1)
       : null;
 
     if (flight) {
       tip.textContent = `${flight.callsign} (${flight.model}) · ${flight.phase} · Off ${flight.unloadedCount}/${flight.totalImportCount}`;
+      tip.style.opacity = '1';
+      tip.style.transform = `translate3d(${g.sx + 12}px, ${g.sy + 12}px, 0)`;
+    } else if (dolly) {
+      tip.textContent = `${dolly.label} GSE Tug · ${dolly.state} · Carrying ${dolly.carrying.length > 0 ? dolly.carrying[0].id : 'Empty'} · ${dolly.tripsCompleted} trips`;
+      tip.style.opacity = '1';
+      tip.style.transform = `translate3d(${g.sx + 12}px, ${g.sy + 12}px, 0)`;
+    } else if (fl) {
+      tip.textContent = `${fl.label} Electric Forklift · ${fl.state} · ${fl.carrying ? fl.carrying.awbId : 'Unloaded'}`;
+      tip.style.opacity = '1';
+      tip.style.transform = `translate3d(${g.sx + 12}px, ${g.sy + 12}px, 0)`;
+    } else if (trk) {
+      tip.textContent = `${trk.label} (${trk.kind}) · ${trk.flow} · ${trk.phase}`;
+      tip.style.opacity = '1';
+      tip.style.transform = `translate3d(${g.sx + 12}px, ${g.sy + 12}px, 0)`;
+    } else if (ldr) {
+      tip.textContent = `${ldr.label} (${ldr.kind}) · ${ldr.state} · ${ldr.movesCompleted} moves`;
+      tip.style.opacity = '1';
+      tip.style.transform = `translate3d(${g.sx + 12}px, ${g.sy + 12}px, 0)`;
+    } else if (etv) {
+      tip.textContent = `${etv.label} Rail Shuttle · ${etv.state} · ${etv.movesCompleted} moves`;
       tip.style.opacity = '1';
       tip.style.transform = `translate3d(${g.sx + 12}px, ${g.sy + 12}px, 0)`;
     } else if (bay) {
@@ -1333,16 +1942,36 @@ export const AirCanvas = memo(function AirCanvas({
       return;
     }
 
-    // 2. Entity selection
+    // 2. Entity selection (all vehicles, loaders, ETVs, bays, X-Rays, docks)
     const f = state.freighters.find(
       (x) => Math.abs(x.x - g.x) < x.lengthCells * 0.55 && Math.abs(x.y - g.y) < 2.2
     );
     if (f) return onSelectEntity({ kind: 'FREIGHTER', id: f.id });
 
+    const dolly = state.dollyTrains.find(
+      (x) => Math.abs(x.x - g.x) < 1.9 && Math.abs(x.y - g.y) < 1.3
+    );
+    if (dolly) return onSelectEntity({ kind: 'DOLLY', id: dolly.id });
+
     const ldr = state.loaders.find(
-      (x) => Math.abs(x.x - g.x) < 1.2 && Math.abs(x.y - g.y) < 1.0
+      (x) => Math.abs(x.x - g.x) < 1.4 && Math.abs(x.y - g.y) < 1.1
     );
     if (ldr) return onSelectEntity({ kind: 'LOADER', id: ldr.id });
+
+    const etv = state.etvs.find(
+      (x) => Math.abs(x.x - g.x) < 1.5 && Math.abs(x.y - g.y) < 1.2
+    );
+    if (etv) return onSelectEntity({ kind: 'ETV', id: etv.id });
+
+    const fl = state.forklifts.find(
+      (x) => Math.abs(x.x - g.x) < 1.4 && Math.abs(x.y - g.y) < 1.1
+    );
+    if (fl) return onSelectEntity({ kind: 'FORKLIFT', id: fl.id });
+
+    const trk = state.trucks.find(
+      (x) => Math.abs(x.x - g.x) < 2.1 && Math.abs(x.y - g.y) < 1.3
+    );
+    if (trk) return onSelectEntity({ kind: 'TRUCK', id: trk.id });
 
     const bay = state.rackBayList.find(
       (x) => Math.abs(x.x - g.x) < 1.1 && Math.abs(x.y - g.y) < 0.9

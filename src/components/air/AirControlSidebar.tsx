@@ -15,6 +15,7 @@ import {
 import { AIR_TOOLTIPS } from '../../data/airHelpContent';
 import { AIR_LAYOUT_META } from '../../engine/air/layout';
 import type {
+  AircraftLoader,
   AirChaosConfig,
   AirDlqEntry,
   AirLayoutId,
@@ -24,7 +25,11 @@ import type {
   AirResilienceConfig,
   AirSelectedEntity,
   BayAllocationStrategy,
+  DollyTrain,
+  EtvShuttle,
+  ForwarderTruck,
   Freighter,
+  HallForklift,
   ScreeningPolicy,
   StandDispatchStrategy,
   UldRackBay,
@@ -58,6 +63,11 @@ interface AirControlSidebarProps {
   selectedBay: UldRackBay | null;
   selectedFreighter: Freighter | null;
   selectedXray: XRayTunnel | null;
+  selectedDolly: DollyTrain | null;
+  selectedLoader: AircraftLoader | null;
+  selectedForklift: HallForklift | null;
+  selectedTruck: ForwarderTruck | null;
+  selectedEtv: EtvShuttle | null;
   onChangeLayout: (id: AirLayoutId) => void;
   onChangeArrivalRate: (rate: number) => void;
   onChangeStandDispatch: (s: StandDispatchStrategy) => void;
@@ -98,6 +108,11 @@ export const AirControlSidebar = memo(function AirControlSidebar({
   selectedBay,
   selectedFreighter,
   selectedXray,
+  selectedDolly,
+  selectedLoader,
+  selectedForklift,
+  selectedTruck,
+  selectedEtv,
   onChangeLayout,
   onChangeArrivalRate,
   onChangeStandDispatch,
@@ -499,8 +514,90 @@ export const AirControlSidebar = memo(function AirControlSidebar({
           <div className="space-y-3">
             {!selectedEntity && (
               <p className="py-6 text-center text-[11px] text-slate-500">
-                Click any Freighter, ULD Rack Bay, Loader, or X-Ray Tunnel on the canvas to inspect live telemetry.
+                Click any Freighter, GSE Tug, Loader, ETV, Forklift, Truck, ULD Bay, or X-Ray Tunnel on the canvas to inspect live telemetry.
               </p>
+            )}
+            {selectedDolly && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-indigo-900">
+                    {selectedDolly.label} ·{' '}
+                    {selectedDolly.vehicleKind === 'HEAVY_TRANSPORTER'
+                      ? 'Heavy Cargo Transporter'
+                      : 'Electric GSE Tug'}
+                  </span>
+                  <span className="rounded bg-indigo-600 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-white">
+                    {selectedDolly.state}
+                  </span>
+                </div>
+                <div className="mt-2 space-y-1 text-[11px] text-indigo-900">
+                  <div>Task: <strong>{selectedDolly.taskKind ?? 'STANDBY'}</strong></div>
+                  <div>Dedicated Loader: <strong>{selectedDolly.dedicatedLoaderId ?? '—'}</strong></div>
+                  <div>Assigned Stand: <strong>{selectedDolly.assignedStandId ?? '—'}</strong></div>
+                  <div>Trips Completed: <strong>{selectedDolly.tripsCompleted}</strong></div>
+                  <div>Busy Time: <strong className="font-mono">{selectedDolly.busySec.toFixed(1)}s</strong></div>
+                  {selectedDolly.carrying.length > 0 ? (
+                    <div className="mt-1.5 rounded-lg border border-indigo-200 bg-white p-2 text-[10.5px]">
+                      <div>Carrying: <strong>{selectedDolly.carrying[0].id} ({selectedDolly.carrying[0].type})</strong></div>
+                      <div>AWB: <span className="font-mono">{selectedDolly.carrying[0].awbId}</span></div>
+                      <div>Weight: <strong>{selectedDolly.carrying[0].weightKg} kg</strong></div>
+                    </div>
+                  ) : (
+                    <div className="text-slate-600">Trailer: <strong>Empty Roller Dolly</strong></div>
+                  )}
+                </div>
+              </div>
+            )}
+            {selectedLoader && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <div className="text-xs font-bold text-amber-900">
+                  {selectedLoader.label} · {selectedLoader.kind === 'MDL' ? 'Main-Deck High Loader' : 'Lower-Deck Belly Loader'}
+                </div>
+                <div className="mt-1.5 space-y-1 text-[11px] text-amber-900">
+                  <div>Stand: <strong>{selectedLoader.standId}</strong></div>
+                  <div>State: <strong>{selectedLoader.state}</strong></div>
+                  <div>Moves Completed: <strong>{selectedLoader.movesCompleted}</strong></div>
+                  <div>Active ULD: <strong>{selectedLoader.activeUld ? `${selectedLoader.activeUld.id} (${selectedLoader.activeUld.type})` : 'None'}</strong></div>
+                </div>
+              </div>
+            )}
+            {selectedForklift && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <div className="text-xs font-bold text-amber-900">
+                  {selectedForklift.label} · Electric Hall Forklift
+                </div>
+                <div className="mt-1.5 space-y-1 text-[11px] text-amber-900">
+                  <div>State: <strong>{selectedForklift.state}</strong></div>
+                  <div>Task: <strong>{selectedForklift.taskFlow ?? 'STANDBY'}</strong></div>
+                  <div>Pallet: <strong>{selectedForklift.carrying ? `${selectedForklift.carrying.awbId} (${selectedForklift.carrying.flow})` : 'Empty Forks'}</strong></div>
+                </div>
+              </div>
+            )}
+            {selectedTruck && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                <div className="text-xs font-bold text-blue-900">
+                  {selectedTruck.label} · {selectedTruck.kind === 'REEFER_SEMI' ? 'Air-Ride Reefer Semi' : 'Forwarder Box Truck'}
+                </div>
+                <div className="mt-1.5 space-y-1 text-[11px] text-blue-900">
+                  <div>Flow: <strong>{selectedTruck.flow}</strong></div>
+                  <div>Phase: <strong>{selectedTruck.phase}</strong></div>
+                  <div>Dock: <strong>{selectedTruck.dockId}</strong></div>
+                  <div>Pallets Onboard: <strong>{selectedTruck.pallets.length}</strong></div>
+                  <div>Customs: <strong>{selectedTruck.customsBlocked ? 'HOLD (EDI)' : 'CLEARED'}</strong></div>
+                </div>
+              </div>
+            )}
+            {selectedEtv && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+                <div className="text-xs font-bold text-indigo-900">
+                  {selectedEtv.label} · Elevating Transfer Vehicle
+                </div>
+                <div className="mt-1.5 space-y-1 text-[11px] text-indigo-900">
+                  <div>State: <strong>{selectedEtv.state}</strong></div>
+                  <div>Moves Completed: <strong>{selectedEtv.movesCompleted}</strong></div>
+                  <div>Carrying: <strong>{selectedEtv.activeUld ? `${selectedEtv.activeUld.id} (${selectedEtv.activeUld.type})` : 'Idle'}</strong></div>
+                </div>
+              </div>
             )}
             {selectedFreighter && (
               <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">

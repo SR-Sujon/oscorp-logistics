@@ -238,10 +238,17 @@ export const AirTopBar = memo(function AirTopBar({
         <button
           type="button"
           onClick={onToggleSound}
-          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-          title={soundEnabled ? 'Mute sounds' : 'Enable UI sounds'}
+          className={`relative rounded-lg border p-1.5 transition-colors ${
+            soundEnabled
+              ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+          }`}
+          title={soundEnabled ? 'Mute airport & UI audio' : 'Enable realistic airport audio'}
         >
           {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          {soundEnabled && (
+            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-1 ring-white" />
+          )}
         </button>
 
         <button

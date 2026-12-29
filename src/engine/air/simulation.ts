@@ -31,17 +31,27 @@ import {
 import {
   AIR_GRID_WIDTH,
   buildAirBlueprint,
+  CTB_BOTTOM_Y,
   DOCK_BAY_Y,
   ETV_NORTH_RACK_Y,
+  GSE_CENTER_BYPASS_Y,
   GSE_DECK_DROP_Y,
   GSE_EAST_EXPRESS_Y,
   GSE_LOADER_BAY_Y,
   GSE_LOWER_LANE_Y,
   GSE_UPPER_LANE_Y,
   GSE_WEST_EXPRESS_Y,
+  HALL_AISLE_EAST_Y,
+  HALL_AISLE_WEST_Y,
   HOLD_LINE_Y,
-  LANDSIDE_ROAD_Y,
+  LANDING_RUNWAY_Y,
+  LANDSIDE_IN_1_Y,
+  LANDSIDE_IN_2_Y,
+  LANDSIDE_OUT_1_Y,
+  LANDSIDE_OUT_2_Y,
+  RETURN_TAXIWAY_Y,
   STAND_PARK_Y,
+  TAKEOFF_RUNWAY_Y,
   TAXIWAY_Y,
   TDAS_GATE_Y,
   XRAY_CUSTOMS_Y,
@@ -94,10 +104,10 @@ const MODELS: Array<{
   mainUl: number;
   lowerUl: number;
 }> = [
-  { model: 'B737-800BCF', wingspan: 7.4, length: 6.2, mainUl: 3, lowerUl: 2 },
-  { model: 'B767-300F', wingspan: 8.8, length: 7.0, mainUl: 4, lowerUl: 2 },
-  { model: 'B777F', wingspan: 10.4, length: 7.6, mainUl: 4, lowerUl: 3 },
-  { model: 'B747-8F', wingspan: 11.2, length: 8.2, mainUl: 5, lowerUl: 3 },
+  { model: 'B737-800BCF', wingspan: 7.4, length: 6.2, mainUl: 6, lowerUl: 4 },
+  { model: 'B767-300F', wingspan: 8.8, length: 7.0, mainUl: 8, lowerUl: 5 },
+  { model: 'B777F', wingspan: 10.4, length: 7.6, mainUl: 10, lowerUl: 6 },
+  { model: 'B747-8F', wingspan: 11.2, length: 8.2, mainUl: 12, lowerUl: 8 },
 ];
 
 function lerpAngle(current: number, target: number, alpha: number): number {
@@ -229,7 +239,8 @@ function spawnFreighter(
   const airline = AIRLINES[nextRngInt(state, AIRLINES.length - 1)];
   const flightNum = 100 + nextRngInt(state, 899);
   const id = nextId(state, 'FLT');
-  const cutoffSec = state.simSeconds + 95;
+  const totalUl = spec.mainUl + spec.lowerUl;
+  const cutoffSec = state.simSeconds + Math.max(110, Math.ceil(totalUl * 6.5) + 45);
 
   const importMainManifest: Uld[] = [];
   for (let i = 0; i < spec.mainUl; i++) {
@@ -240,15 +251,15 @@ function spawnFreighter(
     importLowerManifest.push(makeUld(state, 'IMPORT', 'LOWER', cutoffSec, id));
   }
 
-  const startX = startParked ? stand.xCenter : -6;
-  const startY = startParked ? STAND_PARK_Y : TAXIWAY_Y;
+  const startX = startParked ? stand.xCenter : -8;
+  const startY = startParked ? STAND_PARK_Y : LANDING_RUNWAY_Y;
 
-  // Ensure startX is clear of any freighter already on the taxiway
+  // Ensure startX is clear of any freighter already landing on 09L
   const safeStartX = startParked
     ? startX
     : state.freighters
-        .filter((f) => f.phase === 'TAXIING_IN' || f.phase === 'TAXIING_OUT')
-        .reduce((minX, f) => Math.min(minX, f.x - f.wingspanCells - 6), startX);
+        .filter((f) => f.phase === 'TAXIING_IN')
+        .reduce((minX, f) => Math.min(minX, f.x - f.wingspanCells - 8), startX);
 
   const freighter: Freighter = {
     id,
@@ -262,11 +273,16 @@ function spawnFreighter(
     wingspanCells: Math.min(spec.wingspan, stand.xEnd - stand.xStart - 2.6),
     lengthCells: spec.length,
     phase: startParked ? 'ON_STAND' : 'TAXIING_IN',
+    arrivalStage: startParked ? undefined : 'LANDING',
     headingRad: startParked ? Math.PI / 2 : 0,
+    renderHeadingRad: startParked ? Math.PI / 2 : 0,
+    turnProgress: 0,
+    altitude: startParked ? 0 : 1.0,
+    touchdownSmokeSec: 0,
     importMainManifest,
     importLowerManifest,
-    exportMainTarget: 2,
-    exportLowerTarget: 1,
+    exportMainTarget: 3,
+    exportLowerTarget: 2,
     exportLoadedCount: 0,
     unloadedCount: 0,
     totalImportCount: importMainManifest.length + importLowerManifest.length,
@@ -446,6 +462,45 @@ export function createInitialAirSimulation(
   return state;
 }
 
+/** Smoothly fillets sharp 90-degree corners into realistic quarter-circle curves */
+function filletPolyline(
+  raw: Array<{ x: number; y: number }>,
+  radius = 1.35,
+  segments = 5
+): Array<{ x: number; y: number }> {
+  if (raw.length <= 2) return raw;
+  const out: Array<{ x: number; y: number }> = [raw[0]];
+  for (let i = 1; i < raw.length - 1; i++) {
+    const prev = raw[i - 1];
+    const curr = raw[i];
+    const next = raw[i + 1];
+    const v1x = prev.x - curr.x;
+    const v1y = prev.y - curr.y;
+    const v2x = next.x - curr.x;
+    const v2y = next.y - curr.y;
+    const l1 = Math.hypot(v1x, v1y);
+    const l2 = Math.hypot(v2x, v2y);
+    if (l1 < 0.25 || l2 < 0.25) {
+      out.push(curr);
+      continue;
+    }
+    const r = Math.min(radius, l1 * 0.45, l2 * 0.45);
+    const pStart = { x: curr.x + (v1x / l1) * r, y: curr.y + (v1y / l1) * r };
+    const pEnd = { x: curr.x + (v2x / l2) * r, y: curr.y + (v2y / l2) * r };
+    for (let s = 0; s <= segments; s++) {
+      const t = s / segments;
+      const omt = 1 - t;
+      // Quadratic Bezier fillet produces a silky smooth wide-radius vehicle turn
+      out.push({
+        x: omt * omt * pStart.x + 2 * omt * t * curr.x + t * t * pEnd.x,
+        y: omt * omt * pStart.y + 2 * omt * t * curr.y + t * t * pEnd.y,
+      });
+    }
+  }
+  out.push(raw[raw.length - 1]);
+  return out;
+}
+
 function buildDollyWaypoints(
   fromX: number,
   fromY: number,
@@ -453,20 +508,25 @@ function buildDollyWaypoints(
   toY: number,
   trainIndex: number
 ): Array<{ x: number; y: number }> {
-  // Strict directional 4-lane routing: Westbound uses upper lanes, Eastbound uses lower lanes
-  const goingWest = toX < fromX;
-  const laneY = goingWest
-    ? trainIndex % 2 === 0
-      ? GSE_WEST_EXPRESS_Y
-      : GSE_UPPER_LANE_Y
-    : trainIndex % 2 === 0
-      ? GSE_LOWER_LANE_Y
-      : GSE_EAST_EXPRESS_Y;
-  const pts: Array<{ x: number; y: number }> = [];
-  if (Math.abs(fromY - laneY) > 0.15) pts.push({ x: fromX, y: laneY });
-  if (Math.abs(toX - fromX) > 0.15) pts.push({ x: toX, y: laneY });
-  if (Math.abs(toY - laneY) > 0.15) pts.push({ x: toX, y: toY });
-  return pts;
+  // Each dedicated GSE tug tracks its own lane across the 5-lane highway (zero cross-traffic!)
+  const dedicatedLanes = [
+    GSE_WEST_EXPRESS_Y,
+    GSE_UPPER_LANE_Y,
+    GSE_CENTER_BYPASS_Y,
+    GSE_LOWER_LANE_Y,
+    GSE_EAST_EXPRESS_Y,
+  ];
+  const laneY = dedicatedLanes[trainIndex % dedicatedLanes.length];
+  // Pure vertical corridor run when start and destination share the same dedicated loader X
+  if (Math.abs(toX - fromX) <= 0.15) {
+    return [{ x: toX, y: toY }];
+  }
+  const raw: Array<{ x: number; y: number }> = [{ x: fromX, y: fromY }];
+  if (Math.abs(fromY - laneY) > 0.15) raw.push({ x: fromX, y: laneY });
+  raw.push({ x: toX, y: laneY });
+  if (Math.abs(toY - laneY) > 0.15) raw.push({ x: toX, y: toY });
+  const smoothed = filletPolyline(raw, 1.35, 5);
+  return smoothed.slice(1);
 }
 
 function spawnForwarderTruck(state: AirSimulationState): ForwarderTruck | null {
@@ -495,6 +555,9 @@ function spawnForwarderTruck(state: AirSimulationState): ForwarderTruck | null {
   const pallets: AwbPallet[] =
     flow === 'DROP_EXPORT' ? [makeExportPallet(state), makeExportPallet(state)] : [];
 
+  const dockIdx = state.docks.indexOf(targetDock);
+  const inLaneY = dockIdx % 2 === 0 ? LANDSIDE_IN_1_Y : LANDSIDE_IN_2_Y;
+
   const truck: ForwarderTruck = {
     id,
     label: `FF-${id.split('-')[1]}`,
@@ -503,17 +566,22 @@ function spawnForwarderTruck(state: AirSimulationState): ForwarderTruck | null {
     phase: 'GATE_IN',
     dockId: targetDock.id,
     x: -3.5,
-    y: LANDSIDE_ROAD_Y,
+    y: inLaneY,
     targetX: targetDock.x,
     targetY: DOCK_BAY_Y,
     headingRad: 0,
     renderHeadingRad: 0,
-    waypoints: [
-      { x: targetDock.x, y: LANDSIDE_ROAD_Y },
-      { x: targetDock.x, y: TDAS_GATE_Y },
-      { x: targetDock.x, y: YARD_MANEUVER_Y },
-      { x: targetDock.x, y: DOCK_BAY_Y },
-    ],
+    waypoints: filletPolyline(
+      [
+        { x: -3.5, y: inLaneY },
+        { x: targetDock.x, y: inLaneY },
+        { x: targetDock.x, y: TDAS_GATE_Y },
+        { x: targetDock.x, y: YARD_MANEUVER_Y },
+        { x: targetDock.x, y: DOCK_BAY_Y },
+      ],
+      2.1,
+      6
+    ).slice(1),
     pallets,
     arrivedAtSec: state.simSeconds,
     dwellTimerSec: 0,
@@ -531,7 +599,7 @@ function stepFreighters(state: AirSimulationState, dt: number): void {
       ? 0.65
       : 0.42
     : 1.0;
-  const taxiSpeed = 4.6 * weatherFactor;
+  const taxiSpeed = 3.2 * weatherFactor;
 
   const toRemove: string[] = [];
 
@@ -539,45 +607,147 @@ function stepFreighters(state: AirSimulationState, dt: number): void {
     const stand = state.stands.find((s) => s.id === f.standId);
     if (!stand) continue;
 
+    const turnR = 2.8;
+
+    if (f.touchdownSmokeSec && f.touchdownSmokeSec > 0) {
+      f.touchdownSmokeSec = Math.max(0, f.touchdownSmokeSec - dt);
+    }
+
+    // Active Runway Occupancy Signals (used by ATC signal lights & collision prevention)
+    const takeoffRunwayBusy = state.freighters.some(
+      (other) =>
+        other.id !== f.id &&
+        (other.phase === 'TAXIING_OUT' ||
+          (other.phase === 'PUSHBACK' && other.y <= HOLD_LINE_Y + 0.5))
+    );
+
     if (f.phase === 'TAXIING_IN') {
-      // Headway check with any aircraft ahead on the taxiway
-      const blocker = state.freighters.find(
-        (other) =>
-          other.id !== f.id &&
-          (other.phase === 'TAXIING_IN' || other.phase === 'TAXIING_OUT') &&
-          other.x > f.x &&
-          other.x - f.x < (other.wingspanCells + f.wingspanCells) * 0.55 + 4.2
-      );
-      if (!blocker) {
-        const dx = stand.xCenter - f.x;
-        const step = Math.min(Math.abs(dx), taxiSpeed * dt);
-        f.x += Math.sign(dx) * step;
-        f.y = TAXIWAY_Y;
-        f.headingRad = 0;
-        if (Math.abs(stand.xCenter - f.x) < 0.08) {
-          f.x = stand.xCenter;
-          if (state.manualOperations && !f.awaitingAction) {
-            f.awaitingAction = 'PARK';
+      const stage = f.arrivalStage ?? 'LANDING';
+      const uturnX = 71.5;
+      const uturnR = (RETURN_TAXIWAY_Y - LANDING_RUNWAY_Y) / 2; // 2.9 cells smooth 180deg radius
+      const uturnCy = (LANDING_RUNWAY_Y + RETURN_TAXIWAY_Y) / 2;
+
+      if (stage === 'LANDING') {
+        // Lane 1 (09L): 2.5D angled descent (~6s approach) -> touchdown at x=20 -> rollout to East U-Turn Pad!
+        const blocker = state.freighters.find(
+          (other) =>
+            other.id !== f.id &&
+            other.phase === 'TAXIING_IN' &&
+            (other.arrivalStage ?? 'LANDING') === 'LANDING' &&
+            other.x > f.x &&
+            other.x - f.x < (other.wingspanCells + f.wingspanCells) * 0.55 + 4.5
+        );
+        if (!blocker) {
+          const approachSpeed = f.x < 20 ? taxiSpeed * 1.45 : taxiSpeed * 1.08;
+          const prevX = f.x;
+          f.x = Math.min(uturnX, f.x + approachSpeed * dt);
+          if (f.x < 20) {
+            f.altitude = Math.max(0, Math.min(1, (20 - f.x) / 28));
+            f.y = LANDING_RUNWAY_Y - f.altitude * 0.9;
+            f.headingRad = f.altitude * 0.08;
+          } else {
+            if (prevX < 20) f.touchdownSmokeSec = 1.6;
+            f.altitude = 0;
+            f.y = LANDING_RUNWAY_Y;
+            f.headingRad = 0;
           }
-          if (!state.manualOperations || f.awaitingAction !== 'PARK') {
-            f.phase = 'PARKING';
-            f.headingRad = Math.PI / 2;
+          f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? f.headingRad, f.headingRad, dt * 8);
+          if (f.x >= uturnX - 0.1) {
+            f.x = uturnX;
+            f.y = LANDING_RUNWAY_Y;
+            f.arrivalStage = 'UTURN';
+            f.turnProgress = 0;
+          }
+        }
+      } else if (stage === 'UTURN') {
+        // Smooth 180-degree wide curved U-turn from Lane 1 (East) -> Lane 2 (West)!
+        const arcLen = Math.PI * uturnR;
+        const nextTp = Math.min(1, (f.turnProgress ?? 0) + (taxiSpeed * 0.8 * dt) / arcLen);
+        f.turnProgress = nextTp;
+        const theta = -Math.PI / 2 + nextTp * Math.PI; // -90deg -> +90deg
+        f.x = uturnX + Math.cos(theta) * uturnR;
+        f.y = uturnCy + Math.sin(theta) * uturnR;
+        f.headingRad = nextTp * Math.PI; // 0 (East) -> PI/2 (South) -> PI (West)
+        f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? f.headingRad, f.headingRad, dt * 10);
+        if (nextTp >= 1) {
+          f.x = uturnX;
+          f.y = RETURN_TAXIWAY_Y;
+          f.headingRad = Math.PI;
+          f.renderHeadingRad = Math.PI;
+          f.arrivalStage = 'RETURN_WEST';
+          f.turnProgress = 0;
+        }
+      } else {
+        // Lane 2 (Middle Taxiway Bravo): Westbound return to stand entry point!
+        const blocker = state.freighters.find(
+          (other) =>
+            other.id !== f.id &&
+            other.phase === 'TAXIING_IN' &&
+            other.arrivalStage === 'RETURN_WEST' &&
+            other.x < f.x &&
+            f.x - other.x < (other.wingspanCells + f.wingspanCells) * 0.55 + 4.5
+        );
+        if (!blocker) {
+          const turnStartX = stand.xCenter + turnR;
+          const dx = f.x - turnStartX;
+          const step = Math.min(Math.abs(dx), taxiSpeed * 1.05 * dt);
+          if (Math.abs(dx) > 0.14) {
+            f.x -= Math.sign(dx) * step;
+            f.y = RETURN_TAXIWAY_Y;
+            f.headingRad = Math.PI;
+            f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? Math.PI, Math.PI, dt * 8);
+          } else {
+            f.x = turnStartX;
+            // Respect Lane 3 (09R Takeoff) ATC Signal: hold on Lane 2 until Takeoff Runway is CLEAR!
+            if (takeoffRunwayBusy) {
+              continue;
+            }
+            if (state.manualOperations && !f.awaitingAction) {
+              f.awaitingAction = 'PARK';
+            }
+            if (!state.manualOperations || f.awaitingAction !== 'PARK') {
+              f.phase = 'PARKING';
+              f.turnProgress = 0;
+            }
           }
         }
       }
     } else if (f.phase === 'PARKING') {
-      const dy = STAND_PARK_Y - f.y;
-      const step = Math.min(Math.abs(dy), taxiSpeed * 0.72 * dt);
-      f.y += step;
-      f.headingRad = Math.PI / 2;
-      if (Math.abs(STAND_PARK_Y - f.y) < 0.08) {
-        f.y = STAND_PARK_Y;
-        f.phase = 'ON_STAND';
-        f.awaitingAction = null;
-        f.stdCutoffSec = state.simSeconds + 85;
-        appendAirEvent(state, 'FLIGHT_PARKED', `${f.callsign} on blocks at ${stand.label}`, f.id);
+      f.altitude = 0;
+      // Phase A: smooth quarter-circle left-hand turn from Lane 2 (West) -> South onto stand lead-in line
+      const tp = f.turnProgress ?? 0;
+      if (tp < 1) {
+        const arcLen = (Math.PI / 2) * turnR;
+        const nextTp = Math.min(1, tp + (taxiSpeed * 0.78 * dt) / arcLen);
+        f.turnProgress = nextTp;
+        const theta = -Math.PI / 2 - nextTp * (Math.PI / 2); // -90deg -> -180deg
+        const cx = stand.xCenter + turnR;
+        const cy = RETURN_TAXIWAY_Y + turnR;
+        f.x = cx + Math.cos(theta) * turnR;
+        f.y = cy + Math.sin(theta) * turnR;
+        f.headingRad = Math.PI - nextTp * (Math.PI / 2); // PI (West) -> PI/2 (South) smoothly!
+        f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? f.headingRad, f.headingRad, dt * 10);
+      } else {
+        // Phase B: straight final taxi nose-in across Lane 3 onto stand blocks
+        const dy = STAND_PARK_Y - f.y;
+        const step = Math.min(Math.abs(dy), taxiSpeed * 0.8 * dt);
+        f.x = stand.xCenter;
+        f.y += step;
+        f.headingRad = Math.PI / 2;
+        f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? Math.PI / 2, Math.PI / 2, dt * 10);
+        if (Math.abs(STAND_PARK_Y - f.y) < 0.08) {
+          f.y = STAND_PARK_Y;
+          f.phase = 'ON_STAND';
+          f.arrivalStage = undefined;
+          f.awaitingAction = null;
+          f.stdCutoffSec =
+            state.simSeconds + Math.max(110, Math.ceil(f.totalImportCount * 6.5) + 45);
+          appendAirEvent(state, 'FLIGHT_PARKED', `${f.callsign} on blocks at ${stand.label}`, f.id);
+        }
       }
     } else if (f.phase === 'ON_STAND') {
+      f.altitude = 0;
+      f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? Math.PI / 2, Math.PI / 2, dt * 8);
       const allUnloaded =
         f.importMainManifest.length === 0 && f.importLowerManifest.length === 0;
       const exportDone = f.exportLoadedCount >= f.exportMainTarget + f.exportLowerTarget;
@@ -587,56 +757,114 @@ function stepFreighters(state: AirSimulationState, dt: number): void {
           (l.state === 'UNLOADING' || l.state === 'LOADING')
       );
       const pastCutoff = state.simSeconds >= f.stdCutoffSec + 18;
+      // Track how long an unloaded flight waits with zero export ULDs available so stands never stall!
+      const noExportReady =
+        allUnloaded &&
+        !exportDone &&
+        !activeLoader &&
+        state.exportDeckQueue.length === 0;
+      if (noExportReady) {
+        f.pushbackTimerSec = (f.pushbackTimerSec ?? 0) + dt;
+      } else {
+        f.pushbackTimerSec = 0;
+      }
+      const exportTimeoutDepart = noExportReady && (f.pushbackTimerSec ?? 0) >= 12;
 
-      if ((allUnloaded && exportDone && !activeLoader) || (pastCutoff && !activeLoader)) {
+      if (
+        (allUnloaded && exportDone && !activeLoader) ||
+        exportTimeoutDepart ||
+        (pastCutoff && !activeLoader)
+      ) {
         if (state.manualOperations && !f.awaitingAction) {
           f.awaitingAction = 'PUSHBACK';
         }
         if (!state.manualOperations || f.awaitingAction !== 'PUSHBACK') {
           f.phase = 'PUSHBACK';
           f.pushbackTimerSec = 0;
+          f.turnProgress = 0;
         }
       }
     } else if (f.phase === 'PUSHBACK') {
+      f.altitude = 0;
       f.pushbackTimerSec = (f.pushbackTimerSec ?? 0) + dt;
-      // Acyclic DAG rule: yield ONLY south of HOLD_LINE_Y; once north, commit to taxiway!
+      // Acyclic DAG rule: yield ONLY south of HOLD_LINE_Y if 09R Takeoff Signal is RED or an arriving jet is crossing into a stand!
       if (f.y > HOLD_LINE_Y) {
-        const oncoming = state.freighters.some(
-          (other) =>
-            other.id !== f.id &&
-            (other.phase === 'TAXIING_IN' || other.phase === 'TAXIING_OUT') &&
-            other.x > stand.xCenter - (other.wingspanCells + f.wingspanCells) * 0.6 - 5.5 &&
-            other.x < stand.xCenter + (other.wingspanCells + f.wingspanCells) * 0.5 + 3.0
+        const crossingParking = state.freighters.some(
+          (other) => other.id !== f.id && other.phase === 'PARKING'
         );
-        if (oncoming && f.pushbackTimerSec < 12) {
+        if ((takeoffRunwayBusy || crossingParking) && f.pushbackTimerSec < 12) {
           continue;
         }
       }
-      const step = Math.min(Math.abs(TAXIWAY_Y - f.y), taxiSpeed * 0.85 * dt);
-      f.y -= step;
-      f.headingRad = -Math.PI / 2;
-      if (f.y <= TAXIWAY_Y + 0.08) {
-        f.y = TAXIWAY_Y;
-        f.phase = 'TAXIING_OUT';
-        f.headingRad = 0;
-        f.awaitingAction = null;
-        stand.freighterId = null;
+      // Realistic tail-first pushback onto 09R Takeoff Runway (tight 2.4-cell arc stays strictly inside Lane 3!)
+      const pushR = 2.4;
+      const curveStartY = TAKEOFF_RUNWAY_Y + pushR;
+      if (f.y > curveStartY + 0.08 && (f.turnProgress ?? 0) === 0) {
+        const step = Math.min(f.y - curveStartY, taxiSpeed * 0.72 * dt);
+        f.y -= step;
+        f.x = stand.xCenter;
+        f.headingRad = Math.PI / 2;
+        f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? Math.PI / 2, Math.PI / 2, dt * 8);
+      } else {
+        const arcLen = (Math.PI / 2) * pushR;
+        const nextTp = Math.min(1, (f.turnProgress ?? 0) + (taxiSpeed * 0.78 * dt) / arcLen);
+        f.turnProgress = nextTp;
+        const theta = 0 - nextTp * (Math.PI / 2);
+        const cx = stand.xCenter - pushR;
+        const cy = TAKEOFF_RUNWAY_Y + pushR;
+        f.x = cx + Math.cos(theta) * pushR;
+        f.y = cy + Math.sin(theta) * pushR;
+        f.headingRad = (1 - nextTp) * (Math.PI / 2);
+        f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? f.headingRad, f.headingRad, dt * 10);
+        if (nextTp >= 1) {
+          f.y = TAKEOFF_RUNWAY_Y;
+          f.phase = 'TAXIING_OUT';
+          f.takeoffHoldSec = 2.6; // Realistic line-up-and-wait / engine spool-up synced with ATC takeoff clearance
+          f.headingRad = 0;
+          f.renderHeadingRad = 0;
+          f.awaitingAction = null;
+          stand.freighterId = null;
+        }
       }
     } else if (f.phase === 'TAXIING_OUT') {
-      // One-way eastbound exit — never stops for holding aircraft
+      // Dedicated 09R Takeoff Runway: hold & spool up for clearance -> progressive takeoff roll -> 2.5D climb-out!
+      if ((f.takeoffHoldSec ?? 0) > 0) {
+        f.takeoffHoldSec = Math.max(0, (f.takeoffHoldSec ?? 0) - dt);
+        f.altitude = 0;
+        f.y = TAKEOFF_RUNWAY_Y;
+        f.headingRad = 0;
+        f.renderHeadingRad = 0;
+        continue;
+      }
       const blocker = state.freighters.find(
         (other) =>
           other.id !== f.id &&
-          (other.phase === 'TAXIING_IN' || other.phase === 'TAXIING_OUT') &&
+          other.phase === 'TAXIING_OUT' &&
           other.x > f.x &&
-          other.x - f.x < (other.wingspanCells + f.wingspanCells) * 0.55 + 4.0
+          other.x - f.x < (other.wingspanCells + f.wingspanCells) * 0.55 + 4.5
       );
       if (!blocker) {
-        f.x += taxiSpeed * 1.15 * dt;
+        const rotateX = 56;
+        // Progressive real-world takeoff acceleration from brake release -> V1/Vr -> climb-out
+        const rollFrac = Math.max(0, Math.min(1, (f.x - 10) / (rotateX - 10)));
+        const accel = f.x > rotateX ? 1.85 : 0.65 + rollFrac * 1.15;
+        f.x += taxiSpeed * accel * dt;
+        if (f.x > rotateX) {
+          const climb = Math.min(1.2, (f.x - rotateX) / 22);
+          f.altitude = climb;
+          // Angled climb slightly upward toward east horizon
+          f.y = TAKEOFF_RUNWAY_Y - climb * 2.2;
+          f.headingRad = -0.11 * Math.min(1, climb);
+        } else {
+          f.altitude = 0;
+          f.y = TAKEOFF_RUNWAY_Y;
+          f.headingRad = 0;
+        }
       }
+      f.renderHeadingRad = lerpAngle(f.renderHeadingRad ?? f.headingRad, f.headingRad, dt * 8);
       if (f.x > AIR_GRID_WIDTH + 8) {
         state.flightsTurned++;
-        if (state.simSeconds <= f.stdCutoffSec + 22) {
+        if (state.simSeconds <= f.stdCutoffSec + 42) {
           state.flightsOnTime++;
         }
         appendAirEvent(
@@ -689,6 +917,26 @@ function stepLoadersAndDollyTrains(state: AirSimulationState, dt: number): void 
       loader.state = 'IDLE';
       loader.targetFreighterId = undefined;
       loader.cycleTimerSec = 0;
+
+      // Release this loader's dedicated tug if the stand is now empty so it NEVER deadlocks!
+      for (let tIdx = 0; tIdx < state.dollyTrains.length; tIdx++) {
+        const dtTrain = state.dollyTrains[tIdx];
+        if (
+          dtTrain.targetLoaderId === loader.id &&
+          (dtTrain.state === 'TO_LOADER' || dtTrain.state === 'WAITING_LOADER')
+        ) {
+          dtTrain.targetLoaderId = undefined;
+          dtTrain.taskKind = undefined;
+          dtTrain.state = 'IDLE';
+          dtTrain.waypoints = buildDollyWaypoints(
+            dtTrain.x,
+            dtTrain.y,
+            dtTrain.homeX,
+            dtTrain.homeY,
+            tIdx
+          );
+        }
+      }
       continue;
     }
 
@@ -701,51 +949,69 @@ function stepLoadersAndDollyTrains(state: AirSimulationState, dt: number): void 
       freighter.exportLoadedCount <
       freighter.exportMainTarget + freighter.exportLowerTarget;
 
+    // If this deck has no more imports to discharge and loader isn't unloading, release its dedicated tug!
+    if (importQueue.length === 0 && loader.state !== 'UNLOADING') {
+      for (let tIdx = 0; tIdx < state.dollyTrains.length; tIdx++) {
+        const dtTrain = state.dollyTrains[tIdx];
+        if (
+          dtTrain.targetLoaderId === loader.id &&
+          (dtTrain.state === 'TO_LOADER' || dtTrain.state === 'WAITING_LOADER')
+        ) {
+          dtTrain.targetLoaderId = undefined;
+          dtTrain.taskKind = undefined;
+          dtTrain.state = 'IDLE';
+          dtTrain.waypoints = buildDollyWaypoints(
+            dtTrain.x,
+            dtTrain.y,
+            dtTrain.homeX,
+            dtTrain.homeY,
+            tIdx
+          );
+        }
+      }
+    }
+
     if (loader.state === 'IDLE') {
       if (importQueue.length > 0) {
-        // Find or request a dolly train
-        const assignedTrain = state.dollyTrains.find(
-          (t) =>
-            t.targetLoaderId === loader.id &&
-            (t.state === 'WAITING_LOADER' || t.state === 'TO_LOADER')
+        // Dispatch strictly this loading point's dedicated GSE tug (zero cross-stand traffic or deadlocks!)
+        const dedicatedTrain = state.dollyTrains.find(
+          (t) => t.dedicatedLoaderId === loader.id
         );
-        if (!assignedTrain) {
-          const idleTrain = state.dollyTrains
-            .filter((t) => t.state === 'IDLE')
-            .sort((a, b) => Math.abs(a.x - loader.x) - Math.abs(b.x - loader.x))[0];
-          if (idleTrain) {
-            const idx = state.dollyTrains.indexOf(idleTrain);
-            idleTrain.state = 'TO_LOADER';
-            idleTrain.taskKind = 'IMPORT_RUN';
-            idleTrain.assignedStandId = stand?.id;
-            idleTrain.targetLoaderId = loader.id;
-            idleTrain.targetX = loader.x;
-            idleTrain.targetY = GSE_LOADER_BAY_Y;
-            idleTrain.waypoints = buildDollyWaypoints(
-              idleTrain.x,
-              idleTrain.y,
-              loader.x,
-              GSE_LOADER_BAY_Y,
-              idx
-            );
-          }
+        if (dedicatedTrain && dedicatedTrain.state === 'IDLE') {
+          const idx = state.dollyTrains.indexOf(dedicatedTrain);
+          dedicatedTrain.state = 'TO_LOADER';
+          dedicatedTrain.taskKind = 'IMPORT_RUN';
+          dedicatedTrain.assignedStandId = stand?.id;
+          dedicatedTrain.targetLoaderId = loader.id;
+          dedicatedTrain.targetX = loader.x;
+          dedicatedTrain.targetY = GSE_LOADER_BAY_Y;
+          dedicatedTrain.waypoints = buildDollyWaypoints(
+            dedicatedTrain.x,
+            dedicatedTrain.y,
+            loader.x,
+            GSE_LOADER_BAY_Y,
+            idx
+          );
         }
-        const waitingTrain = state.dollyTrains.find(
-          (t) => t.targetLoaderId === loader.id && t.state === 'WAITING_LOADER'
-        );
+        const waitingTrain =
+          dedicatedTrain &&
+          dedicatedTrain.targetLoaderId === loader.id &&
+          dedicatedTrain.state === 'WAITING_LOADER'
+            ? dedicatedTrain
+            : null;
         if (waitingTrain) {
           const uld = importQueue.shift()!;
           loader.activeUld = uld;
           loader.state = 'UNLOADING';
           loader.cycleTimerSec = 0;
-          loader.cycleTotalSec = (isMain ? 3.2 : 2.7) / weatherFactor;
+          loader.cycleTotalSec = (isMain ? 2.2 : 1.9) / weatherFactor;
         }
       } else if (needExport && state.exportDeckQueue.length > 0) {
         const expUld = state.exportDeckQueue.shift()!;
         loader.activeUld = expUld;
         loader.state = 'LOADING';
         loader.cycleTimerSec = 0;
-        loader.cycleTotalSec = (isMain ? 3.1 : 2.6) / weatherFactor;
+        loader.cycleTotalSec = (isMain ? 2.1 : 1.8) / weatherFactor;
       }
     } else if (loader.state === 'UNLOADING') {
       loader.cycleTimerSec += dt;
@@ -766,25 +1032,22 @@ function stepLoadersAndDollyTrains(state: AirSimulationState, dt: number): void 
           loader.state = 'IDLE';
           loader.cycleTimerSec = 0;
 
-          // Dispatch dolly train to a distributed CTB Transfer Deck intake slot (zero pileups!)
-          const tIdx = state.dollyTrains.indexOf(waitingTrain);
-          const intakeSlots = [10, 18, 26, 34, 42, 50];
-          const deckX = intakeSlots.reduce((best, slot) =>
-            Math.abs(slot - waitingTrain.x) < Math.abs(best - waitingTrain.x)
-              ? slot
-              : best
-          );
-          waitingTrain.state = 'TO_DECK';
-          waitingTrain.targetLoaderId = undefined;
-          waitingTrain.targetX = deckX;
-          waitingTrain.targetY = GSE_DECK_DROP_Y;
-          waitingTrain.waypoints = buildDollyWaypoints(
-            waitingTrain.x,
-            waitingTrain.y,
-            deckX,
-            GSE_DECK_DROP_Y,
-            tIdx
-          );
+          // Haul 2 ULDs per dolly trip when more ULDs remain on this deck (realistic dolly train capacity!)
+          if (waitingTrain.carrying.length >= waitingTrain.maxCapacity || importQueue.length === 0) {
+            const tIdx = state.dollyTrains.indexOf(waitingTrain);
+            const deckX = Math.max(5.0, Math.min(57.8, loader.x));
+            waitingTrain.state = 'TO_DECK';
+            waitingTrain.targetLoaderId = undefined;
+            waitingTrain.targetX = deckX;
+            waitingTrain.targetY = GSE_DECK_DROP_Y;
+            waitingTrain.waypoints = buildDollyWaypoints(
+              waitingTrain.x,
+              waitingTrain.y,
+              deckX,
+              GSE_DECK_DROP_Y,
+              tIdx
+            );
+          }
           appendAirEvent(
             state,
             'ULD_UNLOADED',
@@ -849,36 +1112,41 @@ function stepLoadersAndDollyTrains(state: AirSimulationState, dt: number): void 
         train.y = wp.y;
         train.waypoints.shift();
       } else {
-        // Same-lane same-direction headway check with quick 1.4s deadlock watchdog
+        // Strict 2D anti-collision priority guard (never drives through another tug!)
         const heading = Math.atan2(dy, dx);
         const speedMult =
           Math.abs(Math.sin(heading - (train.renderHeadingRad ?? heading))) > 0.35
-            ? 0.68
+            ? 0.72
             : 1.0;
-        const blocker = state.dollyTrains.find(
-          (other) =>
-            other.id !== train.id &&
-            Math.abs(other.y - train.y) < 0.55 &&
-            Math.hypot(other.x - train.x, other.y - train.y) < 2.6 &&
-            (other.x - train.x) * Math.cos(heading) +
-              (other.y - train.y) * Math.sin(heading) >
-              0.25
+        const stepDist = Math.min(
+          dist,
+          train.speedCellsPerSec * weatherFactor * speedMult * dt
         );
-        if (blocker && train.waitSec < 1.4) {
+        const nextX = train.x + (dx / dist) * stepDist;
+        const nextY = train.y + (dy / dist) * stepDist;
+
+        const blocker = state.dollyTrains.find((other, otherIdx) => {
+          if (other.id === train.id) return false;
+          const curD = Math.hypot(other.x - train.x, other.y - train.y);
+          const nextD = Math.hypot(other.x - nextX, other.y - nextY);
+          // Only block if moving CLOSER into the safety envelope (2.8 cells)
+          if (nextD >= curD) return false;
+          if (nextD > 2.8) return false;
+          // Lower-index tug has deterministic right-of-way (acyclic total order -> zero circular deadlock!)
+          return other.state === 'IDLE' || otherIdx < tIdx || nextD < 2.1;
+        });
+
+        if (blocker) {
           train.waitSec += dt;
         } else {
           train.waitSec = 0;
-          const step = Math.min(
-            dist,
-            train.speedCellsPerSec * weatherFactor * speedMult * dt
-          );
-          train.x += (dx / dist) * step;
-          train.y += (dy / dist) * step;
+          train.x = nextX;
+          train.y = nextY;
           train.headingRad = heading;
           train.renderHeadingRad = lerpAngle(
             train.renderHeadingRad ?? heading,
             heading,
-            dt * 12
+            dt * 9
           );
         }
       }
@@ -899,7 +1167,6 @@ function stepLoadersAndDollyTrains(state: AirSimulationState, dt: number): void 
       train.tripsCompleted++;
       train.state = 'IDLE';
       train.taskKind = undefined;
-      train.assignedStandId = undefined;
       train.trail = [];
       train.waypoints = buildDollyWaypoints(
         train.x,
@@ -1068,11 +1335,10 @@ function stepEtvsAndBup(state: AirSimulationState, dt: number): void {
         appendAirEvent(state, 'BUP_COMPLETED', `${bup.label} stripped import ULD → ${pallet.awbId}`, bup.id);
       }
     } else if (bup.kind === 'BUILDUP') {
-      if (bup.palletBuffer.length >= 2 || (bup.palletBuffer.length >= 1 && bup.progressSec > 0)) {
+      if (bup.palletBuffer.length >= 1) {
         bup.progressSec += dt;
         if (bup.progressSec >= bup.totalSec) {
           const p = bup.palletBuffer.shift()!;
-          if (bup.palletBuffer.length > 0) bup.palletBuffer.shift();
           const built = makeUld(state, 'EXPORT', p.uldType === 'AKE' ? 'LOWER' : 'MAIN', p.cutoffSec, undefined, p.uldType);
           built.securityStatus = 'SPX';
           state.exportDeckQueue.push(built);
@@ -1138,53 +1404,203 @@ function stepXrayTunnels(state: AirSimulationState, dt: number): void {
   }
 }
 
+function buildHallForkliftPath(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number
+): Array<{ x: number; y: number }> {
+  // Dedicated 2-lane indoor MHE corridor: Westbound uses upper lane, Eastbound uses lower lane
+  const laneY = toX < fromX ? HALL_AISLE_WEST_Y : HALL_AISLE_EAST_Y;
+  const raw: Array<{ x: number; y: number }> = [{ x: fromX, y: fromY }];
+  if (Math.abs(fromY - laneY) > 0.15) raw.push({ x: fromX, y: laneY });
+  if (Math.abs(toX - fromX) > 0.15) raw.push({ x: toX, y: laneY });
+  if (Math.abs(toY - laneY) > 0.15) raw.push({ x: toX, y: toY });
+  return filletPolyline(raw, 0.95, 4).slice(1);
+}
+
 function stepForklifts(state: AirSimulationState, dt: number): void {
+  // Synchronize forklifts strictly with ACTIVELY DOCKED trucks — never drive to an empty dock!
   for (const fl of state.forklifts) {
-    // Animate patrolling hall forklifts smoothly between BUP lane and docks
+    // 1. If heading to a dock, verify the target truck is STILL docked there
+    if (fl.state === 'TO_DOCK' && fl.targetId) {
+      const targetTruck = state.trucks.find(
+        (t) => t.id === fl.targetId && t.phase === 'TRANSFERRING' && !t.transferCompleted
+      );
+      if (!targetTruck) {
+        // Truck already departed — abort cleanly and return to home bay along 2-lane aisle
+        fl.targetId = undefined;
+        fl.taskFlow = undefined;
+        fl.state = 'IDLE';
+        fl.waypoints = buildHallForkliftPath(fl.x, fl.y, fl.homeX, fl.homeY);
+        continue;
+      }
+    }
+
+    // 2. Dispatch idle forklifts to docked trucks awaiting load/unload
     if (fl.state === 'IDLE') {
-      const dockWithExp = state.docks.find((d) => d.stagedExports.length > 0);
-      if (dockWithExp) {
-        fl.carrying = dockWithExp.stagedExports.shift()!;
-        fl.targetX = dockWithExp.x;
-        fl.targetY = dockWithExp.y - 1.5;
-        fl.state = 'TO_XRAY';
-      } else {
-        // Gentle idle glide back to home position
-        const dx = fl.homeX - fl.x;
-        const dy = fl.homeY - fl.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 0.1) {
-          fl.x += (dx / d) * Math.min(d, fl.speed * 0.6 * dt);
-          fl.y += (dy / d) * Math.min(d, fl.speed * 0.6 * dt);
+      const dockedTruck = state.trucks.find(
+        (t) =>
+          t.phase === 'TRANSFERRING' &&
+          !t.transferCompleted &&
+          !t.customsBlocked &&
+          !state.forklifts.some((other) => other.targetId === t.id)
+      );
+      if (dockedTruck) {
+        const dock = state.docks.find((d) => d.id === dockedTruck.dockId);
+        if (dock) {
+          if (dockedTruck.flow === 'PICKUP_IMPORT') {
+            const clearedIdx = dock.stagedImports.findIndex(
+              (p) => p.customsStatus === 'CLEARED'
+            );
+            if (clearedIdx >= 0) {
+              fl.carrying = dock.stagedImports.splice(clearedIdx, 1)[0];
+            }
+            fl.taskFlow = 'LOAD_TRUCK';
+          } else {
+            fl.taskFlow = 'UNLOAD_TRUCK';
+          }
+          fl.state = 'TO_DOCK';
+          fl.targetId = dockedTruck.id;
+          fl.targetX = dock.x;
+          fl.targetY = CTB_BOTTOM_Y - 0.55;
+          fl.waypoints = buildHallForkliftPath(fl.x, fl.y, dock.x, CTB_BOTTOM_Y - 0.55);
+          continue;
         }
+      }
+
+      // Also pick up any staged export pallets left at docks so zero export cargo is stranded!
+      const dockWithExports = state.docks.find((d) => d.stagedExports.length > 0);
+      if (dockWithExports) {
+        const pallet = dockWithExports.stagedExports.shift()!;
+        fl.carrying = pallet;
+        const tunnel = selectXrayTunnel(state, pallet);
+        if (tunnel === null) {
+          const bu = state.bupStations
+            .filter((b) => b.kind === 'BUILDUP')
+            .sort((a, b) => a.palletBuffer.length - b.palletBuffer.length)[0];
+          if (bu) {
+            fl.state = 'TO_BUP';
+            fl.targetId = bu.id;
+            fl.waypoints = buildHallForkliftPath(fl.x, fl.y, bu.x, bu.y + 0.8);
+            continue;
+          }
+        } else {
+          fl.state = 'TO_XRAY';
+          fl.targetId = tunnel.id;
+          fl.waypoints = buildHallForkliftPath(fl.x, fl.y, tunnel.x, tunnel.y - 0.8);
+          continue;
+        }
+      }
+
+      // Return idle forklift smoothly to its spaced home bay along the 2-lane aisle
+      if (!fl.waypoints || fl.waypoints.length === 0) {
+        if (Math.hypot(fl.homeX - fl.x, fl.homeY - fl.y) > 0.25) {
+          fl.waypoints = buildHallForkliftPath(fl.x, fl.y, fl.homeX, fl.homeY);
+        } else {
+          continue;
+        }
+      }
+    }
+
+    // 3. Follow smooth curved waypoints with lerpAngle steering
+    if (fl.waypoints && fl.waypoints.length > 0) {
+      const wp = fl.waypoints[0];
+      const dx = wp.x - fl.x;
+      const dy = wp.y - fl.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.16) {
+        fl.x = wp.x;
+        fl.y = wp.y;
+        fl.waypoints.shift();
+      } else {
+        const heading = Math.atan2(dy, dx);
+        const speed = fl.state === 'IDLE' ? fl.speed * 0.72 : fl.speed;
+        fl.x += (dx / dist) * Math.min(dist, speed * dt);
+        fl.y += (dy / dist) * Math.min(dist, speed * dt);
+        fl.headingRad = heading;
+        fl.renderHeadingRad = lerpAngle(fl.renderHeadingRad ?? heading, heading, dt * 10);
       }
       continue;
     }
 
-    const dx = fl.targetX - fl.x;
-    const dy = fl.targetY - fl.y;
-    const d = Math.hypot(dx, dy);
-    if (d < 0.2) {
-      if (fl.carrying) {
-        const tunnel = selectXrayTunnel(state, fl.carrying);
-        if (tunnel === null) {
-          // SPX Fast-Track bypassed X-Ray queue!
-          const bu = state.bupStations
-            .filter((b) => b.kind === 'BUILDUP')
-            .sort((a, b) => a.palletBuffer.length - b.palletBuffer.length)[0];
-          if (bu) bu.palletBuffer.push(fl.carrying);
-          state.screeningDwellTotalSec += 1.2;
-          state.screeningCompletedCount++;
+    // 4. Arrived at destination
+    if (fl.state === 'TO_DOCK' && fl.targetId) {
+      const truck = state.trucks.find(
+        (t) => t.id === fl.targetId && t.phase === 'TRANSFERRING'
+      );
+      if (truck) {
+        if (fl.taskFlow === 'UNLOAD_TRUCK') {
+          const pallet = truck.pallets.shift() ?? makeExportPallet(state);
+          // Also move any remaining export pallets from trailer to dock buffer
+          const dock = state.docks.find((d) => d.id === truck.dockId);
+          while (truck.pallets.length > 0 && dock) {
+            dock.stagedExports.push(truck.pallets.shift()!);
+          }
+          truck.transferCompleted = true;
+          fl.carrying = pallet;
+          fl.targetId = undefined;
+          fl.taskFlow = undefined;
+          const tunnel = selectXrayTunnel(state, pallet);
+          if (tunnel === null) {
+            // SPX Fast-Track straight to Build-Up!
+            const bu = state.bupStations
+              .filter((b) => b.kind === 'BUILDUP')
+              .sort((a, b) => a.palletBuffer.length - b.palletBuffer.length)[0];
+            if (bu) {
+              fl.state = 'TO_BUP';
+              fl.targetId = bu.id;
+              fl.waypoints = buildHallForkliftPath(fl.x, fl.y, bu.x, bu.y + 0.8);
+            } else {
+              fl.carrying = null;
+              fl.state = 'IDLE';
+            }
+          } else {
+            fl.state = 'TO_XRAY';
+            fl.targetId = tunnel.id;
+            fl.waypoints = buildHallForkliftPath(fl.x, fl.y, tunnel.x, tunnel.y - 0.8);
+          }
         } else {
-          tunnel.queue.push(fl.carrying);
+          // LOAD_TRUCK completed — hand cleared import pallet to truck!
+          if (fl.carrying) {
+            truck.pallets.push(fl.carrying);
+            fl.carrying = null;
+          }
+          truck.transferCompleted = true;
+          fl.targetId = undefined;
+          fl.taskFlow = undefined;
+          fl.state = 'IDLE';
+          fl.waypoints = buildHallForkliftPath(fl.x, fl.y, fl.homeX, fl.homeY);
         }
+      } else {
+        fl.targetId = undefined;
+        fl.taskFlow = undefined;
+        fl.state = 'IDLE';
+      }
+    } else if (fl.state === 'TO_XRAY') {
+      if (fl.carrying) {
+        const tunnel =
+          state.xrayTunnels.find((t) => t.id === fl.targetId) ??
+          state.xrayTunnels[0];
+        if (tunnel) tunnel.queue.push(fl.carrying);
         fl.carrying = null;
       }
+      fl.targetId = undefined;
       fl.state = 'IDLE';
-    } else {
-      fl.x += (dx / d) * Math.min(d, fl.speed * dt);
-      fl.y += (dy / d) * Math.min(d, fl.speed * dt);
-      fl.headingRad = Math.atan2(dy, dx);
+      fl.waypoints = buildHallForkliftPath(fl.x, fl.y, fl.homeX, fl.homeY);
+    } else if (fl.state === 'TO_BUP') {
+      if (fl.carrying) {
+        const bu =
+          state.bupStations.find((b) => b.id === fl.targetId) ??
+          state.bupStations.find((b) => b.kind === 'BUILDUP');
+        if (bu) bu.palletBuffer.push(fl.carrying);
+        state.screeningDwellTotalSec += 1.2;
+        state.screeningCompletedCount++;
+        fl.carrying = null;
+      }
+      fl.targetId = undefined;
+      fl.state = 'IDLE';
+      fl.waypoints = buildHallForkliftPath(fl.x, fl.y, fl.homeX, fl.homeY);
     }
   }
 }
@@ -1222,7 +1638,7 @@ function stepForwarderTrucks(state: AirSimulationState, dt: number): void {
             Math.abs(dx) > Math.abs(dy)
         );
         if (!blocker) {
-          const speed = 5.2;
+          const speed = 4.0;
           truck.x += (dx / dist) * Math.min(dist, speed * dt);
           truck.y += (dy / dist) * Math.min(dist, speed * dt);
           const heading = Math.atan2(dy, dx);
@@ -1236,40 +1652,56 @@ function stepForwarderTrucks(state: AirSimulationState, dt: number): void {
     if (truck.phase === 'GATE_IN') {
       truck.phase = 'TRANSFERRING';
       truck.dwellTimerSec = 0;
+      truck.transferCompleted = false;
     } else if (truck.phase === 'TRANSFERRING') {
       truck.dwellTimerSec += dt;
       if (truck.customsBlocked) continue;
-      if (truck.dwellTimerSec >= 2.8) {
-        if (truck.flow === 'DROP_EXPORT' && dock) {
+
+      // Check customs outage block for import pickups before forklift transfer
+      if (
+        truck.flow === 'PICKUP_IMPORT' &&
+        !truck.transferCompleted &&
+        state.chaos.customsEdiOutage &&
+        dock &&
+        !dock.stagedImports.some((p) => p.customsStatus === 'CLEARED')
+      ) {
+        truck.customsBlocked = true;
+        state.dlq.push({
+          id: nextId(state, 'DLQ'),
+          awbId: `176-${100000 + nextRngInt(state, 899999)}`,
+          reason: 'Truck pickup held by Customs EDI outage',
+          flow: 'IMPORT',
+          queuedAtSec: state.simSeconds,
+          targetTruckId: truck.id,
+        });
+        continue;
+      }
+
+      // Truck stays physically docked until Hall Forklift completes load/unload (or 10s safety cap)
+      if (truck.transferCompleted || truck.dwellTimerSec >= 10.0) {
+        if (!truck.transferCompleted && truck.flow === 'DROP_EXPORT' && dock) {
           for (const p of truck.pallets) {
-            dock.stagedExports.push(p);
+            const tunnel = selectXrayTunnel(state, p);
+            if (tunnel) tunnel.queue.push(p);
           }
           truck.pallets = [];
-        } else if (truck.flow === 'PICKUP_IMPORT' && dock) {
-          const clearedIdx = dock.stagedImports.findIndex((p) => p.customsStatus === 'CLEARED');
-          if (clearedIdx >= 0) {
-            const p = dock.stagedImports.splice(clearedIdx, 1)[0];
-            truck.pallets.push(p);
-          } else if (state.chaos.customsEdiOutage) {
-            truck.customsBlocked = true;
-            state.dlq.push({
-              id: nextId(state, 'DLQ'),
-              awbId: `176-${100000 + nextRngInt(state, 899999)}`,
-              reason: 'Truck pickup held by Customs EDI outage',
-              flow: 'IMPORT',
-              queuedAtSec: state.simSeconds,
-              targetTruckId: truck.id,
-            });
-            continue;
-          }
         }
         if (dock) dock.activeTruckId = null;
+        const outLaneY =
+          (dock ? state.docks.indexOf(dock) : 0) % 2 === 0
+            ? LANDSIDE_OUT_1_Y
+            : LANDSIDE_OUT_2_Y;
         truck.phase = 'GATE_OUT';
-        truck.waypoints = [
-          { x: truck.x, y: YARD_MANEUVER_Y },
-          { x: truck.x, y: LANDSIDE_ROAD_Y },
-          { x: AIR_GRID_WIDTH + 4, y: LANDSIDE_ROAD_Y },
-        ];
+        truck.waypoints = filletPolyline(
+          [
+            { x: truck.x, y: truck.y },
+            { x: truck.x, y: YARD_MANEUVER_Y },
+            { x: truck.x, y: outLaneY },
+            { x: AIR_GRID_WIDTH + 4, y: outLaneY },
+          ],
+          2.1,
+          6
+        ).slice(1);
       }
     } else if (truck.phase === 'GATE_OUT') {
       state.trucksCompleted++;
