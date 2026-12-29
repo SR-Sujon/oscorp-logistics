@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Cpu,
   Database,
   ExternalLink,
@@ -24,7 +25,7 @@ import {
   Unlock,
   Warehouse,
 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { AirLessonId } from '../data/airTutorials';
 import type { LogisticsLessonId } from '../data/logisticsTutorials';
 import type { PortLessonId } from '../data/portTutorials';
@@ -132,7 +133,30 @@ export function HomePage({
     useState<PortLessonId | null>(null);
   const [airTutorialLessonId, setAirTutorialLessonId] =
     useState<AirLessonId | null>(null);
+  const [sandboxMenuOpen, setSandboxMenuOpen] = useState(false);
+  const sandboxMenuRef = useRef<HTMLDivElement>(null);
   const { ref: flowLineRef, inView: flowLineInView } = useInView('100px');
+
+  useEffect(() => {
+    if (!sandboxMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        sandboxMenuRef.current &&
+        !sandboxMenuRef.current.contains(e.target as Node)
+      ) {
+        setSandboxMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSandboxMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sandboxMenuOpen]);
 
   const isPort = activeCategory === 'CONTAINER_PORT';
   const isAir = activeCategory === 'AIR_CARGO';
@@ -202,7 +226,7 @@ export function HomePage({
                 Oscorp Logistics
               </div>
               <div className="text-[11px] text-slate-500">
-                Ocean-to-Doorstep Logistics Digital Twin
+                Sea · Air · Doorstep Logistics Digital Twin
               </div>
             </div>
           </div>
@@ -255,21 +279,189 @@ export function HomePage({
               <BookOpen className="h-3.5 w-3.5 text-slate-600" />
               <span className="hidden sm:inline">Manual</span>
             </button>
-            <button
-              type="button"
-              onClick={onLaunchPortSandbox}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-cyan-700"
-            >
-              <Anchor className="h-3.5 w-3.5" />
-              Port Sandbox
-            </button>
-            <button
-              type="button"
-              onClick={onLaunchSandbox}
-              className="hidden rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
-            >
-              Warehouse Sandbox
-            </button>
+
+            <div className="relative" ref={sandboxMenuRef}>
+              <div
+                className={`inline-flex items-stretch overflow-hidden rounded-lg text-white shadow-2xs ${
+                  isPort
+                    ? 'bg-cyan-600'
+                    : isAir
+                      ? 'bg-indigo-600'
+                      : 'bg-blue-600'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={
+                    isPort
+                      ? onLaunchPortSandbox
+                      : isAir
+                        ? onLaunchAirSandbox
+                        : onLaunchSandbox
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors ${
+                    isPort
+                      ? 'hover:bg-cyan-700'
+                      : isAir
+                        ? 'hover:bg-indigo-700'
+                        : 'hover:bg-blue-700'
+                  }`}
+                >
+                  {isPort ? (
+                    <Anchor className="h-3.5 w-3.5" />
+                  ) : isAir ? (
+                    <Plane className="h-3.5 w-3.5" />
+                  ) : (
+                    <Warehouse className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {isPort
+                      ? 'Port Sandbox'
+                      : isAir
+                        ? 'Air Cargo Sandbox'
+                        : 'Warehouse Sandbox'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Choose sandbox or comparison mode"
+                  aria-expanded={sandboxMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setSandboxMenuOpen((open) => !open)}
+                  className={`inline-flex items-center border-l border-white/25 px-2 py-1.5 transition-colors ${
+                    isPort
+                      ? 'hover:bg-cyan-700'
+                      : isAir
+                        ? 'hover:bg-indigo-700'
+                        : 'hover:bg-blue-700'
+                  }`}
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      sandboxMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {sandboxMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
+                >
+                  <div className="px-2.5 py-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Launch Sandbox or Compare
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1 rounded-lg p-1 hover:bg-slate-50">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSandboxMenuOpen(false);
+                          onLaunchPortSandbox();
+                        }}
+                        className="flex flex-1 items-center gap-2.5 px-1.5 py-1 text-left"
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-cyan-50 text-cyan-700">
+                          <Anchor className="h-3.5 w-3.5" />
+                        </span>
+                        <span>
+                          <span className="block text-xs font-semibold text-slate-900">
+                            Container Port (TOS)
+                          </span>
+                          <span className="block text-[10.5px] text-slate-500">
+                            Ships, STS cranes, 3D stacks &amp; rail
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSandboxMenuOpen(false);
+                          onLaunchPortCompare();
+                        }}
+                        className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-medium text-slate-600 hover:border-cyan-300 hover:text-cyan-700"
+                      >
+                        A vs B
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1 rounded-lg p-1 hover:bg-slate-50">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSandboxMenuOpen(false);
+                          onLaunchAirSandbox();
+                        }}
+                        className="flex flex-1 items-center gap-2.5 px-1.5 py-1 text-left"
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-50 text-indigo-700">
+                          <Plane className="h-3.5 w-3.5" />
+                        </span>
+                        <span>
+                          <span className="block text-xs font-semibold text-slate-900">
+                            Air Cargo (CMS)
+                          </span>
+                          <span className="block text-[10.5px] text-slate-500">
+                            3-lane airfield, ETV ULDs &amp; ATC audio
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSandboxMenuOpen(false);
+                          onLaunchAirCompare();
+                        }}
+                        className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                      >
+                        A vs B
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1 rounded-lg p-1 hover:bg-slate-50">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSandboxMenuOpen(false);
+                          onLaunchSandbox();
+                        }}
+                        className="flex flex-1 items-center gap-2.5 px-1.5 py-1 text-left"
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700">
+                          <Warehouse className="h-3.5 w-3.5" />
+                        </span>
+                        <span>
+                          <span className="block text-xs font-semibold text-slate-900">
+                            Warehouse (WMS)
+                          </span>
+                          <span className="block text-[10.5px] text-slate-500">
+                            Picking waves, conveyors &amp; trucks
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSandboxMenuOpen(false);
+                          onLaunchCompare();
+                        }}
+                        className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-medium text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                      >
+                        A vs B
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
