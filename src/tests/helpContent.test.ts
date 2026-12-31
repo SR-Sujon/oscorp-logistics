@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AIR_GLOSSARY_ITEMS,
+  AIR_LIFECYCLE_OPERATIONS,
+  AIR_MACHINES_GUIDE,
+} from '../data/airHelpContent';
+import { AIR_LESSONS } from '../data/airTutorials';
+import {
   GLOSSARY_ITEMS,
   SCENARIO_PLAYBOOKS,
   TOOLTIPS,
@@ -130,9 +136,16 @@ describe('Onboarding tour, tooltips, and operational guide content', () => {
     }
   });
 
-  it('powers the unified /manual handbook with complete Port TOS + WMS content', () => {
-    expect(PORT_LIFECYCLE_OPERATIONS.length + WAREHOUSE_LIFECYCLE_OPERATIONS.length).toBe(22);
-    expect(PORT_LESSONS.length + LOGISTICS_LESSONS.length).toBe(17);
-    expect(PORT_GLOSSARY_ITEMS.length + GLOSSARY_ITEMS.length).toBeGreaterThanOrEqual(45);
+  it('powers the unified /manual handbook with complete Port TOS + Air CMS + WMS content', () => {
+    expect(
+      PORT_LIFECYCLE_OPERATIONS.length +
+        AIR_LIFECYCLE_OPERATIONS.length +
+        WAREHOUSE_LIFECYCLE_OPERATIONS.length
+    ).toBe(34);
+    expect(PORT_LESSONS.length + AIR_LESSONS.length + LOGISTICS_LESSONS.length).toBe(25);
+    expect(AIR_MACHINES_GUIDE.length).toBe(12);
+    expect(
+      PORT_GLOSSARY_ITEMS.length + AIR_GLOSSARY_ITEMS.length + GLOSSARY_ITEMS.length
+    ).toBeGreaterThanOrEqual(75);
   });
 });

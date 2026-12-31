@@ -23,6 +23,7 @@ class AirCargoAudioEngine {
   private seenReturnBravo = new Set<string>();
   private seenTakeoffs = new Set<string>();
   private seenPushbacks = new Set<string>();
+  private lastSimSec = -1;
 
   // VHF ATC / Pilot radio speech queue (non-overlapping, natural voices, synced to flight phases)
   private radioQueue: Array<{ speaker: 'PILOT' | 'ATC'; text: string }> = [];
@@ -603,6 +604,19 @@ class AirCargoAudioEngine {
   /** Poll live AirSimulationState on each UI sync (~2.5Hz) to fire realistic contextual sounds */
   public syncSimulation(state: AirSimulationState): void {
     if (!this.isRunning) return;
+
+    // Auto-reset tracked flight/event IDs if user reset the simulation or switched layout/scenario
+    if (state.simSeconds < this.lastSimSec) {
+      this.seenApproaches.clear();
+      this.seenTouchdowns.clear();
+      this.seenReturnBravo.clear();
+      this.seenTakeoffs.clear();
+      this.seenTakeoffRoars.clear();
+      this.seenPushbacks.clear();
+      this.lastEventId = 0;
+      this.stopRadio();
+    }
+    this.lastSimSec = state.simSeconds;
 
     // 1. Aircraft flight-phase audio & ATC/Pilot VHF radio triggers
     const activeIds = new Set<string>();

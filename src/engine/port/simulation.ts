@@ -709,11 +709,12 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
       if (hasFairwayShipAhead(state, v, VESSEL_FAIRWAY_GAP)) {
         continue;
       }
-      const speed = 4.2;
+      const speed = 3.2;
       const dx = v.targetX - v.x;
       if (Math.abs(dx) <= speed * dtSec) {
         v.x = v.targetX;
         v.phase = 'DOCKING';
+        v.dockHoldSec = 0.6;
       } else {
         v.x += Math.sign(dx) * speed * dtSec;
       }
@@ -721,6 +722,11 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
     }
 
     if (v.phase === 'DOCKING') {
+      // Wait for Port Control Tower docking approval (extended & released by VTS audio on approval)
+      if ((v.dockHoldSec ?? 0) > 0) {
+        v.dockHoldSec = Math.max(0, (v.dockHoldSec ?? 0) - dtSec);
+        continue;
+      }
       if (state.manualOperations && v.awaitingAction === 'BERTH') {
         if (!v.overdueWarned && state.simSeconds - v.arrivalSec > 35) {
           v.overdueWarned = true;
@@ -733,7 +739,7 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
         }
         continue;
       }
-      const dockSpeed = 2.4;
+      const dockSpeed = 0.82;
       const nextY = v.y + dockSpeed * dtSec;
       if (
         state.manualOperations &&
@@ -791,6 +797,11 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
     }
 
     if (v.phase === 'UNDOCKING') {
+      // Hold moored until Port Control Tower undocking approval finishes (released immediately on approval)
+      if ((v.undockHoldSec ?? 0) > 0) {
+        v.undockHoldSec = Math.max(0, (v.undockHoldSec ?? 0) - dtSec);
+        continue;
+      }
       // Hold strictly south of FAIRWAY_COMMIT_Y until the fairway slot is clear.
       // Once cleared past FAIRWAY_COMMIT_Y, the vessel is committed and never stops mid-channel.
       if (
@@ -801,7 +812,7 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
         v.y = Math.max(3.75, v.y);
         continue;
       }
-      const undockSpeed = 2.6;
+      const undockSpeed = 0.82;
       const nextY = v.y - undockSpeed * dtSec;
       if (
         v.y >= UNDOCK_HOLD_MIN_Y &&
@@ -824,7 +835,7 @@ function stepVessels(state: PortSimulationState, dtSec: number): void {
     if (hasFairwayShipAhead(state, v, VESSEL_FAIRWAY_GAP)) {
       continue;
     }
-    v.x += 5.2 * dtSec;
+    v.x += 3.1 * dtSec;
     if (v.x > state.width + v.lengthCells / 2 + 2.5) {
       berth.vesselId = null;
       state.vessels.splice(i, 1);
@@ -876,6 +887,7 @@ function departVessel(
     state.simSeconds <= vessel.cutoffSec &&
     vessel.importManifest.length === 0;
   vessel.phase = 'UNDOCKING';
+  vessel.undockHoldSec = 0.6;
   vessel.awaitingAction = null;
   state.vesselsTurned += 1;
   if (onTime) state.vesselsOnTime += 1;

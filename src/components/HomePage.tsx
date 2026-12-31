@@ -93,7 +93,7 @@ interface HomePageProps {
   onLaunchAirMission: (missionId: number) => void;
   onLaunchAirSandbox: () => void;
   onLaunchAirCompare: () => void;
-  onOpenManual: (section?: 'all' | 'port' | 'warehouse') => void;
+  onOpenManual: (section?: 'all' | 'port' | 'air' | 'warehouse') => void;
 }
 
 export function HomePage({

@@ -62,7 +62,7 @@ interface RouteState {
   missionId: number | null;
   practiceMode: boolean;
   compareMode: boolean;
-  manualSection?: 'all' | 'port' | 'warehouse';
+  manualSection?: 'all' | 'port' | 'air' | 'warehouse';
 }
 
 function parseRouteFromLocation(): RouteState {
@@ -81,11 +81,18 @@ function parseRouteFromLocation(): RouteState {
 
   if (pathname.startsWith('/manual')) {
     const rawSec = params.get('section');
-    const manualSection: 'all' | 'port' | 'warehouse' =
-      rawSec === 'port' || rawSec === 'warehouse' ? rawSec : 'all';
+    const manualSection: 'all' | 'port' | 'air' | 'warehouse' =
+      rawSec === 'port' || rawSec === 'air' || rawSec === 'warehouse'
+        ? rawSec
+        : 'all';
     return {
       page: 'MANUAL',
-      homeCategory: manualSection === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT',
+      homeCategory:
+        manualSection === 'warehouse'
+          ? 'WAREHOUSE'
+          : manualSection === 'air'
+            ? 'AIR_CARGO'
+            : 'CONTAINER_PORT',
       missionId: null,
       practiceMode: false,
       compareMode: false,
@@ -411,11 +418,16 @@ export function App() {
   }, [navigateTo]);
 
   const handleOpenManual = useCallback(
-    (section: 'all' | 'port' | 'warehouse' = 'all') => {
+    (section: 'all' | 'port' | 'air' | 'warehouse' = 'all') => {
       const url = section === 'all' ? '/manual' : `/manual?section=${section}`;
       navigateTo(url, {
         page: 'MANUAL',
-        homeCategory: section === 'warehouse' ? 'WAREHOUSE' : 'CONTAINER_PORT',
+        homeCategory:
+          section === 'warehouse'
+            ? 'WAREHOUSE'
+            : section === 'air'
+              ? 'AIR_CARGO'
+              : 'CONTAINER_PORT',
         missionId: null,
         practiceMode: false,
         compareMode: false,
@@ -506,6 +518,8 @@ export function App() {
           onGoHome={handleGoHome}
           onLaunchPortSandbox={handleLaunchPortSandbox}
           onLaunchPortMission={handleLaunchPortMission}
+          onLaunchAirSandbox={handleLaunchAirSandbox}
+          onLaunchAirMission={handleLaunchAirMission}
           onLaunchWarehouseSandbox={handleLaunchSandbox}
           onLaunchWarehouseMission={handleLaunchMission}
           onLaunchPractice={handleLaunchPractice}
@@ -583,7 +597,7 @@ export function App() {
           onSelectMission={handleLaunchAirMission}
           onSwitchToSandbox={handleLaunchAirSandbox}
           onOpenCompare={handleLaunchAirCompare}
-          onOpenManual={() => handleOpenManual('all')}
+          onOpenManual={() => handleOpenManual('air')}
           onMissionComplete={handleAirMissionComplete}
         />
       </Suspense>
