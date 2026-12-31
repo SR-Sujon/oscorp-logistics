@@ -96,6 +96,8 @@ export interface Vessel {
   cutoffSec: number;
   awaitingAction?: 'BERTH' | 'DISPATCH' | null;
   dispatchTimerSec?: number;
+  dockHoldSec?: number;
+  undockHoldSec?: number;
   overdueWarned?: boolean;
 }
 
