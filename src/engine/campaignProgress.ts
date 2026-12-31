@@ -201,3 +201,82 @@ export function resetPortCampaignProgress(): CampaignProgress {
   savePortCampaignProgress(fresh);
   return fresh;
 }
+
+export const AIR_CAMPAIGN_STORAGE_KEY = 'oscorp_air_campaign_progress_v1';
+
+export function loadAirCampaignProgress(): CampaignProgress {
+  try {
+    const raw = window.localStorage.getItem(AIR_CAMPAIGN_STORAGE_KEY);
+    if (!raw) {
+      return { completed: {}, unlockAll: false };
+    }
+    const parsed = JSON.parse(raw) as Partial<CampaignProgress>;
+    return {
+      completed: parsed.completed ?? {},
+      unlockAll: Boolean(parsed.unlockAll),
+    };
+  } catch {
+    return { completed: {}, unlockAll: false };
+  }
+}
+
+export function saveAirCampaignProgress(progress: CampaignProgress): void {
+  try {
+    window.localStorage.setItem(
+      AIR_CAMPAIGN_STORAGE_KEY,
+      JSON.stringify(progress)
+    );
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function recordAirMissionCompletion(
+  progress: CampaignProgress,
+  missionId: number,
+  rank: MissionRank,
+  score: number,
+  stars: 0 | 1 | 2 | 3
+): CampaignProgress {
+  if (rank === 'F' || stars === 0) return progress;
+
+  const existing = progress.completed[missionId];
+  const nextRank =
+    existing && RANK_PRIORITY[existing.bestRank] > RANK_PRIORITY[rank]
+      ? existing.bestRank
+      : rank;
+  const nextStars = (existing ? Math.max(existing.stars, stars) : stars) as
+    | 1
+    | 2
+    | 3;
+  const nextScore = existing ? Math.max(existing.bestScore, score) : score;
+
+  const updated: CampaignProgress = {
+    ...progress,
+    completed: {
+      ...progress.completed,
+      [missionId]: {
+        bestRank: nextRank,
+        bestScore: nextScore,
+        stars: nextStars,
+      },
+    },
+  };
+  saveAirCampaignProgress(updated);
+  return updated;
+}
+
+export function setUnlockAllAirMissions(
+  progress: CampaignProgress,
+  unlockAll: boolean
+): CampaignProgress {
+  const updated: CampaignProgress = { ...progress, unlockAll };
+  saveAirCampaignProgress(updated);
+  return updated;
+}
+
+export function resetAirCampaignProgress(): CampaignProgress {
+  const fresh: CampaignProgress = { completed: {}, unlockAll: false };
+  saveAirCampaignProgress(fresh);
+  return fresh;
+}

@@ -68,6 +68,7 @@ import type {
   YardStack,
   YardTractor,
 } from '../../engine/port/types';
+import { portTerminalAudio } from '../../utils/portAudio';
 import { loadSoundEnabled, playUiTone, saveSoundEnabled } from '../../utils/sound';
 import { PortCanvas, type PortLocatePing } from './PortCanvas';
 import { PortControlSidebar, type PortSidebarTab } from './PortControlSidebar';
@@ -269,6 +270,25 @@ export function PortPlayPage({
     setUi(takeSnapshot(bundle.state, null, bundle.mission));
   }, [missionId]);
 
+  // Drive realistic procedural maritime soundscape & VTS/Captain VHF radio when playing & unmuted
+  useEffect(() => {
+    const active = soundEnabled && isPlaying && !missionResult;
+    portTerminalAudio.setActive(active);
+    const onVisibility = () => {
+      portTerminalAudio.setActive(active && !document.hidden);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isPlaying, missionResult, soundEnabled]);
+
+  useEffect(() => {
+    return () => {
+      portTerminalAudio.dispose();
+    };
+  }, []);
+
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -321,6 +341,7 @@ export function PortPlayPage({
         if (accPrompt >= 0.2) {
           accPrompt = 0;
           rebuildManualPrompts(simRef.current);
+          portTerminalAudio.syncSimulation(simRef.current);
         }
 
         accUi += dt;

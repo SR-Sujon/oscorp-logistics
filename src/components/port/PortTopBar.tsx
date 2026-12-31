@@ -224,10 +224,17 @@ export const PortTopBar = memo(function PortTopBar({
         <button
           type="button"
           onClick={onToggleSound}
-          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-          title={soundEnabled ? 'Mute sound cues' : 'Enable sound cues'}
+          className={`relative rounded-lg border p-1.5 transition-colors ${
+            soundEnabled
+              ? 'border-cyan-300 bg-cyan-50 text-cyan-700 hover:bg-cyan-100'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+          }`}
+          title={soundEnabled ? 'Mute port & VTS VHF radio audio' : 'Enable realistic port & VTS radio audio'}
         >
           {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          {soundEnabled && (
+            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-1 ring-white" />
+          )}
         </button>
 
         <button

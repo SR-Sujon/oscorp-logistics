@@ -195,6 +195,26 @@ export function HeroPortPreview({
           </text>
         </svg>
       </div>
+
+      {/* Bottom Telemetry Strip (exact parity with HeroLogisticsPreview) */}
+      <div className="grid grid-cols-4 divide-x divide-slate-200 border-t border-slate-200 bg-white text-center">
+        <div className="px-2 py-2.5">
+          <div className="font-mono text-xs font-bold text-cyan-700">60+</div>
+          <div className="text-[10px] font-medium text-slate-500">Target GMPH</div>
+        </div>
+        <div className="px-2 py-2.5">
+          <div className="font-mono text-xs font-bold text-emerald-600">95%+</div>
+          <div className="text-[10px] font-medium text-slate-500">Berth SLA</div>
+        </div>
+        <div className="px-2 py-2.5">
+          <div className="font-mono text-xs font-bold text-slate-800">4 Maps</div>
+          <div className="text-[10px] font-medium text-slate-500">4–5 Tier Stacks</div>
+        </div>
+        <div className="px-2 py-2.5">
+          <div className="font-mono text-xs font-bold text-cyan-700">6 Shifts</div>
+          <div className="text-[10px] font-medium text-slate-500">110s → 240s</div>
+        </div>
+      </div>
     </div>
   );
 }
